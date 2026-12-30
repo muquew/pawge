@@ -1,7 +1,7 @@
 import type { EntityId, PageSnapshot } from '@pawge/contracts';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, CLIMB_REACH_RATIO, JUMP_CLEARANCE_RATIO, MAX_JUMP_DISTANCE_RATIO, type MotionParams } from './params.js';
-import { isWords, surfacesOf, type Surface } from './surfaces.js';
+import { CLIMB_WORDS_ROOM, isWords, surfacesOf, wordsBeside, type Surface } from './surfaces.js';
 
 /**
  * 路径步骤。所有横坐标都记成“相对平台 rect.x 的偏移”，执行时按当帧快照换算：
@@ -44,6 +44,8 @@ export interface PlanRequest {
   readonly preferClimb: boolean;
   /** 别无他路时可以从视口底边的地面走出画、再从顶上落回（默认可以）；闲逛时传 false，到不了就换个去处 */
   readonly viaOffscreen?: boolean | undefined;
+  /** goalX 是点了名要站的那一点：台面被标题、正文切成几截时，去离它最近的那一截。那一截到不了，才退到随便哪一截 */
+  readonly exact?: boolean | undefined;
 }
 
 interface Edge {
@@ -99,9 +101,15 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
  */
 export function planPath(req: PlanRequest): PathStep[] | null {
   const walls = req.params.climbViewportWalls;
+  if (req.exact === true) {
+    const there = search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none');
+    return there ?? planPath({ ...req, exact: false });
+  }
   const route = search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none');
   if (route || req.viaOffscreen === false) return route;
-  // 点了名要去、内容之间又走不通：把视口当桌面的宠物先下到窗口底边再爬上去，别的宠物从画外绕
+  // 点了名要去、内容之间又走不通：先看看贴着旁边的字爬上去行不行；再不行，把视口当桌面的宠物先下到窗口底边再爬上去，别的宠物从画外绕
+  const tight = search(req, true, walls ? 'climb' : 'none', false, true);
+  if (tight) return tight;
   return walls ? search(req, true, 'climb', true) : search(req, true, 'reenter');
 }
 
@@ -111,7 +119,7 @@ const REENTER_OVERHEAD_SEC = 2.5;
 /** 视口两边怎么用：不用 / 爬上去再侧跃 / 从侧边出画、从顶边落回 */
 type ScreenEdges = 'none' | 'climb' | 'reenter';
 
-function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, viaFloor = false): PathStep[] | null {
+function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, viaFloor = false, overWords = false): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
   const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
@@ -122,6 +130,11 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
     if (s.platform.id === req.goalPlatformId) goalIdxs.add(i);
   });
   if (goalIdxs.size === 0) return null;
+  if (req.exact === true && goalIdxs.size > 1) {
+    const off = (i: number): number => Math.max(0, (surfaces[i]?.x0 ?? 0) - req.goalX, req.goalX - (surfaces[i]?.x1 ?? 0));
+    const nearest = [...goalIdxs].sort((a, b) => off(a) - off(b))[0];
+    for (const i of goalIdxs) if (i !== nearest) goalIdxs.delete(i);
+  }
 
   const g = params.gravityPx * req.scale;
   const walk = params.walkSpeedPx * req.scale;
@@ -217,6 +230,20 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
     return b !== undefined && b.y > a.y && (!goalIdxs.has(bi) || b.platform.semantic === 'edge') && sweepsWords(a, b, x0, x1);
   };
 
+  /** x 正下方就是 b，只是一路要从字前面穿过（卡片角上的按钮）：往旁边挪到最近的空当再落，剩下几步在下面走。lo–hi 里没有空当就是 null */
+  const besideWords = (a: Surface, bi: number, x: number, lo: number, hi: number): number | null => {
+    const b = surfaces[bi];
+    if (!b || firstHit(a, x, 0, hop, b.y) !== bi) return null;
+    const cols = words.filter(({ id, r }) => id !== a.platform.id && id !== b.platform.id && r.y >= a.y && r.y < b.y - 0.5 && r.y + r.height > a.y + 0.5).map(({ r }) => [r.x - hw, r.x + r.width + hw] as const);
+    const spots = [-1, 1].map((dir) => {
+      let at = x;
+      for (let hit; (hit = cols.find(([l, r]) => at > l && at < r)); ) at = hit[dir < 0 ? 0 : 1];
+      return at;
+    });
+    return spots.filter((at) => at >= lo && at <= hi && !sweepsPastWords(a, bi, at, at)).sort((p, q) => Math.abs(p - x) - Math.abs(q - x))[0] ?? null;
+  };
+
+  const wordBoxes = words.map((w) => w.r);
   // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
   const screenWalls = snapshot.walls.filter((w) => w.platformId === undefined);
 
@@ -269,6 +296,8 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
             // 墙脚的落脚点在台面外一点点（通栏卡片的外侧只剩十几像素，站不下半个身子）也算够得着：从台面端头起爬
             const rawBase = wallX + side * hw * 0.6;
             if (rawBase < a.x0 - hw || rawBase > a.x1 + hw) continue;
+            // 外头紧挨着字（窄缝那边的卡片里的字）：一路爬上去身子都盖在字上，走另一侧、换条路
+            if (!overWords && wordsBeside(wordBoxes, b.platform, side, CLIMB_WORDS_ROOM * req.heightPx, b.y, a.y)) continue;
             const baseX = clamp(clamp(rawBase, hw * 0.9, snapshot.viewport.width - hw * 0.9), a.x0, a.x1);
             const crestX = clamp(wallX - side * hw, b.x0, b.x1);
             const height = a.y - b.y;
@@ -328,9 +357,10 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
         const ox0 = Math.max(a.x0, b.x0) + hw * 0.5;
         const ox1 = Math.min(a.x1, b.x1) - hw * 0.5;
         if (ox1 >= ox0) {
-          const x = clamp(req.goalX, ox0, ox1);
-          if (sweepsPastWords(a, bi, x, x)) {
-            // 这一竖条从字前面穿过：不走
+          const straight = clamp(req.goalX, ox0, ox1);
+          const x = sweepsPastWords(a, bi, straight, straight) ? besideWords(a, bi, straight, ox0, ox1) : straight;
+          if (x === null) {
+            // 这一截里哪一竖条都从字前面穿过：不走
           } else if (b.y > a.y + 2) {
             if (firstHit(a, x, 0, hop, b.y) === bi) {
               const tUp = -hop / g;

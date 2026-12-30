@@ -86,6 +86,15 @@ describe('PawgeOptions 解析（蓝图 7.4）', () => {
     expect(created).toBe(0);
     expect(() => composeChrome(false).openContextMenu(0, 0, [], 'light')).not.toThrow();
   });
+
+  it('chrome：菜单开没开着，问画菜单的那一方', () => {
+    const base: StageChromeProvider = { ...NOOP_CHROME, menuOpen: () => true };
+    expect(composeChrome({}, () => base).menuOpen?.()).toBe(true);
+    expect(composeChrome({ hideBubble: () => undefined }, () => base).menuOpen?.()).toBe(true);
+    // 菜单由站长自己画：默认浮层的说法不算
+    expect('menuOpen' in composeChrome({ openContextMenu: () => undefined }, () => base)).toBe(false);
+    expect(composeChrome({ openContextMenu: () => undefined, menuOpen: () => false }, () => base).menuOpen?.()).toBe(false);
+  });
 });
 
 describe('挂载幂等与多实例（蓝图 7.5、7.6）', () => {

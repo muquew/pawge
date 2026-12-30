@@ -1,6 +1,6 @@
-import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, PetWorld, Rect2D, VisitorSettings } from '@pawge/contracts';
+import type { BubbleRenderPayload, EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, PetWorld, Rect2D, StageController, VisitorSettings } from '@pawge/contracts';
 import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform, type NullPresence } from '@pawge/testkit';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
 import { config, flushMicrotasks, harness, ProbePet, setMode, traceRuntime, type Harness } from './helpers.js';
 
@@ -481,6 +481,40 @@ describe('帧管线（蓝图 1.4）', () => {
     expect(stage.frameRates.get('slot-1')).toBe('sleep');
   });
 
+  it('页面隐藏：几只一起存，前一只存得慢，后一只也不用排队等', async () => {
+    const h = await harness();
+    const slow = new ProbePet(h.log, { id: 'slow' });
+    const next = new ProbePet(h.log, { id: 'next' });
+    await h.kernel.addPet(slow);
+    await h.kernel.addPet(next);
+    slow.world?.onFlush(() => new Promise(() => undefined));
+    h.log.length = 0;
+    h.rt.stage().lifecycle('hidden');
+    expect(h.log.filter((l) => l.endsWith('.flush'))).toEqual(['slow.flush', 'next.flush']);
+  });
+
+  it('摸过它：停手两秒就存，不等 15 秒；鼠标只是路过的不算', async () => {
+    const h = await harness();
+    const a = new ProbePet(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    h.frames(2);
+    h.log.length = 0;
+    const saves = (): number => h.log.filter((l) => l === 'a.flush').length;
+    const touch = (type: 'hoverStart' | 'tap'): void => h.rt.stage().interact('slot-1', { type, x: 110, y: 110 });
+    touch('hoverStart');
+    h.frames(180);
+    expect(saves()).toBe(0);
+    touch('tap');
+    h.frames(60);
+    touch('tap');
+    h.frames(90);
+    expect(saves()).toBe(0);
+    h.frames(45);
+    expect(saves()).toBe(1);
+    h.frames(180);
+    expect(saves()).toBe(1);
+  });
+
   it('页面隐藏：回滚全部租约、暂停感知、落盘；恢复后感知继续', async () => {
     await h.kernel.addPet(new ProbePet(h.log));
     const stage = h.rt.stage();
@@ -722,6 +756,32 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(pets.map((p) => p.world?.menuOpened)).toEqual([true, true]);
   });
 
+  it('正开着谁的菜单、正替谁挑地方，只告诉那一只；菜单关了、挑完了就不算', async () => {
+    const skills = [{ id: 'zap', nameKey: 'skill.zap', maxTier: 'composite' as const, trigger: 'both' as const, cooldownSec: 0, userTargeting: true }];
+    const pets = [new ProbePet(h.log, { id: 'a', skills, candidates: [{ id: entityId('card-a'), ok: true }] }), new ProbePet(h.log, { id: 'b' })];
+    for (const p of pets) await h.kernel.addPet(p);
+    await flushMicrotasks();
+    h.frames(2);
+    const stage = h.rt.stage();
+    const choosing = (): Array<boolean | undefined> => pets.map((p) => p.world?.choosing);
+    expect(choosing()).toEqual([false, false]);
+    stage.requestMenu('slot-2', 110, 110);
+    expect(choosing()).toEqual([false, true]);
+    stage.closeMenu();
+    expect(choosing()).toEqual([false, false]);
+    // 挑地方：不管从哪儿点的把戏，挑完（取消也算）为止
+    let pick = (_id: EntityId | null): void => undefined;
+    vi.spyOn(stage as StageController, 'pickTarget').mockImplementation(() => new Promise((r) => (pick = r)));
+    stage.requestMenu('slot-1', 110, 110);
+    stage.selectMenu(['skills', 'skill:zap']);
+    stage.closeMenu();
+    await flushMicrotasks();
+    expect(choosing()).toEqual([true, false]);
+    pick(null);
+    await flushMicrotasks();
+    expect(choosing()).toEqual([false, false]);
+  });
+
   it('首次见面：一来就点了个把戏，引导气泡等它演完再说', async () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);
@@ -733,6 +793,30 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     pet.world?.emitState({ action: 'idle', expression: 'neutral', skillEvent: { skillId: 'trick', stage: 'complete' } });
     h.frames(3);
     expect(hints()).toBe(1);
+  });
+
+  it('把戏演不成，刚回了一句：引导气泡、招呼、闲话都等它说完，不把那句一闪顶掉；访客又碰了它，它的反应照说', async () => {
+    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    pet.world?.emitState({ action: 'idle', expression: 'neutral', skillEvent: { skillId: 'trick', stage: 'start' } });
+    h.frames(30);
+    const said = (): string[] => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    const show = (text: string): void => pet.world?.bubble.show(400, 300, { text, optional: true });
+    h.kernel.director.castSkill('trick');
+    pet.world?.bubble.show(400, 300, { text: 'Out of reach', durationMs: 1800, asked: true });
+    pet.world?.emitState({ action: 'idle', expression: 'neutral', skillEvent: { skillId: 'trick', stage: 'aborted' } });
+    h.frames(20);
+    show('Chatter');
+    pet.world?.bubble.show(400, 300, { key: 'line.hello.first', optional: true });
+    h.frames(20);
+    expect(said()).toEqual(['Out of reach']);
+    h.rt.stage().interact('slot-1', { type: 'tap', x: 400, y: 300 });
+    show('Hey!');
+    expect(said()).toEqual(['Out of reach', 'Hey!']);
+    // 没有别的话挂着了：该教的还是教
+    h.frames(4 * 60);
+    expect(said().filter((t) => t.startsWith('Right-click me'))).toHaveLength(1);
   });
 
   it('用手指点的平板：屏幕再宽，引导气泡也说长按、不说右键', async () => {
@@ -853,6 +937,73 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints()[0]?.optional).toBe(true);
   });
 
+  it('首次见面：躲在卡片后面时不说，出来了再说；招呼也一样', async () => {
+    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    // 内核在 update 之后看它这一帧报的状态
+    let action: 'peek' | 'idle' = 'peek';
+    const update = pet.update.bind(pet);
+    pet.update = (dt, world) => {
+      update(dt, world);
+      world.emitState({ action, expression: 'neutral' });
+    };
+    const said = (): string[] => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    h.frames(30);
+    pet.world?.bubble.show(120, 100, { key: 'line.hello.first', optional: true });
+    expect(said()).toEqual([]);
+    action = 'idle';
+    h.frames(3);
+    expect(said()).toEqual(['Right-click me to see what I can do']);
+  });
+
+  it('首次见面：旁边的空处放不下一整行，就折成两行说，不一直等；窄窄的两行也放不下才先不说', async () => {
+    const p = h.rt.perception();
+    // 左边一个按钮，右边是窗口的边：头顶的空处宽 room
+    const beside = (room: number): ReturnType<typeof createSnapshot> => createSnapshot({ bareText: [{ x: 0, y: 40, width: 1280 - 12 - room - 6, height: 40 }] });
+    const stage = h.rt.stage();
+    stage.viewport = { ...stage.viewport, width: 1280, visible: { x: 0, y: 0, width: 1280, height: 800 } };
+    p.snapshot = beside(120);
+    await h.kernel.addPet(new ProbePet(h.log, { bounds: { x: 1170, y: 110, width: 40, height: 40 } }));
+    await flushMicrotasks();
+    h.frames(3);
+    const said = (): string[] => stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    expect(said()).toEqual([]);
+    p.snapshot = beside(200);
+    h.frames(3);
+    expect(said()).toEqual(['Right-click me to\nsee what I can do']);
+  });
+
+  it('操作提示（它自己说的、内核补的都算）四周多让 6px：再挪也会挨着按钮的，这回不说，也不当教过了；别的话不多让', async () => {
+    const p = h.rt.perception();
+    const button = (bottom: number): ReturnType<typeof createSnapshot> => createSnapshot({ bareText: [{ x: 0, y: bottom - 52, width: 1280, height: 52 }] });
+    const locales = { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!', 'line.hint.first': 'Try me.' } };
+    const pet = new ProbePet(h.log, { locales, bounds: { x: 380, y: 300, width: 40, height: 60 } });
+    const payloads = (): Array<{ readonly text: string; readonly keepOff?: ReadonlyArray<Rect2D> | undefined }> => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload] : []));
+    // 气泡最高到 226：按钮下沿在 222，隔着 4px
+    p.snapshot = button(222);
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    h.frames(3);
+    pet.world?.bubble.show(400, 300, { key: 'line.hello.first', optional: true });
+    expect(payloads().at(-1)).toMatchObject({ text: 'Hello!', keepOff: [{ x: 0, y: 170, width: 1280, height: 52 }] });
+    h.frames(4 * 60);
+    pet.world?.bubble.show(400, 300, { key: 'line.hint.first', optional: true });
+    h.frames(30 * 60);
+    expect(payloads().map((c) => c.text)).toEqual(['Hello!']);
+    // 隔开了：补上那一次
+    p.snapshot = button(218);
+    h.frames(2);
+    expect(payloads()).toHaveLength(2);
+    expect(payloads()[1]?.text.startsWith('Right-click me')).toBe(true);
+    expect(payloads()[1]?.keepOff).toEqual([{ x: -6, y: 160, width: 1292, height: 64 }]);
+    // 说起来以后只多让 3px：头抬高一点点，不至于没读完就收起
+    const moved = vi.spyOn(h.rt.stage(), 'moveBubble');
+    pet.bounds = { x: 380, y: 298, width: 40, height: 60 };
+    h.frames(2);
+    expect(moved.mock.calls.at(-1)?.[3]).toEqual([{ x: -3, y: 163, width: 1286, height: 58 }]);
+  });
+
   it('选目标链：候选 -> 舞台 pickTarget -> castSkill（origin: user）', async () => {
     const t1 = entityId('t1');
     const t2 = entityId('t2');
@@ -871,6 +1022,30 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'zap', targetId: t1, origin: 'user' });
   });
 
+  it('选目标时滚了页面：再问一遍，给的是滚过来以后画面里能选的；宠物换掉了就不再给', async () => {
+    const pet = new ProbePet(h.log, { skills, candidates: [{ id: entityId('up'), ok: true }, { id: entityId('down'), ok: true }] });
+    await h.kernel.addPet(pet);
+    const stage = h.rt.stage();
+    const vis = stage.viewport.visible;
+    const at = (y: number): void => {
+      h.rt.perception().snapshot = createSnapshot({ platforms: [platform('up', { x: 40, y: 300 - y, width: 200, height: 40 }), platform('down', { x: 40, y: 300 + vis.height - y, width: 200, height: 40 })] });
+      h.frames(1);
+    };
+    at(0);
+    const pick = vi.spyOn(stage as StageController, 'pickTarget').mockImplementation(() => new Promise(() => undefined));
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['skills', 'skill:zap']);
+    await flushMicrotasks();
+    const again = pick.mock.calls.at(-1)?.[1].again;
+    at(vis.height);
+    expect(again?.().map((c) => [c.id, c.rect.y])).toEqual([[entityId('up'), 300 - vis.height], [entityId('down'), 300]]);
+    at(vis.height * 5);
+    expect(again?.()).toEqual([]);
+    at(0);
+    await h.kernel.removePet('slot-1');
+    expect(again?.()).toEqual([]);
+  });
+
   it('选目标：占了大半个窗口的框不给选（把别的框都罩住，也没有空白处可点来取消）；画面里只有它时照给', async () => {
     const ids = [entityId('page'), entityId('card')];
     await h.kernel.addPet(new ProbePet(h.log, { skills, candidates: ids.map((id) => ({ id, ok: true as const })) }));
@@ -887,6 +1062,45 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     };
     expect(await offered(300)).toEqual([ids[1]]);
     expect(await offered(vis.height + 500)).toEqual(ids);
+  });
+
+  it('选目标：能选的都在窗口外面，就说“这里没有合适的目标”，不叫访客在一个框也没有的画面里点；露出来一点点也不算', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { skills, candidates: [{ id: entityId('up'), ok: true }, { id: entityId('down'), ok: true }, { id: entityId('here'), ok: { reasonKey: 'reason.far' } }] }));
+    const stage = h.rt.stage();
+    const vis = stage.viewport.visible;
+    const ask = async (upY: number, downY: number): Promise<{ readonly picks: number; readonly notice: string | undefined }> => {
+      h.rt.perception().snapshot = createSnapshot({ platforms: [platform('up', { x: 40, y: upY, width: 200, height: 40 }), platform('down', { x: 40, y: downY, width: 200, height: 40 }), platform('here', { x: 40, y: 300, width: 200, height: 40 })] });
+      h.frames(1);
+      const before = stage.calls.length;
+      stage.requestMenu('slot-1', 0, 0);
+      stage.selectMenu(['skills', 'skill:zap']);
+      await flushMicrotasks();
+      const calls = stage.calls.slice(before);
+      return { picks: calls.filter((c) => c.op === 'pickTarget').length, notice: calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : [])).at(-1) };
+    };
+    const no = { picks: 0, notice: 'Nothing suitable here' };
+    expect(await ask(vis.y - 60, vis.y + vis.height + 20)).toEqual(no);
+    expect(await ask(vis.y - 36, vis.y + vis.height - 5)).toEqual(no);
+    expect(await ask(vis.y - 60, vis.y + vis.height - 30)).toEqual({ picks: 1, notice: undefined });
+  });
+
+  it('选目标的提示、手指长按出来的菜单都让开宠物（连头上别的东西）；右键的菜单不用', async () => {
+    const pet = new ProbePet(h.log, { skills, candidates: [{ id: entityId('t1'), ok: true }], bounds: { x: 400, y: 300, width: 60, height: 70 } });
+    Object.assign(pet, { getBubbleAnchor: () => ({ x: 430, y: 288 }) });
+    await h.kernel.addPet(pet);
+    h.rt.perception().snapshot = createSnapshot({ platforms: [platform('t1', { x: 0, y: 500, width: 200, height: 40 })] });
+    h.frames(1);
+    const stage = h.rt.stage();
+    const figure = { x: 400, y: 288, width: 60, height: 82 };
+    const open = vi.spyOn(stage as StageController, 'openMenu');
+    stage.hooks.onMenuRequest({ slotId: 'slot-1', x: 430, y: 340, via: 'pointer', held: true });
+    expect(open.mock.calls.at(-1)?.[3].keepOff).toEqual(figure);
+    stage.requestMenu('slot-1', 430, 340);
+    expect(open.mock.calls.at(-1)?.[3].keepOff).toBeUndefined();
+    const pick = vi.spyOn(stage as StageController, 'pickTarget');
+    stage.selectMenu(['skills', 'skill:zap']);
+    await flushMicrotasks();
+    expect(pick.mock.calls.at(-1)?.[1].avoid).toEqual([figure]);
   });
 
   it('不需要选目标的技能直接交给宠物；安全裁决不允许技能时不施放并给出原因', async () => {
@@ -1029,6 +1243,26 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await flushMicrotasks();
     expect(resets).toBe(1);
     expect(await pet.world?.storage.readState()).toBeNull();
+  });
+
+  it('刚说过闲话就清空了记忆：重新认识的那句招呼照样说出来', async () => {
+    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    h.frames(QUIET_FRAMES);
+    const said = (): string[] => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    // 在菜单里翻了一阵才点下去，中间它又说了一句
+    h.frames(11 * 60);
+    pet.world?.bubble.show(400, 300, { text: 'Chatter', optional: true });
+    h.frames(4 * 60);
+    expect(said()).toContain('Chatter');
+    stage.selectMenu(['memory', 'memory:clear', 'memory:clear:confirm']);
+    await flushMicrotasks();
+    h.frames(3.5 * 60);
+    pet.world?.bubble.show(400, 300, { key: 'line.hello.first', optional: true });
+    expect(said().at(-1)).toBe('Hello!');
   });
 
   describe('导入记忆：宠物在场时，用的是文件里的那份，旧的不会又写回去', () => {
@@ -1197,6 +1431,43 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(back?.op === 'moveBubble' && Math.abs(back.anchorY - 100) < 0.5).toBe(true);
   });
 
+  it('内核自己说的话也挂在头上（回形针比碰撞框高一截）：不先弹在低处、下一帧再往上跳', async () => {
+    const zap = { id: 'zap', nameKey: 'pet.name', maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true } as const;
+    const pet = new ProbePet(h.log, { skills: [zap], bounds: { x: 100, y: 300, width: 40, height: 60 } });
+    Object.assign(pet, { getBubbleAnchor: () => ({ x: 126, y: 289 }) });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    h.frames(3);
+    // 头一回见面的操作提示，和“这里没有合适的目标”
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['skills', 'skill:zap']);
+    await flushMicrotasks();
+    const said = stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload] : []));
+    expect(said.map((p) => p.text.slice(0, 8))).toEqual(['Right-cl', 'Nothing ']);
+    for (const p of said) expect([p.anchorX, p.anchorY], p.text).toEqual([126, 289]);
+  });
+
+  it('非说不可的话：把身子、和身子两边、脚下的字也告诉舞台，头顶不行好换个地方；闲话只看头顶', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 60 } });
+    await h.kernel.addPet(pet);
+    const side = { x: 460, y: 330, width: 100, height: 20 };
+    h.rt.perception().snapshot = createSnapshot({ bareText: [side] });
+    h.frames(QUIET_FRAMES);
+    const stage = h.rt.stage();
+    const shown = (text: string): BubbleRenderPayload | undefined => stage.calls.flatMap((c) => (c.op === 'showBubble' && c.payload.text === text ? [c.payload] : [])).at(-1);
+    pet.world?.bubble.show(420, 300, { text: '闲话', optional: true });
+    expect(shown('闲话')?.keepOff).toEqual([]);
+    expect(shown('闲话')?.body).toBeUndefined();
+    pet.world?.bubble.show(420, 300, { text: '回话' });
+    expect(shown('回话')?.keepOff).toEqual([side]);
+    expect(shown('回话')?.body).toEqual(pet.bounds);
+    const move = vi.spyOn(stage as Required<StageController>, 'moveBubble');
+    pet.bounds = { x: 420, y: 300, width: 40, height: 60 };
+    h.frames(1);
+    expect(move.mock.calls.at(-1)?.[4]).toEqual(pet.bounds);
+  });
+
   it('气泡让开另一只宠物的身子：头顶上站着同伴时把它算进要避开的地方，离得远的不算；可以不说的话，同伴走到气泡底下也重新算', async () => {
     const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 40 } });
     const b = new ProbePet(h.log, { id: 'b', onDirector: false, bounds: { x: 390, y: 200, width: 60, height: 80 } });
@@ -1265,6 +1536,21 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(said('又一句闲话')).toBe(0);
     a.world?.bubble.show(420, bottom, { text: '必说的' });
     expect(said('必说的')).toBe(1);
+    // 给访客的回话：在画外也说得出来；在画里说的，网页滚走就跟着收起。站长让它说的说完为止
+    a.world?.bubble.show(420, bottom, { text: '画外的回话', asked: true });
+    expect(said('画外的回话')).toBe(1);
+    const then = hidden();
+    h.frames(2);
+    expect(hidden()).toBe(then);
+    for (const [text, asked, gone] of [['回话', true, 1], ['站长的话', undefined, 0]] as const) {
+      a.bounds = { x: 400, y: 300, width: 40, height: 60 };
+      h.frames(1);
+      a.world?.bubble.show(420, 300, { text, asked, durationMs: 9000 });
+      const was = hidden();
+      a.bounds = { x: 400, y: -55, width: 40, height: 60 };
+      h.frames(2);
+      expect(hidden() - was, text).toBe(gone);
+    }
   });
 
   it('emitCue 广播给全部健康槽位', async () => {
@@ -1498,6 +1784,81 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     expect(h.rt.perception().paused).toBe(false);
     h.frames(3);
     expect(a.updates).toBeGreaterThan(0);
+    await h.kernel.unmount();
+  });
+
+  it('主权回到本页：记忆在别处变过的先重读，再上场接交接包；没变过的不打扰', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false });
+    const a = new ProbePet(h.log, { id: 'a' });
+    const b = new ProbePet(h.log, { id: 'b' });
+    let read = (): void => undefined;
+    for (const p of [a, b]) {
+      Object.assign(p, {
+        onMemoryChanged: async () => {
+          h.log.push(`${p.meta.id}.reread`);
+          await new Promise<void>((r) => (read = r));
+        },
+      });
+      await h.kernel.addPet(p);
+      Object.assign(h.rt.storages.get(p.meta.id) ?? {}, { changedElsewhere: () => Promise.resolve(p === a) });
+    }
+    const presence = presenceOf(h);
+    const handoff = { petId: 'a', enterEdge: 'right' as const, yRatio: 0.4, vxSign: -1 as const, expression: 'happy' };
+    presence.setPrimary(true);
+    presence.simulateTransferIn({ emittedAt: 1, slots: [handoff] });
+    await flushMicrotasks();
+    h.frames(2);
+    // 还在读：不露面，也不先接交接包（不然刚接上的内驱会被盘上的盖掉）
+    expect(h.log.filter((l) => l.endsWith('.reread'))).toEqual(['a.reread']);
+    expect(roamCmds(a)).toEqual([]);
+    expect([...h.rt.stage().parked]).toEqual(['slot-1', 'slot-2']);
+    read();
+    await flushMicrotasks();
+    expect(roamCmds(a)).toEqual([{ type: 'roamEnter', handoff }]);
+    expect(h.rt.stage().parked.size).toBe(0);
+    await h.kernel.unmount();
+  });
+
+  it('存储一直不答：最多等一小会儿，宠物照样上场', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false });
+    const a = new ProbePet(h.log, { id: 'a' });
+    Object.assign(a, { onMemoryChanged: () => undefined });
+    await h.kernel.addPet(a);
+    Object.assign(h.rt.storages.get('a') ?? {}, { changedElsewhere: () => new Promise(() => undefined) });
+    presenceOf(h).setPrimary(true);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(h.rt.stage().parked.size).toBe(0);
+    await h.kernel.unmount();
+  });
+
+  it.each<readonly [string, () => unknown]>([
+    ['当场抛错', () => { throw new Error('storage boom'); }],
+    ['还的不是 Promise', () => true],
+    ['过一会儿才失败', () => Promise.reject(new Error('storage boom'))],
+  ])('站长自己写的存储%s：宠物照样上场，之后的来去也不受影响', async (_how, changedElsewhere) => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    Object.assign(a, { onMemoryChanged: () => undefined });
+    await h.kernel.addPet(a);
+    Object.assign(h.rt.storages.get('a') ?? {}, { changedElsewhere });
+    const presence = presenceOf(h);
+    presence.setPrimary(true);
+    await flushMicrotasks();
+    expect(h.rt.stage().parked.size).toBe(0);
+    const handoff = { petId: 'a', enterEdge: 'right' as const, yRatio: 0.4, vxSign: -1 as const, expression: 'happy' };
+    presence.simulateTransferIn({ emittedAt: 1, slots: [handoff] });
+    await flushMicrotasks();
+    expect(roamCmds(a)).toEqual([{ type: 'roamEnter', handoff }]);
+    await h.kernel.unmount();
+  });
+
+  it('交出主权以前先存一次：接手的标签页读到的是最新的', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    h.log.length = 0;
+    await presenceOf(h).simulateTransferOut('right');
+    expect(h.log).toContain('a.flush');
     await h.kernel.unmount();
   });
 

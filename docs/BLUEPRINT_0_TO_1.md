@@ -172,7 +172,7 @@ export interface PawgeRuntimeModules {
 渲染载体统一收敛为 `'canvas2d' | 'webgl2'`（现代 Three.js r163+ 标配 WebGL2）。**画布不按全视口分配**：一张 2560×1440 视口在 `dpr = 2` 下单张全屏画布约 59 MB 显存，且每帧整屏清除与遮挡擦除只为画一只约 100px 的宠物，代价不成比例。改为**按内容包围盒自适应的分层画布（`SlotSurface`）**：
 
 - 每个槽位固定一张 **`body` 层**，尺寸 = 宠物 `getPaintBounds()`（含物理链、耳尾、施法姿态外扩）+ 16px 边距，并向上取整到 32px 网格以避免频繁重分配；宠物移动时只更新该画布的 CSS `transform: translate3d()`（合成线程移动，零重绘、零回流）。
-- 技能印记与跨屏道具按需申请 **`fxUnder`（躯体之下：随页印记）/ `fxOver`（躯体之上：长舌头、字块、粒子）** 两层，尺寸 = 当前存活效果包围盒并集；全部效果消散后立即释放回收，静止生活时槽位只剩一张小画布。
+- 技能印记与跨屏道具按需申请 **`fxUnder`（躯体之下：随页印记）/ `fxOver`（躯体之上：长舌头、字块、粒子）** 两层，尺寸 = 当前存活效果包围盒并集；全部效果消散的那一帧就擦干净，200 ms 内没再用上便释放回收，静止生活时槽位只剩一张小画布。
 - **上下文类型**：`body` 层按 `meta.renderMode` 取 `canvas2d` 或 `webgl2`；`fxUnder` / `fxOver` 两层**恒为 `canvas2d`**（印记、道具、字块与粒子统一用 2D 绘制），因此 3D 宠物与 2D 宠物共用同一套技能与印记代码。
 - 绘制坐标不变：渲染管线为每层预置 `ctx.setTransform(dpr, 0, 0, dpr, -rect.x * dpr, -rect.y * dpr)`，宠物与技能仍按**全局视口 CSS 像素**绘制，坐标系唯一不变量（第 2 章开头）完全保持。
 
@@ -258,6 +258,7 @@ export interface PetPeerInfo {
   readonly action: string;
   readonly expression: string;
   readonly bounds: Rect2D | null;
+  readonly landing?: { readonly platformId: EntityId; readonly x: number } | null | undefined; // 正在半空、正往上爬时要落在哪块台面的哪一点
 }
 
 export type PetDirectorCommand =
@@ -321,6 +322,8 @@ export interface PetWorld {
   };
   /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
   readonly safety: SafetyVerdict;
+  /** 访客这会儿正开着它的菜单，或正替它挑演把戏的地方：在原地等着，自己起的念头先不动身 */
+  readonly choosing?: boolean | undefined;
   getSnapshot(): PageSnapshot;
   getPeers(): ReadonlyArray<PetPeerInfo>;
   readonly domSandbox: SlotDomSandbox; // 仅限操作与回滚当前槽位自身的租约
@@ -333,6 +336,8 @@ export interface PetWorld {
       readonly icon?: string | undefined;
       readonly durationMs?: number | undefined;
       readonly params?: Readonly<Record<string, string | number>> | undefined; // 键文案的插值参数（如 {verb}）
+      readonly optional?: boolean | undefined; // 可有可无的闲话：挪到哪儿都会压住正文时就不显示
+      readonly asked?: boolean | undefined; // 访客自己要的（技能名、推掉点播时的回话）：不受“一页隔一会儿才说一句”的限制，宠物被滚出窗口就收起
     }): void; // 按 key 显示时在同一语言内随机选一条台词变体（第 2.5.3 节）
     hide(): void;
   };
@@ -351,6 +356,7 @@ export interface PetWorld {
     readonly x?: number | undefined;
     readonly y?: number | undefined;
     readonly facing?: -1 | 1 | undefined;
+    readonly landing?: PetPeerInfo['landing'];
     /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
     readonly safetyAck?: SafetyMode | undefined;
     /** 技能生命周期：内核据此发出 skill 事件（第 7.4 节）；createModularPet 自动上报 */
@@ -379,6 +385,7 @@ export interface PetModule {
   /** 选目标模式的候选表（第 5.8 节）：内核拿到后交给 StageController.pickTarget，选中后以 castSkill 指令回传 */
   getTargetCandidates?(skillId: string): ReadonlyArray<{ readonly id: EntityId; readonly ok: true | { readonly reasonKey: string } }>;
   onResetMemory?(): void;
+  onMemoryChanged?(world: PetWorld): void | Promise<void>; // 主权回到本页，而记忆在别处变过：从 world.storage 重读（第 6.1 节）
   getInspectState?(): PetInspectState;
   /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
   hitTest(x: number, y: number): boolean;
@@ -415,6 +422,7 @@ export interface PuppetFrameInput {
   readonly paletteOverride?: readonly [number, number, number] | null | undefined;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   readonly groundDistancePx: number; // 供 RenderPipeline 统一绘制接触阴影（第 2.4 节第 2 条）
+  readonly landsInSec?: number; // 访客松了手的：还有几秒碰到地（可选）；翻着跟头的身子靠它赶在落地前把脚翻到下面
 }
 
 /** 躯体后端声明自己实际支持的词表子集（第 2.4 节），技能与大脑据此选择或回退 */
@@ -454,6 +462,7 @@ export interface LocomotionSnapshot {
   readonly gaitPhase: number;
   readonly stance: 'grounded' | 'climbing' | 'airborne' | 'dragged';
   readonly groundDistancePx: number;
+  readonly landsInSec?: number; // 访客松了手、正在半空：照这条弧线还有几秒碰到台面（可选，撞墙弹回也算在内）
   readonly anchorPlatformId: EntityId | null;
   readonly scrollParentId: EntityId | null;
   readonly peekOccluderId: EntityId | null; // 非空时仅对该卡片激活 2.5D 躯体遮挡
@@ -461,13 +470,15 @@ export interface LocomotionSnapshot {
   readonly offscreenDurationSec: number;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   readonly roam?: 'exiting' | 'gone' | null | undefined; // 漫游离场进度（第 6.2 节）
+  readonly landing?: PetPeerInfo['landing']; // 经 emitState 报给同伴，见 PetPeerInfo.landing
+  readonly hanging?: boolean | undefined; // 倒挂在卡片下沿、这会儿只有尾巴搭着：身子摆挂着的姿势（'hang'），不摆贴墙爬的
 }
 
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean;
+  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined }): boolean; // x：站到离这个横坐标最近、站得下的地方（一块台面可能只有几截能站）
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
   hop(impulseVy?: number, vx?: number): void;
@@ -567,7 +578,7 @@ export interface SkillDefinition {
   /** 自主施放或自动选目标时调用：返回最佳目标与效用分 */
   scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
   /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
-  canTarget?(platformId: EntityId, snapshot: PageSnapshot): true | { readonly reasonKey: string };
+  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot, linesOf?: (id: EntityId) => ReadonlyArray<Rect2D>): true | { readonly reasonKey: string }; // picking：访客正在挑目标时附上宠物这会儿的状态，只框这会儿真做得到的；linesOf：同时附上，就是 DomSandbox.textLines；按 id 直接点名时都缺省
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 
@@ -581,8 +592,8 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
-  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
-  | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined }
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number } // gaze：冲着哪一点做；挥手、欢呼的背对着它会先转过身来
+  | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined; readonly viaOffscreen?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined } // anchorRatio：停在台面的哪一处（0 – 1），缺省中间；x：停在离这个横坐标最近、站得下的地方（有它就不看 anchorRatio）
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
   | { readonly type: 'castSkill'; readonly skillId: string; readonly targetPlatformId: EntityId | null }
@@ -595,10 +606,12 @@ export type BrainDecision =
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void; // 漫游入场接上交接包的实时内驱
+  refreshMemory?(data: unknown, nowMs: number): void; // 记忆在别处变过：换成新的，手上正做的事不打断；不实现时改用 restoreMemory
   serializeMemory(nowMs: number): unknown;
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
   onHostCue(cue: string, platformId: EntityId | null): void;
+  refused?(decision: BrainDecision): void; // 刚才那个决定身子没照办（没有路、没处躲）：身子没动，还摆着原来的姿势，大脑当没起过这个念头
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;
@@ -607,6 +620,10 @@ export interface MindAdapter {
     readonly reducedMotion: boolean;
     /** 技能就绪表：由 SkillRunner 综合冷却、SkillFrequency、静默时机、打扰配额与安全裁决算好（第 5.8 节）；大脑只选不执行 */
     readonly availableSkills: ReadonlyArray<SkillReadiness>;
+    /** 身子这会儿正演着把戏（走过去的那一段也算）：想打的招呼等它演完 */
+    readonly performing?: boolean | undefined;
+    /** 访客正开着它的菜单、正替它挑地方（PetWorld.choosing）：别起走开、表演、打招呼的念头，起了身子也不照办 */
+    readonly choosing?: boolean | undefined;
   }): {
     readonly decision: BrainDecision | null;
     /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */
@@ -857,6 +874,12 @@ export interface BubbleRenderPayload {
   readonly icon?: string | undefined;
   readonly theme: 'light' | 'dark';
   readonly durationMs: number;
+  /** 最好别压住的字、标题、按钮（与锚点同一坐标系） */
+  readonly keepOff?: ReadonlyArray<Rect2D> | undefined;
+  /** 可有可无的闲话：挪到哪儿都压着字就不说。引导、站长让它说的、推掉访客点播时的回话不设 */
+  readonly optional?: boolean | undefined;
+  /** 说话的那只的身子：非说不可的话，头顶放不下、或头顶全是字时，放到它旁边或脚下 */
+  readonly body?: Rect2D | undefined;
 }
 
 export interface ContextMenuAction {
@@ -876,10 +899,18 @@ export interface StageChromeProvider {
   mount(hostLayer: HTMLElement): void;
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void;
   hideBubble(slotId: string): void;
+  /**
+   * 气泡跟着宠物走（可不实现）。跟过去会压着字的，先停在没压着字的原处、只让尾巴跟着头：刚说出口的话，
+   * 不因为宠物站定时头挪了几像素就一闪而过。停不住了，可省的收起，非说不可的重新挑地方
+   */
+  moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>, body?: Rect2D): void;
   /** 这一点上是谁的气泡（右键点气泡等于右键点它）；没有气泡为 null。可不实现 */
   bubbleAt?(x: number, y: number): string | null;
-  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via?: 'pointer' | 'keyboard'): void;
+  /** keepOff：手指按着的那只宠物的身子，菜单放在它旁边、下面或上面，别盖住它；不填就开在 (x, y) */
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via?: 'pointer' | 'keyboard', keepOff?: Rect2D): void;
   closeContextMenu(): void;
+  /** 菜单这会儿开着吗（可选）：开着的时候，那只宠物在原地等，不自己走开。不实现就当没开着 */
+  menuOpen?(): boolean;
   dispose(): void;
 }
 
@@ -911,8 +942,8 @@ export interface StageHooks {
   /** 刚才（约 0.35 秒内）经过这一点的是谁，只给右键用：走动中的宠物，瞄着点下去它已经挪开了半步。可不实现 */
   hitTestTrail?(x: number, y: number): string | null;
   onInteraction(slotId: string, event: StageInteractionEvent): void;
-  /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态） */
-  onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard' }): void;
+  /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态）。held：手指（手写笔）按在它身上长按出来的 */
+  onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard'; readonly held?: boolean | undefined }): void;
   onFrame(frame: StageFrame): void;
   onViewportChange(viewport: StageViewportInfo): void;
   /** 舞台统一监听的页面生命周期：core 据此回滚租约、落盘与暂停（第 3.1 节第 4 条、6.1 节第 5 条、6.2 节 bfcache） */
@@ -929,8 +960,10 @@ export interface StageController {
   /** 浮层转交（StageChromeProvider 渲染）：文本与菜单项由 core 组装，舞台负责定位、1 / pinchScale 反向缩放与焦点管理 */
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void;
   hideBubble(slotId: string): void;
-  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void;
+  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard'; readonly keepOff?: Rect2D | undefined }): void;
   closeMenu(): void;
+  /** 菜单这会儿开着吗（可选），见 StageChromeProvider.menuOpen */
+  readonly menuOpen?: boolean | undefined;
   /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收） */
   allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): SlotSurfaces;
   releaseSlotSurfaces(slotId: string): void;
@@ -941,8 +974,8 @@ export interface StageController {
   setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
-  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
-  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null。hint 是告诉访客点哪儿的一句话，avoid 是它也别盖住的地方（宠物的身子）；again 是现在能选哪些，访客边挑边滚页面时，滚停后照它重画 */
+  pickTarget(candidates: ReadonlyArray<PickCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined; readonly again?: (() => ReadonlyArray<PickCandidate>) | undefined }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
   /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */
@@ -1075,6 +1108,7 @@ export interface PageSnapshot {
       readonly canClip: boolean;                 // T1 clip-path：宿主自身无 clip-path
       readonly canLiftGlyph: boolean;            // T2 文字：见第 5.3 节适用条件
       readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
+      readonly magnify?: boolean | undefined;    // liftRegion 为 null 时：放大镜（原物不动，keepOrigin）照样能把里面的字放大重画
     };
   }>;
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
@@ -1219,8 +1253,9 @@ export interface PerceptionController {
 
 **整块代理（`liftRegion`）**，按优先级选择：
 1. **画布复绘（`paint`）**：感知层判定为“简单盒”（纯色或线性渐变背景、边框、圆角、阴影、≤ 12 个后代且只含文字与内联 SVG 图标）时，直接读取计算样式在画布上复绘——零 DOM、CSP 最高级安全、可随物理任意变形。
-2. **样式内联克隆（`clone`）**：子树 ≤ 40 节点且不含 `video` / `canvas` / `iframe` / `object` / 表单控件 / 自定义元素（标签名含连字符，克隆会在 Pawge 的 Shadow 内触发其构造逻辑）/ 引用外部符号的 SVG `<use>` 时，深克隆并：移除 `script` / `style` / `link` / `template` 节点，移除全部 `id` / `name` / `on*` / `href` / `src`（`<img>` 除外）/ `style` 属性；再把每个节点的视觉相关计算样式经 CSSOM `style.setProperty()` 写回克隆节点（克隆体位于 Shadow 层，页面 CSS 无法作用其中，因此必须内联；CSSOM 写入不受 CSP `style-src` 内联限制）；置 `inert` 与 `aria-hidden`；`<img>` 复用已加载的 `currentSrc`。克隆体放入 `.pawge-sandbox-proxies`，原元素绝不移动或重挂载。
+2. **样式内联克隆（`clone`）**：子树 ≤ 40 节点且不含 `video` / `canvas` / `iframe` / `object` / 表单控件 / 自定义元素（标签名含连字符，克隆会在 Pawge 的 Shadow 内触发其构造逻辑）/ 引用外部符号的 SVG `<use>` 时，深克隆并：移除 `script` / `style` / `link` / `template` 节点，移除全部 `id` / `name` / `on*` / `href` / `src`（`<img>` 除外）/ `style` 属性（内联 SVG 按 `id` 引用的渐变、遮罩、裁切框等例外：引用到的那几个换成页面里没有的新名字，引用一起改；定义在这一块外面的抄一份放在旁边）；再把每个节点的视觉相关计算样式经 CSSOM `style.setProperty()` 写回克隆节点（克隆体位于 Shadow 层，页面 CSS 无法作用其中，因此必须内联；CSSOM 写入不受 CSP `style-src` 内联限制）；置 `inert` 与 `aria-hidden`；`<img>` 复用已加载的 `currentSrc`。克隆体放入 `.pawge-sandbox-proxies`，原元素绝不移动或重挂载。
 3. 两者都不满足：该元素不提供整块代理，技能降级到 T1。
+4. 放大镜要的是原物不动的像（`keepOrigin`），不受上面的节点数、面积和表单控件限制：横排文字就把看得见的字在画布上重画一份（按钮、插图处留空；块里滚过的，照眼前的位置画），感知层预检为 `magnify`。镜片底下一律先垫一层不透明的颜色，放大的字不和原来的字叠在一起：祖先的底色一层层说得准就照样叠一遍，说不准（图片、渐变、字后面另垫了一块）就换成镜片自己的玻璃，深色的字配纸色、浅色的字配墨色。
 
 ### 5.4 槽位权限隔离与完整契约
 
@@ -1323,8 +1358,8 @@ export interface DomSandboxController {
 ### 5.5 冲突检测、抢占与零残留回滚
 
 1. **禁碰名单**：`<input>`、`<textarea>`、`<select>`、`[contenteditable]`、富文本 / 代码编辑器、表单敏感区、`[data-pawge-sensitive]`、`[data-pawge-ignore]`、`[data-pawge-no-fx]`、`<iframe>`、`<video>`、`<audio>`、`<canvas>`、原生顶层 `<dialog>` 内元素一律拒绝签发租约。
-2. **用户优先**：`window` 捕获阶段监听 `pointerdown` / `keydown` / `focusin` / `selectionchange` / `copy` / `wheel`，凡触及租约元素或其祖先，当帧同步 `cancel()` 全部相关效果并原样放行事件。
-3. **宿主改动即让位**：对每个租约元素挂 `MutationObserver`（属性、子节点、字符数据）——宿主一旦改动该元素（框架重渲染、文案更新），立即以 `host-mutation` 释放；文字租约的活动 `Range` 失效或折叠时同样释放，绝不隐错字。
+2. **用户优先**：`window` 捕获阶段监听 `pointerdown` / `keydown` / `focusin` / `selectionchange` / `copy` / `wheel`，凡触及租约元素或其祖先，当帧同步 `cancel()` 全部相关效果并原样放行事件。原物没藏也没动的租约（`keepOrigin`，放大镜）不碍访客的事，滚动、点按、敲键不用让；选中或复制里面的字才让。
+3. **宿主改动即让位**：对每个租约元素挂 `MutationObserver`（属性、子节点、字符数据）——宿主一旦改动该元素（框架重渲染、文案更新），立即以 `host-mutation` 释放；文字租约的活动 `Range` 失效或折叠时同样释放，绝不隐错字。`keepOrigin` 的租约当帧照新的内容重做一份，变得不许碰、抄不了了才释放。
 4. **宿主覆盖检测**：合成租约生效后的首帧读取一次目标属性计算值；若宿主以 `!important` 锁定同一属性导致效果不生效，以 `host-override` 释放并让技能降级；宿主或第三方脚本 `cancel()` 了 Pawge 的动画（`animation.oncancel`）则以 `host-cancel` 释放。
 5. **环境变化**：原生顶层弹窗、自定义模态、页面隐藏、元素离开视口、`domEffects` 策略降级、`prefers-reduced-motion` 开启时，按对应原因即时释放或降级。
 6. **时限**：每个租约强制 `maxDurationMs`（默认 `6s`，上限 `25s`），技能 `AbortSignal` 中止、熔断跳闸、`unmount`、`pagehide` 兜底全清。
@@ -1356,7 +1391,7 @@ export type InteractionVerb =
   | 'fold'   // 折角：clip-path 裁角 + fxOver 纸背（T1 + T0）
   | 'pluck'  // 抠字：单字代理颠球后归位（T2 文字）
   | 'lift'   // 叼走：整块代理搬运后归位（T2 整块）
-  | 'lens'   // 放大镜：scale + 圆形 clip-path（T1）
+  | 'lens'   // 放大镜：原物不动，镜片里画它放大的像（T2 整块代理 keepOrigin；读不了整块时只有镜框）
   | 'mark';  // 印记：划线、盖章、脚印、蜕皮（T0）
 
 export interface MaterialResponse {
@@ -1405,6 +1440,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 2. **目标选择**：`userTargeting: false` 的技能由宠物自动挑最合适目标（按 5.6 节打分）。`userTargeting: true` 的技能进入**选目标模式**：
    - 舞台的 `.pawge-target-layer` 临时置 `pointer-events: auto` 覆盖视口，宿主在此期间收不到任何指针事件，因此用户的选择点击绝不会误触页面上的链接或按钮；
    - 指针悬停时在覆盖层画出可选目标的高亮框（按材质反应表过滤，不可选的元素显示禁止光标与一句原因），宠物同时转头看向当前高亮目标；
+   - 画面里一个能选的都没有（有的话也都在窗口上面、下面）时不进入选目标模式，宠物直接说“这里没有合适的目标”；不替访客滚动网页；
    - 单击确定目标；`Esc`、右键、点击宠物本身或 `8s` 无操作即取消，拦截层立即撤销（期间仅 `Esc` 一个按键被 Pawge 截获）；
    - **键盘选目标**不走拦截层（它对辅助技术隐藏），而在浮层菜单里展开一个可访问的候选列表（`role="listbox"`）：每个候选以“序号 + 语义 + 材质”命名（如“目标 3 / 12：标题，纸”，从不读取页面文字），方向键切换时覆盖层同步高亮对应元素，`Enter` 确认、`Esc` 返回。
 3. **调用链**：菜单中点选技能 → `core` 调用 `pet.getTargetCandidates(skillId)`（需要选目标时）→ `StageController.pickTarget()` → 以 `onDirectorCommand({ type: 'castSkill', targetId, origin: 'user' })` 交回宠物执行。菜单的冷却与置灰来自 `pet.getSkillStates()`。`core` 与 `stage` 都不理解技能内部，宠物也不接触菜单 DOM。
@@ -1412,10 +1448,10 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **三、反馈与可发现性**
 
-**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。 词典里既有 `line.hello.first` 又有 `line.hint.first` 的宠物自己来：落地站稳先问好，隔几秒再说自己的那句提示，一页仍只提示一次；过了 20 秒它还没说，才由 `core` 补上。
+**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。 词典里既有 `line.hello.first` 又有 `line.hint.first` 的宠物自己来：落地站稳先问好，隔几秒再说自己的那句提示，一页仍只提示一次；过了 20 秒它还没说，才由 `core` 补上。问好是一来就问的（头一回来、隔了几小时再来都一样）：落地、露着脸 8 秒还没机会开口就不问了，头顶一直放不下话的在这之前站着挥挥手；不从已经坐下的地方站起来补一句。
 
 1. 起手时宠物头顶可以短暂显示技能名气泡（默认不显示，可在菜单打开）；技能结束发出 `skill` 事件（第 7.4 节）。
-2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败。
+2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败：访客点播后的这句回话不是可省的闲话，头顶放不下或全是字时，放到身子旁边或脚下。它自己起意没演成的不出声。
 3. 用户在技能进行中点击、选字或聚焦目标时，效果当帧让位（5.5 节），宠物播放 `interrupted` 姿态收势。
 
 **四、站长与用户的控制面**
@@ -1467,6 +1503,7 @@ export interface StorageEnvelope<T = unknown> {
 export interface ScopedStorage {
   readState<T>(): Promise<T | null>; // 版本低于 pet.meta.schemaVersion 时自动经 pet.migrateMemory 升级落盘
   writeState<T>(payload: T): Promise<void>;
+  changedElsewhere?(): Promise<boolean>; // 盘上的记忆在本页上回读写以后变过吗；没有这一项就当没变
   getItem<T>(key: string): Promise<T | null>;
   setItem<T>(key: string, value: T): Promise<void>;
   clear(): Promise<void>;
@@ -1489,7 +1526,8 @@ export interface StorageBackend {
 2. **后端选择**：`storage: 'auto'` 依次尝试 IndexedDB → localStorage → 内存，降级时发 `ERR_STORAGE_FALLBACK`（`recoverable: true`）；内存后端在页面关闭后遗忘一切，宠物照常生活。
 3. **多标签写入**：`roaming` 模式下只有持有漫游主权（`isPrimaryActive`）的标签页写记忆，其余标签页只读；`independent` 模式下各标签页都会写。写入一律经 `put(..., expectedRevision)` 比较写入，冲突时重读、合并（数值取较新、计数取较大）后重试，绝不互相覆盖。
 4. **导入即不可信输入**：`importBundle` / `importMemory` 的 JSON 一律当作外部数据处理：整包上限 `256 KB`、对象嵌套至多 `8` 层、只接受与信封结构一致的数值 / 布尔 / 枚举字符串字段（字符串单个上限 `64` 字符），`petId` 必须与目标宠物一致，`schemaVersion` 高于当前宠物时拒绝；不合规时整包拒收、原记忆保持不变，并发 `ERR_MEMORY_IMPORT_INVALID`。合规后先经 `migrateMemory` 升级，再以新修订号原子写入。
-5. **落盘节奏**：空闲时间片节流写入（至多每 `15s` 一次），`pagehide` / `visibilitychange: hidden` / 热切换 / 卸载时立即 `onFlush`。
+5. **落盘节奏**：空闲时间片节流写入（至多每 `15s` 一次），`pagehide` / `visibilitychange: hidden` / 热切换 / 卸载 / 交出漫游主权时立即 `onFlush`，几只宠物同时存、互不等待。访客点过、摸过、拎过它，停手 `2s` 后就存一次：离开网页时只来得及走一趟存储，没有别处写过的话，`writeState` 这一趟就写完。
+6. **停着的标签页重读**：主权回到本页时，内核先问一句 `changedElsewhere()`，变过的（别的标签页养过它，清零、导入过）经 `onMemoryChanged` 重读，再让宠物上场、接交接包（包里的实时内驱比盘上的新，后接）；最多等 `400ms`。不重读的话，本页下一次落盘会拿停下时的旧记忆盖掉较新的。
 
 ### 6.2 双后端跨窗口/跨站点灵魂漫游（`PresenceAdapter`）
 
@@ -1603,7 +1641,7 @@ export interface SafetyVerdict {
 | `yieldModal` | 否 | 否 | 同上；舞台层级同时退让（第 3.4 节） |
 | `dragged` | 否 | 否 | 拎起即中止技能 |
 | `yieldInput` | 是（仅 T0 覆盖层） | 否 | 不打扰正在输入的人 |
-| `quiet` | 是（仅 T0 覆盖层） | 否 | 减动效时只保留静态印记 |
+| `quiet` | 是（仅 T0 覆盖层） | 否 | 减动效时只保留静态印记。它自己安静坐着；访客点的技能仍由它摆出姿势来演（不翻跟头、不蹦），被摸时脸上、身上照样有反应 |
 
 1. **模块化宠物**：`createModularPet` 在 Mind 之前执行裁决——`avertGaze` 直接下发“背身 / 捂眼 + 撤离 `avoidRects`”指令并屏蔽 Mind 决策，`allowSkills: false` 时中止进行中的技能协程。任何自定义或 AI 大脑都无法绕过。
 2. **完全自治宠物**：内核同样下发裁决；合规判定为“`300ms` 内经 `emitState({ safetyAck })` 确认了当前模式，且 `getBounds()` 不与 `avoidRects` 相交”。不合规时舞台以 `setSlotVeil(slotId, 0.15)` 对该槽位施加**隐私面纱**，并禁用其全部 DOM 租约，直到合规或裁决解除。
@@ -1611,7 +1649,7 @@ export interface SafetyVerdict {
 
 ### 7.3 槽位级故障隔离熔断器（`SlotCircuitBreaker`）
 
-所有进入 `PetModule` 的调用（`preload`、`migrateMemory`、`mount`、`update`、`onInteraction`、`onDirectorCommand`、`getSkills`、`getSkillStates`、`getTargetCandidates`、`hitTest`、`getBounds`、`getPaintBounds`、`getInspectState`、`onResize`、`setVariant`、`onResetMemory`、`unmount`，以及宠物经 `onFlush` 注册的回调）均由槽位独立错误边界包裹，异步调用的拒绝同样被捕获：
+所有进入 `PetModule` 的调用（`preload`、`migrateMemory`、`mount`、`update`、`onInteraction`、`onDirectorCommand`、`getSkills`、`getSkillStates`、`getTargetCandidates`、`hitTest`、`getBounds`、`getPaintBounds`、`getInspectState`、`onResize`、`setVariant`、`onResetMemory`、`onMemoryChanged`、`unmount`，以及宠物经 `onFlush` 注册的回调）均由槽位独立错误边界包裹，异步调用的拒绝同样被捕获：
 - 捕获同步或异步协程异常后立即写入内部环形诊断缓冲区，**绝不向外泄漏未捕获异常污染宿主网站全局 `window.onerror` / `unhandledrejection`**；
 - 异常**当帧**立即执行该槽位 `rollbackMine('fault-circuit')` 保护宿主 DOM，并跳过该槽位本帧剩余步骤（单次异常不卸载，下一帧照常尝试）；
 - 同一槽位在 `3s` 滑动窗口内累计 `3` 次异常即跳闸隔离（自动卸载该故障槽位、销毁其画布并发出单次 `ERR_PET_RUNTIME_FAULT`），宿主网页与同屏其余宠物零感知继续运行。
@@ -1820,7 +1858,7 @@ export interface PawgeInstance {
 | `airDrag` / `wallBounce` / `floorBounce` | `0.015` / `0.42` / `0.25` | 抛掷空阻 / 视口侧壁反弹 / 高速落地（`vy > 650`）二次小弹跳 |
 | `squashStiffness` / `dragSwingGain` | `180`（临界阻尼 `2*sqrt(k)`） / `0.00045` | 落地挤压拉伸刚度 / 拖拽水平加速度钟摆增益（钳制 `±0.66 rad`） |
 
-2. **智能出生选址（`SmartSpawnSolver`）与多宠 `72px * scale` 软排斥并坐**：出生时自动避开 `avoidZones`（含右下角 `floatingWidget` 客服球）；多宠同登一张宽卡片时按同伴坐标自动预约错位栖息点，杜绝重叠。
+2. **智能出生选址（`SmartSpawnSolver`）与多宠 `72px * scale` 软排斥并坐**：出生时自动避开 `avoidZones`（含右下角 `floatingWidget` 客服球）；多宠同登一张宽卡片时按同伴坐标自动预约错位栖息点，杜绝重叠。两只不从彼此身上穿过去：同伴挡在路上时从它头顶跳过去、在它跟前就起跳或往下落，都不行就停在它跟前等一会儿，再不行就不去了；正在半空、正往上爬的同伴按它报出来的落点（`landing`）算占着地方。
 3. **情绪耦合 Verlet 物理链、实边四段攀爬（`approach -> latch -> climb -> crest`）、嵌套滚动感知 A* 寻路与 `2.5s` 离屏边缘回归看门狗**。
 
 ### 8.4 灵动大脑与生命包（`@pawge/kit-brain` — 完整数值演化与决策模型）
@@ -1835,7 +1873,7 @@ export interface PawgeInstance {
 
 | 触发源 | `energy` | `mood` | `affinity` | `curiosity` | 刺激池与特殊状态效果 |
 | --- | --- | --- | --- | --- | --- |
-| `tap` | `+0.5` | `+2` | `+0.3` | `+4` | `arousal +15`（熟睡被点醒另 `annoyance +8`，3s 内连戳 `>= 4` 次触发不耐烦微表情） |
+| `tap` | `+0.5` | `+2` | `+0.3` | `+4` | `arousal +15`（熟睡被点醒另 `annoyance +8`，3s 内连戳 `>= 4` 次触发不耐烦微表情；坐着、读着、趴着的，前三下不起身，只换脸看过来） |
 | `doubleTap` | `+1` | `+5` | `+0.6` | `+6` | `warmth +25`；熟睡时只唤醒并赋予 `120s` 唤醒保护期，清醒时由 `SkillRunner` 点播招牌技能（第 5.8 节），招牌技能不可用时播放开心姿态 |
 | `pet`（每 1s） | `+0.5` | `+6 * intensity` | `+1.2 * intensity` | `-2` | `warmth +30`、`annoyance -20`（熟睡轻抚不吵醒，触发呼噜微音效） |
 | `grabStart` / 轻放 | `-1` | `0` | `+0.2` | `+2` | 拎起 `arousal +35`；轻放（`< 500 px/s`）`arousal -10` |
@@ -1844,7 +1882,7 @@ export interface PawgeInstance {
 
 3. **昼夜作息活力曲线 `C(h) ∈ [0.35, 1.25]`**：内置 `day`（08-18h 活跃 `1.15`，22:30-07h 休眠 `0.38`）、`night`（夜猫型）、`balanced` 三种模板，经 `world.clock.localHour()` 采样。
 4. **滑动防往复记忆 + 多拍连贯习惯链（`RoutineChain`） + 可扩展 Utility AI（周期 `12 - 20s`，动过一次歇 `25 - 55s`，同伴在动时等着）**：
-   - 对候选平台施加去重衰减因子 `repeatDecay = (id === lastId ? 0.02 : id === prevId ? 0.14 : 1 / (1 + visits * 1.8))` 与语义防乒乓衰减，叠加 `perch === 'preferred' (* 1.8)`（`'never'` 直接剔除） 与长期 `favoriteSemantic (* 1.25)`；
+   - 对候选平台施加去重衰减因子 `repeatDecay = (id === lastId ? 0.02 : id === prevId ? 0.14 : 1 / (1 + visits * 1.8))` 与语义防乒乓衰减，叠加 `perch === 'preferred' (* 1.8)`（`'never'` 直接剔除） 与长期 `favoriteSemantic (* 1.25)`；起了意却去不成的那一处，四分钟里不再想（换个地方站、页面滚过就重新算），坐着的接着坐着；
    - 10 大基础意图（`evadeAvoidZone`、`sleep`、`restSit`、`patrolPlatform`、`visitInterestingElement`、`peekOccluder`、`performSignatureSkill`、`greetPeer`、`followPointer`、`idleObserve`）计算效用分，当前意图享 `+0.12` 迟滞惯性防抽风，前 3 名经 Softmax（`T = 0.12`）抽样；
    - 严格受 **P0（拖拽抛掷） > P1（离屏回归；捂眼背身、禁区撤离与弹窗退让由内核 `SafetyGovernor` 强制执行，大脑只需在此级让路而不重复实现） > P2（手势反馈 / 同伴 `< 260px` 转向挥手音符社交 / `hostCue` 彩蛋） > P3（习惯链 / 巡逻 / 睡眠 / 专属技能）** 四级打断仲裁。
 
@@ -1855,8 +1893,8 @@ export interface PawgeInstance {
   2. `PaperCornerFolder`（`fold`，T1 + T0：WAAPI `clip-path` 真切卡片顶角，`fxOver` 同步绘制翻起纸背与投影，翻折角度由拖拽距离驱动）；
   3. `PhysicalGlyphToy`（`pluck`，T2：Custom Highlight 隐去原字 + `fxOver` 刚体字块颠球碰撞与贝塞尔磁吸归位，归位像素对齐后才释放隐字）；
   4. `RegionLiftActor`（`lift`，T2：原元素 WAAPI 隐形留位 + 画布复绘或样式内联克隆代理体，叼走徽章晃动后归位）；
-  5. `LensMagnifier`（`lens`，T1：对真实元素施加 `scale` + 圆形 `clip-path`，镜片内放大的是页面真实内容）；
-  6. `PlatformDecalProjector`（`mark`，T0：`fxUnder` 随局部/全局滚动容器实时裁剪贴合的荧光笔划线、阅读盖章与像素蜕皮）。
+  5. `LensMagnifier`（`lens`，T2 整块代理 `keepOrigin`：原物不动，镜片里画它放大的像；放大的像中途被收走，镜子当场放下）；
+  6. `PlatformDecalProjector`（`mark`，T0：`fxUnder` 随局部/全局滚动容器实时裁剪贴合的荧光笔划线、阅读盖章与像素蜕皮）。黄底、橙底上的黄荧光笔换成橙红的薄墨。
 
 ---
 

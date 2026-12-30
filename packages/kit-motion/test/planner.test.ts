@@ -37,6 +37,43 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(climb?.kind === 'climb' && climb.side).toBe(-1);
   });
 
+  it('卡片侧边外头隔着一道窄缝就是旁边卡片里的字：走另一侧爬上去；两侧都贴着字，闲逛的不去，点了名的照样去', () => {
+    const at = (...text: Array<readonly [number, number]>): ReturnType<typeof createSnapshot> => ({
+      ...createSnapshot({ platforms: [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), platform('box', { x: 600, y: 500, width: 300, height: 300 })] }),
+      bareText: text.map(([x, y]) => ({ x, y, width: 120, height: 20 })),
+    });
+    const req = { ...base, params: { ...MOTION_PARAMS, climbViewportWalls: false }, startPlatformId: entityId('ground'), startX: 100, goalPlatformId: entityId('box'), goalX: 750 };
+    const side = (snapshot: ReturnType<typeof createSnapshot>, viaOffscreen: boolean): number | null => {
+      const climb = planPath({ ...req, snapshot, viaOffscreen })?.find((s) => s.kind === 'climb');
+      return climb?.kind === 'climb' ? climb.side : null;
+    };
+    expect(side(at(), false)).toBe(-1);
+    // 左边 16px 外就是字
+    expect(side(at([464, 600]), false)).toBe(1);
+    // 离得够远、在它爬的那一截上面，都不碍事
+    expect(side(at([430, 600]), false)).toBe(-1);
+    expect(side(at([464, 440]), false)).toBe(-1);
+    expect(planPath({ ...req, snapshot: at([464, 600], [916, 600]), viaOffscreen: false })).toBeNull();
+    expect(side(at([464, 600], [916, 600]), true)).not.toBeNull();
+  });
+
+  it('点了名要站在哪一点（exact）：台面断成几截时去离它最近的那一截，已经在同一块台面的另一截上也跳过去；那一截到不了才停在到得了的', () => {
+    const at = (segs: Array<[number, number]>, card: { y: number; h: number } = { y: 700, h: 20 }): ReturnType<typeof createSnapshot> =>
+      createSnapshot({ platforms: [platform('from', { x: 100, y: 780, width: 300, height: 20 }, { climbLeft: false, climbRight: false }), platform('wide', { x: 0, y: card.y, width: 1200, height: card.h }, { climbLeft: false, climbRight: false, walkableSegments: segs })] });
+    const end = (snapshot: ReturnType<typeof createSnapshot>, startPlatformId: string, startX: number, exact: boolean): number | undefined => {
+      const last = planPath({ ...base, snapshot, startPlatformId: entityId(startPlatformId), startX, goalPlatformId: entityId('wide'), goalX: 700, viaOffscreen: false, exact })?.at(-1);
+      return last?.kind === 'walk' ? Math.round(last.dx) : undefined;
+    };
+    const near = at([[100, 420], [560, 1100]]);
+    expect(end(near, 'from', 250, true)).toBe(700);
+    expect(end(near, 'wide', 250, true)).toBe(700);
+    // 光说去哪块台面的：先够得着哪截就哪截
+    expect(end(near, 'wide', 250, false)).toBe(420);
+    // 中间的沟太宽，跳不过去
+    const far = at([[100, 420], [1050, 1100]]);
+    expect(end(far, 'from', 250, true)).toBe(420);
+  });
+
   it('够得着的矮台阶直接跳上去，宽沟跳过去，低处走下台沿', () => {
     const snap = createSnapshot({
       platforms: [
@@ -115,6 +152,25 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(takeoffX(plan([]))).toBeGreaterThan(500);
     // 右边台沿下面有一行小字：改从左边下
     expect(takeoffX(plan([{ x: 590, y: 560, width: 90, height: 18 }]))).toBeLessThan(500);
+  });
+
+  it('正下方要去的那一点上头有个按钮（卡片角上）：往里挪到按钮旁边再直落下去，剩下几步在下面走，不绕到卡片另一头', () => {
+    const ground = platform('ground', { x: 0, y: 900, width: 1080, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const wide = (name: string, y: number, height: number): ReturnType<typeof platform> => platform(name, { x: 90, y, width: 900, height }, { climbLeft: false, climbRight: false });
+    const button = (x: number): ReturnType<typeof platform> => platform(`button${x}`, { x, y: 320, width: 80, height: 40 }, { semantic: 'control', climbLeft: false, climbRight: false, walkableSegments: [] });
+    const plan = (goalX: number, ...buttons: ReadonlyArray<ReturnType<typeof platform>>): ReturnType<typeof planPath> =>
+      planPath({ ...base, params: { ...MOTION_PARAMS, climbViewportWalls: false }, snapshot: createSnapshot({ platforms: [ground, wide('top', 300, 80), wide('middle', 480, 80), wide('low', 660, 80), ...buttons], walls: [] }), startPlatformId: entityId('top'), startX: 830, goalPlatformId: entityId('low'), goalX, exact: true });
+    const drops = (path: ReturnType<typeof planPath>): number[] => (path ?? []).flatMap((s) => (s.kind === 'jump' ? [90 + s.takeoffDx] : []));
+    const end = (path: ReturnType<typeof planPath>): number => (path?.at(-1)?.kind === 'walk' ? 90 + (path.at(-1) as { dx: number }).dx : NaN);
+    expect(drops(plan(950))).toEqual([950, 950]);
+    // 按钮占着 890–970：身子（半宽 27）让开它，从 863 落下去
+    const past = plan(950, button(890));
+    expect(drops(past)[0]).toBeCloseTo(863, 0);
+    expect(end(past)).toBeCloseTo(950, 0);
+    // 挨着的两个按钮一起让开
+    expect(drops(plan(950, button(890), button(800)))[0]).toBeCloseTo(773, 0);
+    // 去另一头也一样
+    expect(drops(plan(130, button(110)))[0]).toBeCloseTo(217, 0);
   });
 
   it('perch: never 的平台不可作为落脚点；不存在的目标返回 null', () => {

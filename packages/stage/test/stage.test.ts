@@ -5,6 +5,7 @@ import { DefaultChrome } from '../src/chrome.js';
 import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from '../src/constants.js';
 import { StageConflictError, queryExistingStage } from '../src/stage.js';
 import { surfaceRectFor } from '../src/surfaces.js';
+import { hintTop } from '../src/target-picker.js';
 import { makeStage, pointer, stubCanvas, stubWebGL2 } from './helpers.js';
 
 let restoreCanvas: () => void = () => undefined;
@@ -824,8 +825,14 @@ describe('DefaultChrome 气泡连短链接也让开', () => {
       chrome.hideBubble('m');
       chrome.showBubble({ slotId: 'q', anchorX: 420, anchorY: 300, text: '嗯……', theme: 'light', durationMs: 0, optional: true, keepOff: [link] }, []);
       expect(layer.querySelector('.pawge-bubble[data-slot="q"][data-shown]')).not.toBeNull();
-      // 宠物往左走了 30px：气泡左沿压到链接末尾的字上，闲话收起
+      // 宠物往左挪了 30px，气泡再跟就压到链接末尾的字：停在原处，尾巴跟着头。走得更远、尾巴够不着了，闲话收起
+      const quiet = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="q"]');
+      const left = quiet?.style.left;
       chrome.moveBubble('q', 390, 300, [link]);
+      expect(quiet?.hasAttribute('data-shown')).toBe(true);
+      expect(quiet?.style.left).toBe(left);
+      expect(parseFloat(quiet?.style.left ?? '') + parseFloat(quiet?.style.getPropertyValue('--tail-x') ?? '')).toBeCloseTo(390, 5);
+      chrome.moveBubble('q', 350, 300, [link]);
       expect(layer.querySelector('.pawge-bubble[data-slot="q"][data-shown]')).toBeNull();
     } finally {
       chrome.dispose();
@@ -833,6 +840,322 @@ describe('DefaultChrome 气泡连短链接也让开', () => {
       if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
       if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
     }
+  });
+});
+
+/** happy-dom 不排版：浮层、气泡、菜单多大由测试给 */
+function withLayer(size: { readonly layer: readonly [number, number]; readonly bubble?: readonly [number, number]; readonly menu?: (el: HTMLElement) => readonly [number, number] }, run: (chrome: DefaultChrome, layer: HTMLElement) => void): void {
+  const of = (el: HTMLElement): readonly [number, number] => (el.classList.contains('pawge-bubble') ? size.bubble ?? [0, 0] : el.classList.contains('pawge-menu') ? size.menu?.(el) ?? [0, 0] : size.layer);
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return of(this)[0]; }),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return of(this)[1]; }),
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return parseFloat(this.style.left) || 0; }),
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return parseFloat(this.style.top) || 0; }),
+  ];
+  const layer = document.createElement('div');
+  document.body.append(layer);
+  const chrome = new DefaultChrome();
+  chrome.mount(layer);
+  try {
+    run(chrome, layer);
+  } finally {
+    chrome.dispose();
+    layer.remove();
+    for (const spy of spies) spy.mockRestore();
+  }
+}
+
+const meets = (a: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, b: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+describe('DefaultChrome 刚说的话不一闪就没', () => {
+  const say = { slotId: 's', anchorX: 424, anchorY: 194, text: '好，这行替你划上', theme: 'light', durationMs: 0, optional: true } as const;
+  const shown = (layer: HTMLElement): HTMLElement | null => layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]');
+
+  it('站定以后坐下、弯腰，头挪几像素、抬高几像素，气泡蹭到旁边的标题：停在没压着字的原处，尾巴跟着头', () => {
+    withLayer({ layer: [1080, 860], bubble: [129, 32] }, (chrome, layer) => {
+      // 左边是标题框，上方 12px 是一行字
+      const heading = { x: 40, y: 120, width: 318, height: 95 };
+      const above = { x: 300, y: 100, width: 400, height: 38 };
+      chrome.showBubble({ ...say, keepOff: [heading, above] }, []);
+      const el = shown(layer);
+      const at = [el?.style.left, el?.style.top];
+      for (const [dx, dy] of [[-3, 0], [-9, 0], [-9, -8], [-14, -11], [-6, -4]] as const) {
+        chrome.moveBubble('s', say.anchorX + dx, say.anchorY + dy, [heading, above]);
+        expect([shown(layer)?.style.left, shown(layer)?.style.top], `${String(dx)}, ${String(dy)}`).toEqual(at);
+        expect(parseFloat(el?.style.left ?? '') + parseFloat(el?.style.getPropertyValue('--tail-x') ?? '')).toBeCloseTo(say.anchorX + dx, 5);
+      }
+    });
+  });
+
+  it('字滚到它底下、宠物走开：照样当场收起', () => {
+    withLayer({ layer: [1080, 860], bubble: [129, 32] }, (chrome, layer) => {
+      chrome.showBubble(say, []);
+      chrome.moveBubble('s', say.anchorX, say.anchorY, [{ x: 300, y: 150, width: 300, height: 24 }]);
+      expect(shown(layer)).toBeNull();
+      const heading = { x: 40, y: 120, width: 318, height: 95 };
+      chrome.showBubble({ ...say, keepOff: [heading] }, []);
+      chrome.moveBubble('s', say.anchorX - 60, say.anchorY, [heading]);
+      expect(shown(layer)).toBeNull();
+    });
+  });
+
+  it('网页滚得它快出窗口上沿、头顶放不下了：闲话收起，非说不可的换到旁边，都不停在原处盖着它自己的头', () => {
+    withLayer({ layer: [1080, 860], bubble: [129, 32] }, (chrome, layer) => {
+      const at = (top: number): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } => ({ x: 394, y: top, width: 60, height: 72 });
+      chrome.showBubble({ ...say, anchorY: 72 }, []);
+      chrome.moveBubble('s', say.anchorX, 50, []);
+      expect(shown(layer)).toBeNull();
+      chrome.showBubble({ ...say, anchorY: 72, optional: false, body: at(72) }, []);
+      chrome.moveBubble('s', say.anchorX, 50, [], at(50));
+      const el = shown(layer);
+      expect(meets({ x: parseFloat(el?.style.left ?? ''), y: parseFloat(el?.style.top ?? ''), width: 129, height: 32 }, at(50))).toBe(false);
+    });
+  });
+
+  it('站在高处、头顶刚好放得下时说的话：头一抬（蹦一下、踮一下）差那么几像素，气泡贴着窗口上沿等着，不闪一下就收', () => {
+    withLayer({ layer: [360, 740], bubble: [140, 29] }, (chrome, layer) => {
+      const top = (): number => parseFloat(shown(layer)?.style.top ?? '');
+      const at = { ...say, anchorX: 240 };
+      chrome.showBubble({ ...at, anchorY: 66 }, []);
+      expect(top()).toBe(66 - 22 - 29);
+      for (const up of [63, 58, 53, 60, 66]) {
+        chrome.moveBubble('s', 240, up, []);
+        expect(shown(layer), `头顶 ${String(up)}`).not.toBeNull();
+        expect(shown(layer)?.hasAttribute('data-side')).toBe(false);
+        // 不出窗口，也没盖到头上
+        expect(top()).toBeGreaterThanOrEqual(12);
+        expect(top() + 29).toBeLessThan(up);
+      }
+      // 一上来就放不下的，还是不说
+      chrome.hideBubble('s');
+      chrome.showBubble({ ...at, slotId: 'q', anchorY: 58 }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).toBeNull();
+    });
+  });
+
+  it('长一点的话容它久一点，够读完：操作提示四十来个字母，两秒里抬高几像素不收', () => {
+    vi.useFakeTimers();
+    try {
+      withLayer({ layer: [1080, 860], bubble: [240, 51] }, (chrome, layer) => {
+        const above = { x: 200, y: 80, width: 500, height: 38 };
+        const hint = { ...say, text: 'Drag me or poke me. Right-click for more.' };
+        chrome.showBubble({ ...hint, keepOff: [above] }, []);
+        vi.advanceTimersByTime(2000);
+        chrome.moveBubble('s', say.anchorX, say.anchorY - 9, [above]);
+        expect(shown(layer)).not.toBeNull();
+        vi.advanceTimersByTime(600);
+        chrome.moveBubble('s', say.anchorX, say.anchorY - 9.6, [above]);
+        expect(shown(layer)).toBeNull();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('抬高只容它一会儿：过了一秒多还压着上面的字，就收起', () => {
+    vi.useFakeTimers();
+    try {
+      withLayer({ layer: [1080, 860], bubble: [129, 32] }, (chrome, layer) => {
+        const above = { x: 300, y: 100, width: 400, height: 38 };
+        chrome.showBubble({ ...say, keepOff: [above] }, []);
+        vi.advanceTimersByTime(900);
+        chrome.moveBubble('s', say.anchorX, say.anchorY - 9, [above]);
+        expect(shown(layer)).not.toBeNull();
+        vi.advanceTimersByTime(600);
+        chrome.moveBubble('s', say.anchorX, say.anchorY - 9.6, [above]);
+        expect(shown(layer)).toBeNull();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('DefaultChrome 气泡连按钮的边角也让开', () => {
+  const say = { slotId: 's', anchorX: 400, anchorY: 300, text: '拖我、戳我都行', theme: 'light', durationMs: 0 } as const;
+  const left = (layer: HTMLElement): number => parseFloat(layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]')?.style.left ?? 'NaN');
+
+  it('带底色的按钮比一行字高得多：只盖住它一个角（十几像素宽、不到三成高）也看得出缺一块，一样挪开', () => {
+    withLayer({ layer: [1280, 720], bubble: [262, 51] }, (chrome, layer) => {
+      // 居中时气泡占 269…531 × 227…278：盖住按钮右下角 11 × 12
+      const button = { x: 123, y: 187, width: 157, height: 52 };
+      chrome.showBubble({ ...say, optional: true, keepOff: [button] }, []);
+      expect(left(layer)).toBeGreaterThan(button.x + button.width);
+      // 两边都是按钮、挪到哪儿都碰着一个角：闲话不说
+      chrome.hideBubble('s');
+      const between = [{ x: 210, y: 187, width: 100, height: 52 }, { x: 490, y: 187, width: 157, height: 52 }];
+      chrome.showBubble({ ...say, slotId: 'q', optional: true, keepOff: between }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).toBeNull();
+    });
+  });
+
+  it('两个按钮中间的空只比气泡宽几像素：正好放进空里', () => {
+    withLayer({ layer: [1280, 720], bubble: [262, 51] }, (chrome, layer) => {
+      const buttons = [{ x: 100, y: 187, width: 186, height: 52 }, { x: 556, y: 187, width: 157, height: 52 }];
+      chrome.showBubble({ ...say, optional: true, keepOff: buttons }, []);
+      expect(left(layer)).toBeGreaterThan(286);
+      expect(left(layer) + 262).toBeLessThan(556);
+    });
+  });
+});
+
+describe('DefaultChrome 非说不可的话换个地方说', () => {
+  const words = (layer: HTMLElement): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } => {
+    const el = layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]');
+    if (!el) throw new Error('no bubble');
+    return { x: parseFloat(el.style.left), y: parseFloat(el.style.top), width: 128, height: 32 };
+  };
+
+  it('站在页头里、头顶没有地方：放到身子旁边或脚下，不盖住它自己，也不压着页头里的链接', () => {
+    withLayer({ layer: [1440, 900], bubble: [128, 32] }, (chrome, layer) => {
+      const body = { x: 830, y: 10, width: 66, height: 62 };
+      const say = { slotId: 's', anchorX: 878, anchorY: 10, text: '从这儿够不着……', theme: 'light', durationMs: 0, body } as const;
+      chrome.showBubble(say, []);
+      expect(meets(words(layer), body)).toBe(false);
+      expect(words(layer).x).toBeGreaterThan(body.x + body.width);
+      // 右边是链接：去左边
+      const link = { x: 940, y: 24, width: 90, height: 24 };
+      chrome.showBubble({ ...say, keepOff: [link] }, []);
+      expect(words(layer).x + 128).toBeLessThan(body.x);
+      // 两边都是：去脚下，尾巴朝上指着它
+      const links = [link, { x: 700, y: 24, width: 90, height: 24 }];
+      chrome.showBubble({ ...say, keepOff: links }, []);
+      expect(words(layer).y).toBeGreaterThan(body.y + body.height);
+      expect(layer.querySelector('.pawge-bubble[data-shown]')?.hasAttribute('data-below')).toBe(true);
+      expect(links.some((l) => meets(words(layer), l))).toBe(false);
+      // 可省的闲话照旧：头顶放不下就不说，不去占别的地方
+      chrome.showBubble({ ...say, keepOff: links, optional: true }, []);
+      expect(layer.querySelector('.pawge-bubble[data-shown]')).toBeNull();
+    });
+  });
+
+  it('头顶全是字：换到身子旁边；头顶有空处时还在头顶。宠物挪动，它跟着', () => {
+    withLayer({ layer: [1080, 860], bubble: [128, 32] }, (chrome, layer) => {
+      const body = { x: 400, y: 300, width: 60, height: 72 };
+      const say = { slotId: 's', anchorX: 430, anchorY: 290, text: '这里没有能折的纸角', theme: 'light', durationMs: 0, body } as const;
+      chrome.showBubble(say, []);
+      expect(words(layer).y).toBeLessThan(290 - 32);
+      const para = { x: 100, y: 200, width: 800, height: 80 };
+      chrome.showBubble({ ...say, keepOff: [para] }, []);
+      const at = words(layer);
+      expect(meets(at, para) || meets(at, body)).toBe(false);
+      chrome.moveBubble('s', 440, 300, [para], { ...body, x: 410, y: 310 });
+      expect(words(layer)).toMatchObject({ x: at.x + 10, y: at.y + 10 });
+      // 摊手、呼吸：脚没动，身子的框高了 12px、头抬了 9px，旁边的话不跟着上下跳
+      chrome.moveBubble('s', 440, 291, [para], { x: 410, y: 298, width: 60, height: 84 });
+      expect(words(layer)).toMatchObject({ x: at.x + 10, y: at.y + 10 });
+    });
+  });
+
+  it('到处都是字：留在头顶，不来回换', () => {
+    withLayer({ layer: [1080, 860], bubble: [128, 32] }, (chrome, layer) => {
+      const body = { x: 400, y: 300, width: 60, height: 72 };
+      const page = { x: 0, y: 0, width: 1080, height: 860 };
+      chrome.showBubble({ slotId: 's', anchorX: 430, anchorY: 290, text: '从这儿够不着……', theme: 'light', durationMs: 0, body, keepOff: [page] }, []);
+      const { x, y } = words(layer);
+      expect(y).toBeLessThan(290 - 32);
+      chrome.moveBubble('s', 436, 290, [page], { ...body, x: 406 });
+      expect(words(layer)).toMatchObject({ x: x + 6, y });
+    });
+  });
+});
+
+describe('DefaultChrome 手指长按出来的菜单不盖住按着的那只', () => {
+  const items = [{ id: 'pet', label: '抚摸', onSelect: () => undefined }, { id: 'skills', label: '技能', children: [{ id: 'a', label: '盖章', onSelect: () => undefined }] }];
+  const rect = (el: HTMLElement | null, [width, height]: readonly [number, number]): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } => ({ x: parseFloat(el?.style.left ?? ''), y: parseFloat(el?.style.top ?? ''), width, height });
+  const inside = (r: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, [W, H]: readonly [number, number]): boolean => r.x >= 0 && r.y >= 0 && r.x + r.width <= W && r.y + r.height <= H;
+
+  it('放得下就在它旁边、下面或上面，整份都在窗口里；换到原地的子菜单也让开', () => {
+    const screen = [390, 844] as const;
+    const size = (el: HTMLElement): readonly [number, number] => (el.getAttribute('aria-label') === null ? [188, 320] : [200, 380]);
+    withLayer({ layer: screen, menu: size }, (chrome, layer) => {
+      // 靠左、靠右、正中偏上、正中偏下
+      for (const [x, y] of [[20, 300], [310, 300], [165, 120], [165, 700]] as const) {
+        const pet = { x, y, width: 60, height: 72 };
+        chrome.openContextMenu(x + 30, y + 43, items, 'light', 'pointer', pet);
+        const main = rect(layer.querySelector('.pawge-menu'), [188, 320]);
+        expect(meets(main, pet), `${String(x)}, ${String(y)}`).toBe(false);
+        expect(inside(main, screen)).toBe(true);
+        layer.querySelectorAll<HTMLElement>('.pawge-menuitem')[1]?.click();
+        const sub = rect(layer.querySelector('.pawge-menu:not([hidden])'), [200, 380]);
+        expect(meets(sub, pet), `sub ${String(x)}, ${String(y)}`).toBe(false);
+        expect(inside(sub, screen)).toBe(true);
+      }
+      // 右键（没给身子）：照旧开在指针那儿
+      chrome.openContextMenu(100, 200, items, 'light');
+      expect(rect(layer.querySelector('.pawge-menu'), [188, 320])).toMatchObject({ x: 100, y: 200 });
+    });
+  });
+
+  it('menuOpen：打开、换到子菜单都算开着；收起就不算', () => {
+    withLayer({ layer: [360, 740], menu: () => [188, 320] }, (chrome, layer) => {
+      expect(chrome.menuOpen()).toBe(false);
+      chrome.openContextMenu(100, 200, items, 'light');
+      expect(chrome.menuOpen()).toBe(true);
+      layer.querySelectorAll<HTMLElement>('.pawge-menuitem')[1]?.click();
+      expect(chrome.menuOpen()).toBe(true);
+      chrome.closeContextMenu();
+      expect(chrome.menuOpen()).toBe(false);
+    });
+  });
+
+  it('原地换成子菜单：原来的位置没盖住它就不挪，返回那一条留在指头底下', () => {
+    const size = (el: HTMLElement): readonly [number, number] => (el.getAttribute('aria-label') === null ? [188, 320] : [188, 280]);
+    withLayer({ layer: [360, 740], menu: size }, (chrome, layer) => {
+      chrome.openContextMenu(236, 508, items, 'light', 'pointer', { x: 203, y: 476, width: 66, height: 64 });
+      const main = rect(layer.querySelector('.pawge-menu'), [188, 320]);
+      layer.querySelectorAll<HTMLElement>('.pawge-menuitem')[1]?.click();
+      expect(rect(layer.querySelector('.pawge-menu:not([hidden])'), [188, 280])).toMatchObject({ x: main.x, y: main.y });
+    });
+  });
+
+  it('平板：子菜单要伸到宠物身上的那一边去，就换到原地；另一边空着照旧放旁边', () => {
+    const screen = [768, 1024] as const;
+    withLayer({ layer: screen, menu: () => [188, 320] }, (chrome, layer) => {
+      for (const [x, beside] of [[420, false], [120, true]] as const) {
+        const pet = { x, y: 400, width: 60, height: 72 };
+        chrome.openContextMenu(x + 30, 443, items, 'light', 'pointer', pet);
+        layer.querySelectorAll<HTMLElement>('.pawge-menuitem')[1]?.click();
+        const shown = [...layer.querySelectorAll<HTMLElement>('.pawge-menu:not([hidden])')];
+        expect(shown.length, String(x)).toBe(beside ? 2 : 1);
+        for (const el of shown) expect(meets(rect(el, [188, 320]), pet), String(x)).toBe(false);
+      }
+    });
+  });
+
+  it('屏幕太小、哪边都放不下：盖得最少，而且整份还在窗口里', () => {
+    const screen = [360, 480] as const;
+    withLayer({ layer: screen, menu: () => [188, 320] }, (chrome, layer) => {
+      const pet = { x: 120, y: 200, width: 60, height: 72 };
+      chrome.openContextMenu(150, 243, items, 'light', 'pointer', pet);
+      const main = rect(layer.querySelector('.pawge-menu'), [188, 320]);
+      expect(inside(main, screen)).toBe(true);
+      // 开在手指那儿要盖住一半
+      const hidden = (Math.min(main.x + 188, 180) - Math.max(main.x, 120)) * (Math.min(main.y + 320, 272) - Math.max(main.y, 200));
+      expect(hidden / (60 * 72)).toBeLessThan(0.4);
+    });
+  });
+});
+
+describe('选地方的那句话放哪儿', () => {
+  const tip = { x: 72, y: 584, width: 247, height: 56 };
+  const at = (...clear: ReadonlyArray<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }>): number => hintTop(tip, 24, 664, clear);
+
+  it('平时在下方；下方有能选的框、或站着宠物，就挪到上方', () => {
+    expect(at()).toBe(584);
+    expect(at({ x: 0, y: 200, width: 390, height: 80 })).toBe(584);
+    expect(at({ x: 180, y: 590, width: 60, height: 74 })).toBe(24);
+    // 宠物站在左下角，碰不到它：不用挪
+    expect(at({ x: 5, y: 590, width: 60, height: 74 })).toBe(584);
+  });
+
+  it('两头都有：往里挪到旁边的空处；没有空处就留在盖得少的那一头，不跑到窗口中间去', () => {
+    const pet = { x: 180, y: 590, width: 60, height: 74 };
+    const top = { x: 0, y: 0, width: 390, height: 120 };
+    const y = at(pet, top);
+    expect(y).toBe(590 - 12 - 56);
+    const list = Array.from({ length: 24 }, (_, i) => ({ x: 120, y: i * 28, width: 150, height: 22 }));
+    expect([24, 584]).toContain(at(...list));
   });
 });
 
@@ -1188,6 +1511,42 @@ describe('选目标模式（蓝图 5.8）', () => {
     lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await p).toBeNull();
     expect(s.root().querySelector('.pawge-pick-hint')).toBeNull();
+    s.stage.dispose();
+  });
+
+  it('边挑边滚：滚停后滚进来的也亮框、也选得中，鼠标底下没变的框不重画；滚着就不算走开了，一个能选的都没有就留着原来的', async () => {
+    const s = makeStage();
+    const first = { id: 'old' as never, rect: { x: 10, y: 10, width: 100, height: 40 }, ok: true as const };
+    const fresh = { id: 'new' as never, rect: { x: 10, y: 300, width: 100, height: 40 }, ok: true as const };
+    let now: ReadonlyArray<typeof first> = [first];
+    let done = false;
+    const p = s.stage.pickTarget([first], { timeoutMs: 1200, signal: new AbortController().signal, again: () => now });
+    void p.then(() => (done = true));
+    const boxes = (): HTMLElement[] => [...s.root().querySelectorAll<HTMLElement>('.pawge-target')];
+    const scroll = async (ms: number): Promise<void> => {
+      document.dispatchEvent(new Event('scroll'));
+      await new Promise((r) => setTimeout(r, ms));
+    };
+    const [was] = boxes();
+    await scroll(400);
+    expect(boxes()[0], '没变的框还是原来那个').toBe(was);
+    now = [];
+    await scroll(400);
+    expect(boxes()).toEqual([was]);
+    now = [fresh];
+    await scroll(400);
+    expect(boxes().map((b) => b.style.top)).toEqual(['300px']);
+    expect(s.root().querySelectorAll('.pawge-option').length).toBe(1);
+    await scroll(800);
+    expect(done, '一直在滚着找，不当成走开了').toBe(false);
+    // 页面里有一条一直自己滚着的：照样隔一阵就看一眼
+    now = [first];
+    for (let i = 0; i < 16; i++) await scroll(90);
+    expect(boxes().map((b) => b.style.top)).toEqual(['10px']);
+    // 刚滚过来、框还没换上就点：照现在的认
+    now = [{ ...fresh, id: 'newer' as never, rect: { x: 10, y: 400, width: 100, height: 40 } }];
+    s.root().querySelector('.pawge-target-layer')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 60, clientY: 420 }));
+    expect(await p).toBe('newer');
     s.stage.dispose();
   });
 

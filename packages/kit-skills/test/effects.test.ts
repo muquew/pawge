@@ -1,6 +1,6 @@
-import { entityId, withPlatform } from '@pawge/testkit';
+import { createFakeSkillContext, createFakeWorld, createSnapshot, entityId, platform, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget, strokeAt } from '../src/index.js';
+import { FOLD_BLEED_PX, FOLD_MAX_PX, FOLD_MAX_RATIO, LENS_GRIP, MAGNIFY, Spring, createSkillEffects, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget, strokeAt } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -187,6 +187,40 @@ describe('PaperCornerFolder（fold）', () => {
     expect(r.maxInk).toBeGreaterThan(20);
     const code = effectRig('composite', 'code');
     expect((await code.play((fx) => fx.fold())).tier).toBe('pose');
+  });
+
+  it('深色纸、深色图片上折起来的那一角比纸亮、带一道浅边，看得见；浅色纸照旧略暗一点', async () => {
+    /** 折到位以后，纸背正中间、折过去的那个尖附近的边上各是什么颜色 */
+    const flap = async (surfaceColor: readonly [number, number, number, number], canClip = true): Promise<{ back: number[]; edge: number[] }> => {
+      const r = effectRig('composite', 'card-a', withPlatform(richSnapshot(), entityId('card-a'), { surfaceColor, domCapabilities: { canComposite: true, canClip, canLiftGlyph: true, liftRegion: 'paint' } }));
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const box = r.fw.snapshot.platforms.find((p) => p.id === entityId('card-a'))?.rect;
+      if (!c || !box) throw new Error('card-a');
+      [c.canvas.width, c.canvas.height] = [1280, 800];
+      const f = Math.min(FOLD_MAX_PX, Math.min(box.width, box.height) * FOLD_MAX_RATIO);
+      const at = (x: number, y: number): number[] => [...c.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+      const seen = { back: [] as number[], edge: [] as number[] };
+      const look = (): void => {
+        c.fillStyle = `rgb(${surfaceColor.slice(0, 3).join(', ')})`;
+        c.fillRect(0, 0, 1280, 800);
+        for (const l of r.fc.liveLayers) l.renderForegroundProps?.(c, r.fw.snapshot, r.fw.world.viewport);
+        seen.back = at(box.x + box.width - f * 0.7, box.y + f * 0.6);
+        seen.edge = at(box.x + box.width - f - 0.5, box.y + f * 0.6);
+      };
+      await r.play((fx) => fx.fold({ corner: 'top-right', pull: 1, holdSec: 1 }), [{ at: 0.9, run: look }]);
+      return seen;
+    };
+    const light = (c: readonly number[]): number => ((c[0] ?? 0) + (c[1] ?? 0) + (c[2] ?? 0)) / 3;
+    for (const paper of [[22, 27, 34, 1], [1, 4, 9, 1], [0, 0, 0, 1], [40, 30, 60, 1]] as const) {
+      for (const canClip of [true, false]) {
+        const { back, edge } = await flap(paper, canClip);
+        expect(light(back) - light(paper), paper.join()).toBeGreaterThan(40);
+        expect(light(edge) - light(paper), paper.join()).toBeGreaterThan(40);
+      }
+    }
+    for (const paper of [[255, 255, 255, 1], [247, 201, 72, 1], [228, 87, 46, 1], [250, 244, 230, 1]] as const) {
+      expect((await flap(paper)).back, paper.join()).toEqual([paper[0] * 0.9, paper[1] * 0.88, paper[2] * 0.82].map(Math.round));
+    }
   });
 
   it('宿主不能裁剪（canClip=false）时 fold 落到覆盖层', async () => {
@@ -400,6 +434,82 @@ describe('LensMagnifier（lens）', () => {
     CLEAN(r);
   });
 
+  it('整块搬不动、只有原物不动才肯给的块（带复制按钮的代码块）：照样要得到，镜片里是放大的', async () => {
+    const r = effectRig('proxy', 'badge');
+    const { domSandbox } = r.fc.ctx.world;
+    const open = domSandbox.openSession.bind(domSandbox);
+    Object.assign(domSandbox, {
+      openSession: (o: Parameters<typeof open>[0]): ReturnType<typeof open> => {
+        const got = open(o);
+        if (!got.ok) return got;
+        const { session: s } = got;
+        return { ok: true, session: { ...s, canLease: (id, kind) => kind !== 'region' && s.canLease(id, kind), liftRegion: (id, opts) => (opts.keepOrigin === true ? s.liftRegion(id, opts) : null) } };
+      },
+    });
+    expect((await r.play((fx) => fx.magnify({ durationSec: 1 }))).tier).toBe('proxy');
+    expect(r.fw.sandbox.leases[0]?.proxyPoses.every((p) => p.scale === MAGNIFY)).toBe(true);
+    CLEAN(r);
+  });
+
+  it('until：说一声就提前收回手里，不等到点', async () => {
+    const r = effectRig('proxy', 'badge');
+    const hand = { x: 900, y: 500 };
+    const seen: Array<{ readonly x: number; readonly alpha: number }> = [];
+    let asked = 0;
+    await r.play((fx) => fx.magnify({ durationSec: 6, fromHand: true, holder: () => hand, onMove: (at, alpha) => void seen.push({ x: at.x, alpha }), until: () => ++asked > 30 }));
+    expect(seen.length).toBeLessThan(30 * 2);
+    expect(seen.at(-1)?.alpha).toBeLessThan(0.5);
+    expect(Math.abs((seen.at(-1)?.x ?? 0) - hand.x)).toBeLessThan(60);
+    CLEAN(r);
+  });
+
+  it('照到一半那份放大的字被收走了：镜子当场收回，不拿着空镜框接着扫；照实说没演成那一档', async () => {
+    const r = effectRig('proxy', 'badge');
+    const at: number[] = [];
+    let t = 0;
+    const out = await r.play((fx) => fx.magnify({ durationSec: 6, onMove: () => void at.push((t += 1 / 30)) }), [{ at: 1, run: () => r.fw.sandbox.rollbackAll('user-preempt') }]);
+    expect(at.length / 30).toBeLessThan(1.6);
+    expect(out).toMatchObject({ tier: 'overlay', degraded: true });
+    CLEAN(r);
+  });
+
+  it('量不出字行的一大块（几屏高）：在露出来的那一截里扫，不扫到窗口外面去', async () => {
+    const tall = platform('tall', { x: 200, y: -4000, width: 700, height: 4600 }, { semantic: 'code', material: 'code' });
+    const r = effectRig('overlay', 'tall', createSnapshot({ platforms: [...createSnapshot().platforms, tall] }));
+    const ys: number[] = [];
+    await r.play((fx) => fx.magnify({ durationSec: 1, holder: () => ({ x: 600, y: 700 }), radiusPx: 40, onMove: (g) => void ys.push(g.y) }));
+    expect(Math.min(...ys)).toBeGreaterThan(200);
+    expect(Math.max(...ys)).toBeLessThan(800);
+    CLEAN(r);
+  });
+
+  it('行比框宽：缺省在框里来回扫，不停在框边上', async () => {
+    const wide = platform('wide', { x: 200, y: 300, width: 400, height: 120 }, { semantic: 'code', material: 'code' });
+    const r = effectRig('overlay', 'wide', createSnapshot({ platforms: [...createSnapshot().platforms, wide] }));
+    Object.assign(r.fw.world.domSandbox, { textLines: () => [{ x: 220, y: 330, width: 1600, height: 24 }] });
+    const xs: number[] = [];
+    await r.play((fx) => fx.magnify({ durationSec: 2, holder: () => ({ x: 900, y: 354 }), radiusPx: 40, onMove: (g) => void xs.push(g.x - 40 * LENS_GRIP) }));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(100);
+    CLEAN(r);
+  });
+
+  it('开演以后没人等的那一份出了错：不成为宿主页面上没人接的 promise；等着的照样收得到', async () => {
+    const r = effectRig('proxy', 'badge');
+    Object.assign(r.fw.world.domSandbox, { openSession: () => { throw new Error('boom'); } });
+    const loose: unknown[] = [];
+    const on = (e: PromiseRejectionEvent): void => {
+      e.preventDefault();
+      loose.push(e.reason);
+    };
+    window.addEventListener('unhandledrejection', on);
+    void r.fx.lift();
+    void r.fx.magnify();
+    await expect(r.fx.lift()).rejects.toThrow('boom');
+    await new Promise((done) => setTimeout(done, 50));
+    window.removeEventListener('unhandledrejection', on);
+    expect(loose).toEqual([]);
+  });
+
   it('overlay：只画镜框；玻璃不可放大', async () => {
     const r = effectRig('overlay', 'code');
     expect((await r.play((fx) => fx.magnify({ durationSec: 0.8 }))).tier).toBe('overlay');
@@ -412,9 +522,10 @@ describe('LensMagnifier（lens）', () => {
 
 describe('镜片多大（lensRadius）', () => {
   it('跟着目标走，但不比拿镜子的宠物大：对着一整张卡片也不把它自己盖住', () => {
-    expect(lensRadius({ x: 0, y: 0, width: 300, height: 60 })).toBe(27);
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 80 })).toBe(36);
     expect(lensRadius({ x: 0, y: 0, width: 900, height: 700 })).toBeLessThanOrEqual(48);
-    expect(lensRadius({ x: 0, y: 0, width: 300, height: 10 })).toBe(16);
+    // 只有一行字的：小了只装得下一个字，照不出什么
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 10 })).toBe(30);
   });
 });
 
@@ -489,6 +600,85 @@ describe('PlatformDecalProjector（mark）', () => {
       for (let x = 0; x < 260; x++) if ((row[x * 4 + 3] ?? 0) > 60) end = x;
       expect(Math.abs(end - (line.x + line.width * strokeAt(u))), String(u)).toBeLessThan(8);
     }
+  });
+
+  it('until：笔抬起来了线就停在那儿，不自己接着往下划', async () => {
+    const fw = createFakeWorld({ snapshot: createSnapshot() });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('card-a'), origin: 'auto' });
+    const r = fw.snapshot.platforms.find((p) => p.id === entityId('card-a'))?.rect;
+    if (!r) throw new Error('card-a');
+    let up = false;
+    const st = { done: false };
+    const drawn = createSkillEffects(fc.ctx).mark({ kind: 'highlight', drawSec: 2, color: '#000', lines: [{ x: r.x + 10, y: r.y + 10, width: 300, height: 24 }], until: () => up }).finally(() => {
+      st.done = true;
+    });
+    const c = Object.assign(document.createElement('canvas'), { width: 1280, height: 800 }).getContext('2d', { willReadFrequently: true });
+    if (!c) throw new Error('no 2d context');
+    /** 这么久以后线划到哪儿 */
+    const end = (ageSec: number): number => {
+      c.clearRect(0, 0, 1280, 800);
+      fc.decals[0]?.render(c, r, ageSec, 1);
+      const row = c.getImageData(0, r.y + 22, 1280, 1).data;
+      let x = 1279;
+      while (x > 0 && (row[x * 4 + 3] ?? 0) < 60) x--;
+      return x - r.x - 10;
+    };
+    let t = 0;
+    for (; t < 1; t += 1 / 30) {
+      await fc.pump(1 / 30);
+      end(t);
+    }
+    up = true;
+    const there = end(t);
+    expect(there).toBeGreaterThan(80);
+    expect(there).toBeLessThan(230);
+    for (let k = 0; k < 6; k++) await fc.pump(1 / 30);
+    expect(st.done).toBe(true); // 手也不用等到点
+    expect(end(t + 5)).toBeCloseTo(there, 0);
+    await drawn;
+  });
+
+  it('荧光笔的墨看底色挑：黄底、橙底上换成橙红的薄薄一层，看得出划过、字还是深的；别的底色照旧用给的那支黄', async () => {
+    const YELLOW = [255, 225, 74, 0.46] as const;
+    const line = { x: 20, y: 20, width: 200, height: 24 };
+    /** 在这个底色上划一道：底色变成什么、压着的黑字变成什么 */
+    const on = async (surface: readonly [number, number, number], kind: 'highlight' | 'stamp' = 'highlight'): Promise<{ band: number[]; letter: number[]; color: string }> => {
+      const card = platform('card', { x: 0, y: 0, width: 260, height: 60 }, { surfaceColor: [...surface, 255] });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [...createSnapshot().platforms, card] }) });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: card.id, origin: 'user' });
+      const drawn = createSkillEffects(fc.ctx).mark({ kind, drawSec: 0.1, color: `rgba(${YELLOW.join(', ')})`, lines: [line] });
+      for (let i = 0; i < 6; i++) await fc.pump(1 / 30);
+      await drawn;
+      const ctx = Object.assign(document.createElement('canvas'), { width: 260, height: 60 }).getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('no 2d context');
+      ctx.fillStyle = `rgb(${surface.join(', ')})`;
+      ctx.fillRect(0, 0, 260, 60);
+      ctx.fillStyle = 'rgb(20, 20, 20)';
+      ctx.fillRect(100, 20, 10, 24);
+      let color = '';
+      const spy = new Proxy(ctx, {
+        get: (c, k) => {
+          const v = Reflect.get(c, k) as unknown;
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(c) : v;
+        },
+        set: (c, k, v) => {
+          if (k === 'fillStyle') color = String(v);
+          return Reflect.set(c, k, v);
+        },
+      });
+      fc.decals[0]?.render(spy, card.rect, 1, 1);
+      return { band: [...ctx.getImageData(60, 36, 1, 1).data].slice(0, 3), letter: [...ctx.getImageData(105, 36, 1, 1).data].slice(0, 3), color };
+    };
+    const apart = (a: readonly number[], b: readonly number[]): number => Math.hypot(...a.map((v, i) => v - (b[i] ?? 0)));
+    for (const yellow of [[255, 225, 74], [255, 214, 64], [255, 165, 60], [255, 138, 0], [218, 165, 32]] as const) {
+      const got = await on(yellow);
+      expect(apart(got.band, yellow), String(yellow)).toBeGreaterThan(28);
+      // 字：黄墨会刷成 (128, 114, 45)
+      expect(apart(got.letter, [20, 20, 20]), String(yellow)).toBeLessThan(60);
+      expect(got.letter[1], String(yellow)).toBeLessThanOrEqual(20);
+    }
+    for (const other of [[255, 255, 255], [251, 248, 240], [255, 249, 196], [255, 228, 225], [255, 218, 185], [24, 26, 32], [139, 90, 43], [0, 180, 80], [230, 60, 40]] as const) expect((await on(other)).color, String(other)).toBe(`rgba(${YELLOW.join(', ')})`);
+    expect((await on([255, 225, 74], 'stamp')).color).toBe(`rgba(${YELLOW.join(', ')})`);
   });
 
   it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {

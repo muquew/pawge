@@ -16,6 +16,7 @@
  */
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
 import { encodePixelFrame, type EyeMode, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
+import { PIXEL_SCALE } from '../size.js';
 import { PA2_FRAMES, PA2_H, PA2_W } from './pa2-frames.js';
 import { PAWGE_FRAMES } from './pawge-frames.js';
 
@@ -390,6 +391,8 @@ interface ClipSpec {
   readonly gait?: boolean;
   readonly markers?: Partial<Record<ContactMarker, number | ReadonlyArray<number>>>;
   readonly eyes?: EyeMode | ReadonlyArray<EyeMode>;
+  /** Frames with the eyes drawn in: how far the face sits from the standing one (cells), so the blush lands on the cheek */
+  readonly face?: readonly [number, number];
   readonly mouth?: 'baked';
   readonly look?: ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
 }
@@ -506,12 +509,19 @@ function idleWithFidgets(): ClipSpec {
   return { frames, ms, eyes };
 }
 
+/**
+ * Its walk is one little hop per cycle: off the ground in the first four frames, on its feet in the last four. The clip
+ * goes by distance, so these are shares of the way: it covers ground in the air and hardly any while its feet are down,
+ * or they'd skate. chameleonWalkPulse slows it down over the same frames, so it still rests on them as long as it flies
+ */
+const WALK_MS = [150, 150, 150, 130, 50, 25, 25, 45];
+
 /** All clips: the 18 core poses, the action poses the skills use and the four private poses. */
 export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Idle: PA2's breathing loop, slowed to a breath every 2.5 s, and about every 20 s one small thing: an eye rolls round to look at you (PA2-style look
   // frames), a quick lick, up on its toes for a peek. The fidget frames keep the eyes as drawn (eyes per frame)
   idle: idleWithFidgets(),
-  walk: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
+  walk: { frames: range(8).map((n) => f(() => RN(n))), ms: WALK_MS, gait: true, markers: { footDown: [1, 5] } },
   // Run: leaning into it, the tail streaming out behind (walk keeps PA2's upright cycle)
   run: { frames: range(8).map((n) => f(() => running(n))), ms: 55, gait: true, markers: { footDown: [1, 5] } },
   // Jump: pushes off with straight legs, head up, then tucks the legs at the top; falling it reaches down to land
@@ -526,8 +536,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   sit: { frames: range(13).map((n) => sitting(n, 0)), ms: 190 },
   // Lying down awake: PA2's squash frame pressed flat (legs folded away)
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
-  // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
-  sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
+  // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath. Stroked, it blushes under the shut eye
+  sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'baked', face: [0, 5] },
   // Picked up by the tail: dangles upside down, mouth open and eye wide, all four legs paddling
   dragged: { frames: kicking(), ms: 110, eyes: 'hidden', mouth: 'baked' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
@@ -554,7 +564,7 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Pull: heaves back on its heels with the tongue out taut, strains there, and gives way for the next go (PULL_LEAN)
   pull: { frames: PULL_LEAN.map((k) => tugging(k)), ms: PULL_MS, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
   grab: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false)], ms: [100, 120, 160, 300], loop: false, markers: { grabClose: 2 }, eyes: 'hidden', mouth: 'baked' },
-  carry: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
+  carry: { frames: range(8).map((n) => f(() => RN(n))), ms: WALK_MS, gait: true, markers: { footDown: [1, 5] } },
   toss: { frames: [f(() => TG(5), false), f(() => TG(4), false), f(() => TG(3), false), f(() => I(0))], ms: [120, 90, 120, 220], loop: false, markers: { release: 2 }, mouth: 'baked' },
   catch: { frames: [f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false), f(() => I(0))], ms: [120, 120, 120, 260], loop: false, markers: { grabClose: 2 }, mouth: 'baked' },
   kick: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => I(0))], ms: [100, 140, 180], loop: false, markers: { footDown: 1 } },
@@ -653,7 +663,7 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
       loop: spec.loop ?? true,
       drive: spec.gait === true ? 'gait' : 'time',
       ...(spec.markers ? { markers: spec.markers } : {}),
-      face: built.map((b) => b.face),
+      face: built.map((b) => spec.face ?? b.face),
       ...(spec.look ? { look: spec.look } : {}),
       // Frames that keep PA2's own eyes (shut in the hit, squinting in the tongue shot) take no eye overlay
       ...(spec.eyes ? { eyes: spec.eyes } : lifted ? {} : { eyes: built.some((b) => b.lifted) ? built.map((b): EyeMode => (b.lifted ? 'open' : 'hidden')) : ('hidden' as const) }),
@@ -667,8 +677,8 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
     version: 1,
     width: FRAME_W,
     height: FRAME_H,
-    // 32 rows standing × 2 = 64 px (CharacterSpec.heightPx); the pipeline snaps to round(pixelScale × scale)
-    pixelScale: 2,
+    // 32 rows standing × 2 = 64 px (CharacterSpec.heightPx); on screen each art pixel is a whole number of screen pixels
+    pixelScale: PIXEL_SCALE,
     anchor: { x: ANCHOR.x, y: ANCHOR.y },
     bitsPerPixel: 4,
     palette: CHAMELEON_PIXEL_PALETTE,
@@ -690,12 +700,13 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
  * lightens it a touch (no more, or it looks switched off), shy and love turn it pink, sleepy pales it, annoyed darkens
  * it and sad greys it.
  */
-export const CHAMELEON_MOOD_TINTS: Readonly<Record<string, { readonly color: string; readonly strength: number }>> = {
+export const CHAMELEON_MOOD_TINTS: Readonly<Record<string, { readonly color: string; readonly strength: number; readonly asleep?: number }>> = {
   happy: { color: '#7DF0A8', strength: 0.3 },
   joy: { color: '#9CFF9A', strength: 0.5 },
   surprised: { color: '#FFFFFF', strength: 0.1 },
   shy: { color: '#FF6FAE', strength: 0.68 },
-  love: { color: '#FF6FAE', strength: 0.85 },
+  // stroked in its sleep it only goes a little pink, over whatever colour its bed has given it
+  love: { color: '#FF6FAE', strength: 0.85, asleep: 0.45 },
   sleepy: { color: '#D4E8DC', strength: 0.4 },
   annoyed: { color: '#1C4D3C', strength: 0.4 },
   sad: { color: '#8FA597', strength: 0.55 },

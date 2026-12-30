@@ -24,6 +24,7 @@ import type {
 import { DecalPool } from './decals.js';
 import { responseFor, skillCanTarget, type VerbContext, type VerbRejection } from './materials.js';
 import { minAutoIntervalSec, minReactionIntervalSec, quietReason } from './quiet.js';
+import { workShows } from './target.js';
 import { allowedTierFor, degradedTo, environmentCap, tierRank } from './tier.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -123,6 +124,11 @@ interface Run {
   seen: boolean;
   /** 在等的是落地（该开演了、人还在半空、墙上，或躲在卡片后面）：一站稳就开演，不接着走 */
   landing: boolean;
+}
+
+/** 要指着目标演的，画在那儿看得见；就地演的（变色）演在自己身上，不问 */
+function shownOn(def: SkillDefinition, p: Platform, snapshot: PageSnapshot): boolean {
+  return def.meta.userTargeting !== true || workShows(def.verbs, p, snapshot);
 }
 
 /** 蹲在卡片后面，只有上沿以上的那截看得见（MotionLocomotionOptions.peekOver），或者正往那儿跳：落了地就藏进去了 */
@@ -322,12 +328,15 @@ export class SkillRunner {
     const def = this.#skills.find((s) => s.meta.id === skillId);
     if (!def) return [];
     const vctx = this.#verbCtx(world, loco, def.leavesTarget === true);
+    const { domSandbox } = world;
+    const linesOf = domSandbox.textLines ? (id: EntityId) => domSandbox.textLines?.(id) ?? [] : undefined;
     return snapshot.platforms.map((p) => {
       const byMaterial: true | VerbRejection = skillCanTarget(def.verbs, p, vctx);
       if (byMaterial !== true) return { id: p.id, ok: { reasonKey: byMaterial } };
+      if (!shownOn(def, p, snapshot)) return { id: p.id, ok: { reasonKey: 'kit.target.unavailable' } };
       let own: true | { readonly reasonKey: string };
       try {
-        own = def.canTarget?.(p.id, snapshot) ?? true;
+        own = def.canTarget?.(p.id, snapshot, loco, linesOf) ?? true;
       } catch (err) {
         this.#fault ??= err;
         own = { reasonKey: 'kit.target.unavailable' };
@@ -352,7 +361,7 @@ export class SkillRunner {
     if (req.origin === 'auto') {
       const r = this.readiness(world, snapshot, loco).find((x) => x.meta.id === def.meta.id);
       if (!r || (!r.ready && r.answers !== true)) return 'rejected';
-      const target = req.targetId !== undefined && req.targetId !== null && this.#validTarget(def, req.targetId, snapshot, vctx) ? req.targetId : r.bestTargetId;
+      const target = req.targetId !== undefined && req.targetId !== null && this.#checkTarget(def, req.targetId, snapshot, vctx) === true ? req.targetId : r.bestTargetId;
       this.#begin(def, target, 'auto', world, snapshot, r.answers === true);
       return 'started';
     }
@@ -364,8 +373,10 @@ export class SkillRunner {
     }
     let target: EntityId | null;
     if (req.targetId !== undefined && req.targetId !== null) {
-      if (!this.#validTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true))) {
-        this.#shrug(world, 'kit.skill.noTarget', def);
+      const ok = this.#checkTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true));
+      if (ok !== true) {
+        // 技能自己说得出为什么不行的（宠物词典里有这句）：就说这句，不笼统地说“这里没有”
+        this.#shrug(world, ok !== null && this.#hasLine(ok) ? ok : 'kit.skill.noTarget', def);
         return 'rejected';
       }
       target = req.targetId;
@@ -395,14 +406,16 @@ export class SkillRunner {
     return 'started';
   }
 
-  #validTarget(def: SkillDefinition, id: EntityId, snapshot: PageSnapshot, vctx: VerbContext): boolean {
+  /** true：能对它演；不行的，技能自己说得出原因就是那句的键，说不出就是 null */
+  #checkTarget(def: SkillDefinition, id: EntityId, snapshot: PageSnapshot, vctx: VerbContext): true | string | null {
     const p = snapshot.platforms.find((q) => q.id === id);
-    if (!p || skillCanTarget(def.verbs, p, vctx) !== true) return false;
+    if (!p || skillCanTarget(def.verbs, p, vctx) !== true || !shownOn(def, p, snapshot)) return null;
     try {
-      return (def.canTarget?.(id, snapshot) ?? true) === true;
+      const own = def.canTarget?.(id, snapshot) ?? true;
+      return own === true ? true : own.reasonKey;
     } catch (err) {
       this.#fault ??= err;
-      return false;
+      return null;
     }
   }
 
@@ -465,7 +478,9 @@ export class SkillRunner {
           this.#stopWalking();
           const hiding = tuckedAway(at);
           if (hiding) this.#loco.exitPeek();
-          if (hiding || at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
+          // 上一出倒挂在那儿不动的：先爬回去
+          if (at.stance === 'climbing' && !at.inTransit) this.#loco.abortTransit();
+          if (hiding || at.stance === 'airborne' || at.stance === 'climbing') {
             run.waiting ??= 0;
             run.landing = true;
           }
@@ -689,7 +704,8 @@ export class SkillRunner {
 
   #shrug(world: PetWorld, key: string, def?: SkillDefinition): void {
     this.#shrugUntil = this.#t + SHRUG_SEC;
-    this.#say(world, key, 1800, def);
+    // 走到这儿的都是访客点的（点了地方、点了把戏）：这句是给他的回话，头顶不方便就换到旁边、脚下说，不能不说
+    this.#say(world, key, 1800, def, true);
   }
 
   /** 用户打断了正在进行的技能（拎起、点别的）：说一句“还没弄完呢” */
@@ -701,15 +717,16 @@ export class SkillRunner {
    * 引擎通用文案键 `kit.skill.x` → 宠物有 `line.skill.x` 时换成宠物自己的台词；
    * `{verb}` 参数取宠物词典的 `verb.<技能 id>`，没有就取 `verb.<动词>`；两个都没有时说引擎的通用句子，不把占位符或英文动词 id 露给访客。
    */
-  #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition): void {
+  #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition, answer = false): void {
     const own = kitKey.startsWith('kit.skill.') ? `line.skill.${kitKey.slice('kit.skill.'.length)}` : null;
     const verb = def ? [`verb.${def.meta.id}`, `verb.${def.verbs[0]}`].find((k) => this.#hasLine(k)) : undefined;
     // only the line that names what it was to do needs the verb
     const key = own !== null && this.#hasLine(own) && (kitKey !== 'kit.skill.noTarget' || def === undefined || verb !== undefined) ? own : kitKey;
-    this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) });
+    this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) }, false, answer);
   }
 
-  #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>, asked = false): void {
+  /** answer：访客等着听的回话，不能像闲话那样压着字就不说了 */
+  #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>, asked = false, answer = false): void {
     let a: ReturnType<typeof bubbleAnchor>;
     try {
       a = bubbleAnchor(this.#puppet());
@@ -717,7 +734,7 @@ export class SkillRunner {
       a = null; // 躯体尚未挂载或已卸载
     }
     if (!a) return;
-    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: true, asked });
+    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: !answer, asked: asked || answer });
   }
 
   /** 清空印记池（如访客关闭特效） */

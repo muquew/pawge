@@ -264,7 +264,7 @@ export abstract class PuppetBase implements PuppetAdapter {
   }
 
   resize(viewport: PetWorld['viewport']): void {
-    const rebuild = this.viewport?.scale !== viewport.scale;
+    const rebuild = this.viewport?.scale !== viewport.scale || this.viewport.dpr !== viewport.dpr;
     this.viewport = viewport;
     if (rebuild) this.#buildChains();
   }

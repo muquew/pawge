@@ -145,6 +145,26 @@ export function pastBackdrops(page: PageSnapshot): PageSnapshot {
   return { ...page, ...out };
 }
 
+/** 贴着卡片侧边爬，侧边外头要空出多宽（占身高）：到窗口边，整个身子连同尾巴；到旁边的字，身子那一截 */
+const CLIMB_WINDOW_ROOM = 0.75;
+export const CLIMB_WORDS_ROOM = 0.5;
+
+/** 卡片这一侧外头，从 top 到 bottom 这一截贴着字：贴着侧边爬的身子会盖在字上（窄缝那边的卡片里的字） */
+export function wordsBeside(words: ReadonlyArray<Platform['rect']>, p: Platform, side: -1 | 1, room: number, top: number, bottom: number): boolean {
+  const x = side < 0 ? p.rect.x : p.rect.x + p.rect.width;
+  const lo = Math.min(x, x + side * room) + 1;
+  const hi = Math.max(x, x + side * room) - 1;
+  return words.some((w) => w.x < hi && w.x + w.width > lo && w.y < bottom - 1 && w.y + w.height > top + 1);
+}
+
+/** 卡片这一侧外头空得下整个爬着的身子：不伸到窗口外面被切掉半截（tight：不管窗口边），也不盖着旁边的字 */
+export function roomBeside(page: PageSnapshot, p: Platform, side: -1 | 1, bodyHeight: number, tight = false): boolean {
+  const x = side < 0 ? p.rect.x : p.rect.x + p.rect.width;
+  const need = bodyHeight * CLIMB_WINDOW_ROOM;
+  if (!tight && (side < 0 ? x < need : x > page.viewport.width - need)) return false;
+  return !wordsBeside(wordRects(page), p, side, bodyHeight * CLIMB_WORDS_ROOM, p.rect.y, p.rect.y + p.rect.height);
+}
+
 /** 倒挂只挂在卡片下沿的两头附近：离边角最远一个身高的这么多倍（在下沿底下横着爬得久了，像踩着空气走） */
 const HANG_NEAR_CORNER = 1.5;
 /** 尾巴伸到下沿上面多高、多宽（占身高；宽是一半） */
@@ -153,28 +173,67 @@ const HANG_TAIL_HALF = 0.22;
 /** 找倒挂的地方时一次挪这么多 */
 const HANG_STEP_PX = 6;
 
+/** 哪几处算得上能挂。自己起意的都不给：只挑两样都不占的地方 */
+export interface HangRoom {
+  /** 窗口窄、卡片两边都没多少空的（手机）也行：运动层爬的时候把身子收在窗口里 */
+  readonly tight?: boolean | undefined;
+  /** 底下跟着一段散着的字的也行，挑挡住最少的那几处。别的卡片里的字、按钮、输入框照样不挡 */
+  readonly loose?: boolean | undefined;
+  /** 紧挨着的下一张卡片里的正文，只挡住一行末尾一两个字的也行。标题、代码、按钮、一行的前半截照样不挡 */
+  readonly ends?: boolean | undefined;
+}
+
+/** 一行字挡住后面这么多（占这一行的宽）以内，算只挡了末尾 */
+const LINE_END = 1 / 3;
+
+/** 散着的字：不在哪张别的卡片里，也不是按钮。p 自己待在哪张大卡片里，那张里面的不算“别的” */
+function looseWords(page: PageSnapshot, p: Platform): ReadonlySet<Platform['rect']> {
+  const inside = (a: Platform['rect'], b: Platform['rect']): boolean => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
+  const cards = page.platforms.filter((q) => q !== p && isBox(q) && !inside(p.rect, q.rect)).map((q) => q.rect);
+  const buttons = page.platforms.filter((q) => q.semantic === 'control').map((q) => q.rect);
+  return new Set(wordRects(page).filter((w) => !cards.some((r) => inside(w, r)) && !buttons.some((r) => inside(w, r))));
+}
+
+/** 正文一行行的字，按钮里的不算 */
+function textLines(page: PageSnapshot): ReadonlySet<Platform['rect']> {
+  const buttons = page.platforms.filter((q) => q.semantic === 'control').map((q) => q.rect);
+  const lines = page.platforms.filter((q) => q.semantic === 'text' && isWords(q)).flatMap((q) => q.lines ?? [q.rect]);
+  return new Set(lines.filter((w) => !buttons.some((b) => w.x < b.x + b.width && w.x + w.width > b.x && w.y < b.y + b.height && w.y + w.height > b.y)));
+}
+
 /**
  * 倒挂在卡片下沿时身子不压着字的那些横坐标，从左到右；一处也没有就是空的。
  * 身子垂在卡片下面一个身高：紧挨着卡片底下的链接、下一张卡片的标题都会被它挡住，得挑下面空着的那一头
- * drop：身子再往下垂多少（占身高，和运动参数的 hangDropRatio 一样）
+ * 从近的那一侧爬下去：那一侧外头空不下身子（紧挨着窗口边、旁边的字），那一头也不挂。
+ * drop：身子再往下垂多少（占身高，和运动参数的 hangDropRatio 一样）；room：访客点了名的，放宽到哪一步
  */
-export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, halfWidth: number, drop = 0): number[] {
+export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, halfWidth: number, drop = 0, room: HangRoom = {}): number[] {
   const bottom = p.rect.y + p.rect.height;
   const left = p.rect.x + halfWidth;
   const right = p.rect.x + p.rect.width - halfWidth;
   const near = bodyHeight * HANG_NEAR_CORNER;
   const all = [...wordRects(page), ...page.avoidZones.map((z) => z.rect)]; // 输入框、留白区里也不垂下去
-  const words = all.filter((w) => w.y < bottom + bodyHeight * (1 + drop) + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  const under = all.filter((w) => w.y < bottom + bodyHeight * (1 + drop) + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  const loose = room.loose === true ? looseWords(page, p) : new Set<Platform['rect']>();
+  const lines = room.ends === true ? textLines(page) : new Set<Platform['rect']>();
+  const words = under.filter((w) => !loose.has(w) && !lines.has(w));
+  const ends = under.filter((w) => !loose.has(w) && lines.has(w));
+  const covers = under.filter((w) => loose.has(w) || lines.has(w));
   // 尾巴勾在下沿上面一截：细细一条，但也别盖住卡片角上的小图标
   const tail = bodyHeight * Math.max(0, HANG_TAIL_UP - drop);
-  const hooks = all.filter((w) => w.y < bottom && w.y + w.height > bottom - tail);
-  const out: number[] = [];
+  const hooks = all.filter((w) => !loose.has(w) && w.y < bottom && w.y + w.height > bottom - tail);
+  const mid = (left + right) / 2;
+  const open = { left: roomBeside(page, p, -1, bodyHeight, room.tight), right: roomBeside(page, p, 1, bodyHeight, room.tight) };
+  const out: Array<{ readonly x: number; readonly covered: number }> = [];
   for (let x = left; x <= right; x += HANG_STEP_PX) {
-    if (x - left > near && right - x > near) continue;
+    if ((x - left > near && right - x > near) || !(x < mid ? open.left : open.right)) continue;
     const over = (rects: ReadonlyArray<Platform['rect']>, half: number): boolean => rects.some((w) => w.x < x + half && w.x + w.width > x - half);
-    if (!over(words, halfWidth + HEADROOM_GAP_PX) && !over(hooks, bodyHeight * HANG_TAIL_HALF)) out.push(x);
+    if (over(words, halfWidth + HEADROOM_GAP_PX) || over(ends.filter((w) => x - halfWidth < w.x + w.width * (1 - LINE_END)), halfWidth + HEADROOM_GAP_PX) || over(hooks, bodyHeight * HANG_TAIL_HALF)) continue;
+    const covered = covers.reduce((sum, w) => sum + Math.max(0, Math.min(w.x + w.width, x + halfWidth) - Math.max(w.x, x - halfWidth)) * w.height, 0);
+    out.push({ x, covered });
   }
-  return out;
+  const least = Math.min(...out.map((o) => o.covered));
+  return out.filter((o) => o.covered <= least + 1).map((o) => o.x);
 }
 
 /** 贴着窗口左右边的台面至少往里伸出半个身宽的这么多倍：半个身子，加上脚离台面那一头的一点 */
@@ -189,7 +248,7 @@ export function isBox(q: Platform): boolean {
 }
 
 /** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */
-function cutOut(from: ReadonlyArray<readonly [number, number]>, cuts: ReadonlyArray<readonly [number, number]>): ReadonlyArray<readonly [number, number]> {
+export function cutOut(from: ReadonlyArray<readonly [number, number]>, cuts: ReadonlyArray<readonly [number, number]>): ReadonlyArray<readonly [number, number]> {
   let segs = from;
   for (const [x0, x1] of cuts) {
     if (!segs.some((s) => x1 > s[0] && x0 < s[1])) continue;

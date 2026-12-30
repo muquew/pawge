@@ -17,6 +17,7 @@ import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
 import {
   CAMO_HOLD_SEC,
+  chameleonPixelPack,
   CHAMELEON_CHARACTER,
   CHAMELEON_LOCALES,
   CHAMELEON_META,
@@ -173,6 +174,33 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
       });
     }
   }
+
+  it.each(['tongue-pull', 'tongue-glyph', 'badge-carry', 'cursor-catch'])('%s：吐舌头之前只仰一次头，不仰了又站直、再仰一次', async (skill) => {
+    // the shot has the wind-up in it: played on its own first, it would throw its head back twice
+    const pack = chameleonPixelPack();
+    const back = new Set(pack.clips['windup']?.frames ?? []);
+    expect(back.size).toBeGreaterThan(0);
+    const s = createChameleonSkills().find((x) => x.meta.id === skill);
+    if (!s) throw new Error('skill');
+    const fw = createFakeWorld({ snapshot: { ...snap, signals: { ...snap.signals, idleMs: 5000, pointer: { x: 300, y: 300, speed: 0, insideViewport: true } } } });
+    const probe = createFakeSkillContext(fw);
+    probe.ctx.locomotion.navigateToPlatform(entityId('card-a'));
+    const target = s.scoreSuitability(snap, probe.ctx.locomotion.getState()).targetId;
+    const fc = createFakeSkillContext(fw, { allowedTier: s.meta.maxTier, targetPlatformId: target, origin: 'user' });
+    const st = { done: false };
+    const run = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await run;
+    // every drawing it goes through up to the shot, one after the other
+    const poses = fc.poses.map((x) => x.pose);
+    const shot = poses.indexOf('x-tongueShot');
+    expect(shot).toBeGreaterThan(0);
+    const drawn = poses.slice(0, shot + 1).flatMap((p) => pack.clips[p]?.frames ?? []);
+    const times = drawn.filter((f, i) => back.has(f) && !back.has(drawn[i - 1] ?? -1)).length;
+    expect(times).toBe(1);
+  });
 
   it('抓光标：指针停在上面老远（舌头够不着）先走到那一层、指针旁边的台面上再抓，不朝半空吐一截舌头', async () => {
     const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');

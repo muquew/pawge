@@ -1,8 +1,8 @@
-import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
-import { pixelCell, snapShift } from '../../geometry.js';
-import { mix, parseColor, toCss, type Rgb } from '../../palette.js';
+import type { ContactMarker, PetWorld, PuppetFrameInput } from '@pawge/contracts';
+import { canvasDensity, screenCell, snapShift } from '../../geometry.js';
+import { mix, PaletteRemapper, parseColor, toCss, type Rgb } from '../../palette.js';
 import { ClipClock } from '../clip-clock.js';
-import { compileFrameClip, eyeModeAt, frameAt, type CompiledFrameClip } from '../frame-clips.js';
+import { compileFrameClip, eyeModeAt, frameAt, type CompiledFrameClip, type EyeMode } from '../frame-clips.js';
 import { isSleepPose, PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
 import type { PhysicsChain } from '@pawge/contracts';
 import { decodePixelFrame, loadPixelPack, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
@@ -39,6 +39,17 @@ const SWEEP_ORIGIN = { x: 0.75, y: 0.4 } as const;
 /** How far the front bulges and dips around its circle (art pixels) and how many lobes it has. */
 const SWEEP_WOBBLE = 0.8;
 const SWEEP_LOBES = 3;
+/** 起了一道扫色，至少隔这么久（秒）才起下一道：当中一闪而过的表情不算，颜色不跟着忽明忽暗 */
+const SWEEP_GAP_SEC = 0.4;
+
+/** 叠在睡着的身上那层心情色多快跟上（秒，时间常数）：和整体换色一样 */
+const GLOW_SEC = 0.13;
+
+/** 一道正从头漫到尾的新颜色：漫到哪儿了（0 - 1）、漫过的地方是什么颜色 */
+interface Sweep {
+  at: number;
+  readonly colors: string[];
+}
 
 /**
  * Distance of art pixel (x, y) from the sweep's origin (ox, oy), with the front's slight wobble: the new colour spreads
@@ -48,6 +59,10 @@ function sweepDistance(x: number, y: number, ox: number, oy: number): number {
   const dx = x + 0.5 - ox;
   const dy = y + 0.5 - oy;
   return Math.hypot(dx, dy) - SWEEP_WOBBLE * Math.sin(SWEEP_LOBES * Math.atan2(dy, dx) + 1.3);
+}
+
+function copyColors(from: ReadonlyArray<string>, to: string[]): void {
+  for (let i = 0; i < from.length; i++) to[i] = from[i] ?? 'transparent';
 }
 
 /**
@@ -69,6 +84,8 @@ export class PixelPuppet extends PuppetBase {
   };
   /** 每个颜色索引的当前 CSS 色（随调色板插值更新） */
   readonly #colors: string[];
+  /** 各颜色的本色，不带任何整体换色 */
+  readonly #plain: ReadonlyArray<string>;
   readonly #fixed: Array<Rgb | null>;
   #clip: CompiledFrameClip | null = null;
   #frameIndex = 0;
@@ -78,16 +95,24 @@ export class PixelPuppet extends PuppetBase {
   #look: ReadonlyArray<readonly [number, number]> | null = null;
   readonly #eyes: EyeState[];
   readonly #random: () => number;
-  /** 拟态扫色：起点颜色快照、终点颜色与进度（0 - 1，null 表示没有在扫） */
-  #overrideKey = '';
-  #sweep: number | null = null;
-  readonly #sweepFrom: string[];
-  readonly #sweepTo: string[];
+  /** 这会儿在往哪个颜色变，它是什么时候定下的（秒前） */
+  #tint: { readonly rgb: Rgb | null; readonly strength: number } = { rgb: null, strength: 1 };
+  #tintKey = '|';
+  #tintAge = Number.POSITIVE_INFINITY;
+  /** 扫色：正漫着的几道，先起的在前；最早那道还没漫到的地方是 #under */
+  readonly #sweeps: Sweep[] = [];
+  readonly #under: string[];
+  readonly #spare: Sweep[] = [];
   /** 表情 → 心情色（PixelPackV1.moodTints，预先解析） */
-  readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number }>();
-  /** 当前的整体换色只是心情色（不是拟态）：标了 mood: false 的颜色保持原色 */
+  readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number; readonly asleep: number | undefined }>();
+  /** 熟睡时叠在身上的那层心情色：颜色、要叠到多少、这会儿叠了多少 */
+  #glow: { readonly rgb: Rgb; readonly to: number } | null = null;
+  #glowNow = 0;
+  /** 照这层心情色把身上各处换成深浅不同的一套，叠上去明暗层次还在 */
+  readonly #glowTones: PaletteRemapper;
+  /** 身上的整体换色（正在褪的也算）只是心情色，不是拟态：标了 mood: false 的颜色保持原色 */
   #moodOnly = false;
-  /** 上次上屏时一个 CSS 像素合几个画布像素（屏幕倍率） */
+  /** 一个 CSS 像素合几个画布像素（屏幕倍率）：先照视口算，上过屏以后以画布为准 */
   #density = 1;
 
   constructor(opts: PixelPuppetOptions) {
@@ -116,32 +141,41 @@ export class PixelPuppet extends PuppetBase {
     });
     for (const [name, c] of Object.entries(pack.clips)) this.#clips.set(name, compileFrameClip(c));
     this.#fixed = [null, ...pack.palette.map((c) => ('color' in c ? parseColor(c.color) : null))];
+    this.#plain = this.#fixed.map((c, i) => {
+      const p = pack.palette[i - 1];
+      return c ? toCss(c) : p && 'token' in p ? toCss(this.palette.base(p.token)) : 'transparent';
+    });
     this.#colors = new Array<string>(pack.palette.length + 1).fill('transparent');
-    this.#sweepFrom = this.#colors.slice();
-    this.#sweepTo = this.#colors.slice();
+    this.#under = this.#colors.slice();
+    this.#glowTones = new PaletteRemapper(opts.character.palette);
     this.#random = opts.random ?? Math.random;
     this.#eyes = (pack.eyes ?? []).map(() => ({ x: 0, y: 0, wx: 0, wy: 0, wait: 0 }));
-    for (const [e, m] of Object.entries(pack.moodTints ?? {})) this.#moods.set(e, { rgb: parseColor(m.color), strength: m.strength });
+    for (const [e, m] of Object.entries(pack.moodTints ?? {})) this.#moods.set(e, { rgb: parseColor(m.color), strength: m.strength, asleep: m.asleep });
     this.#refreshColors();
+  }
+
+  override mount(viewport: PetWorld['viewport']): void {
+    this.#density = canvasDensity(viewport.dpr);
+    super.mount(viewport);
+  }
+
+  override resize(viewport: PetWorld['viewport']): void {
+    this.#density = canvasDensity(viewport.dpr);
+    super.resize(viewport);
+  }
+
+  /** 屏幕上一个美术像素实际多大（CSS 像素）：画、碰撞框、头、物理链、拾取都照它 */
+  #cell(): number {
+    return screenCell(this.#pack.pixelScale, this.scaleFactor(), this.#density);
   }
 
   /** 像素网格：每逻辑像素的局部单位数，保证屏幕上是整数像素 */
   #grid(): number {
-    const s = this.scaleFactor();
-    return pixelCell(this.#pack.pixelScale, s) / s;
-  }
-
-  /**
-   * 屏幕上一个美术像素实际多大（CSS 像素）。上屏时每格凑成整数个设备像素，1.25 倍这样的屏幕上
-   * 整只会比 #grid() 算的大或小一截；绘制盒与拾取照这个数，不然看得见的头冠、尾巴尖点不中
-   */
-  #cell(): number {
-    const d = this.#density;
-    return Math.max(1, Math.round(this.#grid() * Math.abs(this.worldMatrix()[0] ?? 1) * d)) / d;
+    return this.#cell() / this.scaleFactor();
   }
 
   protected override drawnShift(): { readonly x: number; readonly y: number } {
-    const cell = pixelCell(this.#pack.pixelScale, this.scaleFactor());
+    const cell = this.#cell();
     return this.input ? { x: snapShift(this.input.x, cell), y: snapShift(this.input.y, cell) } : super.drawnShift();
   }
 
@@ -161,7 +195,7 @@ export class PixelPuppet extends PuppetBase {
     this.#facePos = c.clip.face?.[i] ?? [0, 0];
     this.#look = c.clip.look?.[i] ?? null;
     this.#stepEyes(dt);
-    this.#stepSweep(dt, input);
+    this.#stepTint(dt, input);
     this.#refreshColors();
   }
 
@@ -189,31 +223,56 @@ export class PixelPuppet extends PuppetBase {
     }
   }
 
-  protected override paletteTarget(input: PuppetFrameInput): { readonly rgb: readonly [number, number, number] | null; readonly strength: number } {
-    const base = super.paletteTarget(input);
-    this.#moodOnly = false;
-    if (base.rgb || !this.capabilities.paletteOverride) return base;
-    const mood = this.#moods.get(input.expression);
-    if (!mood) return base;
-    this.#moodOnly = true;
-    return { rgb: mood.rgb, strength: mood.strength };
+  protected override paletteTarget(): { readonly rgb: Rgb | null; readonly strength: number } {
+    return this.#tint;
   }
 
-  #stepSweep(dt: number, input: PuppetFrameInput): void {
-    const o = this.paletteTarget(input).rgb;
-    const key = o ? `${String(o[0])},${String(o[1])},${String(o[2])}` : '';
+  /**
+   * 换色：新颜色从头到尾漫过全身。上一道还没漫完又变了，就在它后头再起一道，各漫各的：没漫到的地方还是屏幕上原来的颜色，
+   * 哪一块都不会一下子跳到别的颜色
+   */
+  #stepTint(dt: number, input: PuppetFrameInput): void {
     const sec = this.#pack.paletteSweepSec ?? 0;
-    if (key !== this.#overrideKey) {
-      this.#overrideKey = key;
-      if (sec > 0) {
-        for (let i = 0; i < this.#colors.length; i++) this.#sweepFrom[i] = this.#colors[i] ?? 'transparent';
-        this.#sweep = 0;
-      }
-    } else if (this.#sweep !== null) {
-      this.#sweep += dt / Math.max(0.05, sec);
-      if (this.#sweep >= 1) this.#sweep = null;
+    this.#tintAge += dt;
+    this.#glowNow += ((this.#glow?.to ?? 0) - this.#glowNow) * (1 - Math.exp(-dt / GLOW_SEC));
+    for (const w of this.#sweeps) w.at += dt / Math.max(0.05, sec);
+    for (let w = this.#sweeps[0]; w && w.at >= 1; w = this.#sweeps[0]) {
+      copyColors(w.colors, this.#under);
+      this.#spare.push(w);
+      this.#sweeps.shift();
     }
-    if (this.#sweep !== null) this.#fill(this.#sweepTo, true);
+    const camo = super.paletteTarget(input);
+    const felt = this.capabilities.paletteOverride ? this.#moods.get(input.expression) : undefined;
+    // 熟睡时心情叠在随了床的颜色上面；醒着时要么是拟态、要么是心情色。身子还是本色的那几成要多叠一点：粉叠在绿上，少了只是一片灰
+    const own = camo.rgb ? 1 - camo.strength : 1;
+    const glow = felt?.asleep !== undefined && this.#eyeMode() === 'baked' ? { rgb: felt.rgb, to: Math.min(1, felt.asleep * (1 + own / 2)) } : null;
+    const mood = glow || camo.rgb ? undefined : felt;
+    const want = mood ?? camo;
+    const key = `${want.rgb?.join() ?? ''}|${glow?.rgb.join() ?? ''}`;
+    if (key !== this.#tintKey) {
+      if (sec > 0 && this.#tintAge < SWEEP_GAP_SEC) return;
+      this.#tintKey = key;
+      this.#tintAge = 0;
+      if (sec > 0) {
+        if (this.#sweeps.length === 0) copyColors(this.#colors, this.#under);
+        const w = this.#spare.pop() ?? { at: 0, colors: this.#colors.slice() };
+        w.at = 0;
+        this.#sweeps.push(w);
+      }
+    }
+    this.#tint = want;
+    if (glow) {
+      this.#glow = glow;
+      this.#glowTones.step(0, glow.rgb, 'light');
+    } else if (this.#glow) this.#glow = { rgb: this.#glow.rgb, to: 0 };
+    // 褪回原色的那一阵，身上剩的还是原来那层：是心情色还是拟态，照旧
+    if (want.rgb) this.#moodOnly = mood !== undefined;
+    const last = this.#sweeps[this.#sweeps.length - 1];
+    if (last) this.#fill(last.colors, true);
+  }
+
+  #eyeMode(): EyeMode {
+    return this.#clip ? eyeModeAt(this.#clip.clip, this.#clipFrame) : 'open';
   }
 
   #refreshColors(): void {
@@ -223,17 +282,22 @@ export class PixelPuppet extends PuppetBase {
   /** goal 为假时填当前颜色，为真时填拟态正在过渡去的终点颜色 */
   #fill(out: string[], goal: boolean): void {
     const pal = this.#pack.palette;
+    const glow = this.#glow;
+    const felt = glow ? (goal ? glow.to : this.#glowNow) : 0;
     for (let i = 0; i < pal.length; i++) {
       const c = pal[i];
       if (!c) continue;
       const keep = this.#moodOnly && c.mood === false;
+      const warm = (shown: Rgb, own: Rgb): Rgb => (felt > 0.005 && c.mood !== false ? mix(shown, this.#glowTones.camo(own, true), felt) : shown);
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        out[i + 1] = toCss('camo' in c && c.camo === true && !keep ? this.palette.camo(fixed, goal) : 'apart' in c && c.apart === true && !keep ? this.palette.apart(fixed, goal) : fixed);
+        const camo = 'camo' in c && c.camo === true;
+        out[i + 1] = toCss(camo ? warm(keep ? fixed : this.palette.camo(fixed, goal), fixed) : 'apart' in c && c.apart === true && !keep ? this.palette.apart(fixed, goal) : fixed);
         continue;
       }
       if (!('token' in c)) continue;
-      const base = keep ? this.palette.base(c.token) : goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
+      const shown = keep ? this.palette.base(c.token) : goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
+      const base = warm(shown, this.palette.base(c.token));
       const tone = c.tone ?? 0;
       out[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
     }
@@ -278,7 +342,7 @@ export class PixelPuppet extends PuppetBase {
     const spec = this.#pack.eyes;
     if (spec) for (let n = 0; n < this.#eyes.length; n++) eyes += `${String(Math.round((this.#eyes[n]?.x ?? 0) * (spec[n]?.range ?? 0)))},${String(Math.round((this.#eyes[n]?.y ?? 0) * (spec[n]?.range ?? 0)))};`;
     else eyes = String(Math.round(this.gaze.eyeX * 3));
-    return `${String(this.#frameIndex)}|${eyes}|${this.#sweep === null ? '' : String(Math.round(this.#sweep * 40))}`;
+    return `${String(this.#frameIndex)}|${eyes}|${this.#sweeps.map((w) => Math.round(w.at * 40)).join()}`;
   }
 
   protected drawLocal(ctx: CanvasRenderingContext2D, picking: boolean): void {
@@ -302,37 +366,42 @@ export class PixelPuppet extends PuppetBase {
         g = Math.round(this.#cell() * density);
       }
     }
-    const s = this.#sweep;
-    if (s === null) this.#drawAll(ctx, this.#colors, g);
+    if (this.#sweeps.length === 0) this.#drawAll(ctx, this.#colors, g);
     else {
-      // Camouflage sweep: the new colours spread from the head (frame right, drawn facing right) to the tail in rings
-      // that follow the round body, with a slight wobble. The front is a soft band of ordered dither on the art-pixel
-      // grid, the way a pixel artist feathers one colour into another, so it never reads as a straight cut.
-      const pk = this.#pack;
-      const a = pk.anchor;
-      const ox = pk.width * SWEEP_ORIGIN.x;
-      const oy = pk.height * SWEEP_ORIGIN.y;
-      const r = s * ((this.#reach[this.#frameIndex] ?? pk.width) + SWEEP_BAND);
-      this.#drawAll(ctx, this.#sweepFrom, g);
-      ctx.save();
-      ctx.beginPath();
-      // Overlays (eyes, the tongue's root) and the hop can reach a little past the frame
-      for (let y = -12; y < pk.height + 12; y++) {
-        let run = -1;
-        for (let x = -4; x <= pk.width + 4; x++) {
-          const t = (r - sweepDistance(x, y, ox, oy)) / SWEEP_BAND;
-          const on = x < pk.width + 4 && (t >= 1 || (t > 0 && ((BAYER4[(y & 3) * 4 + (x & 3)] ?? 0) + 0.5) / 16 < t));
-          if (on && run < 0) run = x;
-          else if (!on && run >= 0) {
-            ctx.rect((run - a.x) * g, (y - a.y) * g, (x - run) * g, g);
-            run = -1;
-          }
+      this.#drawAll(ctx, this.#under, g);
+      for (const w of this.#sweeps) this.#drawSweep(ctx, w, g);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Camouflage sweep: the new colours spread from the head (frame right, drawn facing right) to the tail in rings
+   * that follow the round body, with a slight wobble. The front is a soft band of ordered dither on the art-pixel
+   * grid, the way a pixel artist feathers one colour into another, so it never reads as a straight cut.
+   */
+  #drawSweep(ctx: CanvasRenderingContext2D, w: Sweep, g: number): void {
+    const pk = this.#pack;
+    const a = pk.anchor;
+    const ox = pk.width * SWEEP_ORIGIN.x;
+    const oy = pk.height * SWEEP_ORIGIN.y;
+    const r = w.at * ((this.#reach[this.#frameIndex] ?? pk.width) + SWEEP_BAND);
+    ctx.save();
+    ctx.beginPath();
+    // Overlays (eyes, the tongue's root) and the hop can reach a little past the frame
+    for (let y = -12; y < pk.height + 12; y++) {
+      let run = -1;
+      for (let x = -4; x <= pk.width + 4; x++) {
+        const t = (r - sweepDistance(x, y, ox, oy)) / SWEEP_BAND;
+        const on = x < pk.width + 4 && (t >= 1 || (t > 0 && ((BAYER4[(y & 3) * 4 + (x & 3)] ?? 0) + 0.5) / 16 < t));
+        if (on && run < 0) run = x;
+        else if (!on && run >= 0) {
+          ctx.rect((run - a.x) * g, (y - a.y) * g, (x - run) * g, g);
+          run = -1;
         }
       }
-      ctx.clip();
-      this.#drawAll(ctx, this.#sweepTo, g);
-      ctx.restore();
     }
+    ctx.clip();
+    this.#drawAll(ctx, w.colors, g);
     ctx.restore();
   }
 
@@ -342,7 +411,9 @@ export class PixelPuppet extends PuppetBase {
     this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g, colors);
     const face = this.#facePos;
     const clip = this.#clip?.clip;
-    const eyeMode = clip ? eyeModeAt(clip, this.#clipFrame) : 'open';
+    const eyeMode = this.#eyeMode();
+    // 眼睛不用另画：看不见，或者就画在这一帧里
+    const drawn = eyeMode === 'hidden' || eyeMode === 'baked';
     const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose) || eyeMode === 'closed';
     // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）。眼睛按帧里画好的样子（hidden）时，
     // 表情层（腮红、眯眼）是照着叠加眼的位置画的，对不上这一帧的脸，所以不画
@@ -350,7 +421,7 @@ export class PixelPuppet extends PuppetBase {
     if (expr && expr.over !== true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
     const eyes = this.#pack.eyes;
     if (eyes) {
-      if (eyeMode !== 'hidden')
+      if (!drawn)
         for (let n = 0; n < eyes.length; n++) {
           const e = eyes[n];
           const st = this.#eyes[n];
@@ -358,13 +429,16 @@ export class PixelPuppet extends PuppetBase {
           if (closed) this.#overlay(ctx, { frame: e.closed, x: 0, y: 0 }, face, hop, g, colors, 0);
           else this.#overlay(ctx, { frame: expr?.pupils?.[n] ?? e.frame, x: 0, y: 0 }, face, hop, g, colors, Math.round(st.x * e.range), Math.round(st.y * e.range * 0.6));
         }
+    } else if (eyeMode === 'baked') {
+      // 眼睛已经在这一帧里了
     } else if (closed && this.#pack.blink) this.#overlay(ctx, this.#pack.blink, face, hop, g, colors, 0);
     else if (this.#pack.pupils) {
       const r = this.#pack.pupils.range;
       this.#overlay(ctx, this.#pack.pupils, face, hop, g, colors, Math.round(this.gaze.eyeX * r), Math.round(this.gaze.eyeY * r * 0.5));
     }
-    if (expr && expr.over === true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
-    if (expr?.mouth && clip?.mouth !== 'baked') this.#overlay(ctx, expr.mouth, face, hop, g, colors, 0);
+    // 熟睡时的腮红用本色：身子随了床的颜色，腮红跟着褪就看不见了
+    if (expr && expr.over === true) this.#overlay(ctx, expr, face, hop, g, eyeMode === 'baked' ? this.#plain : colors, 0);
+    if (expr?.mouth && !drawn && clip?.mouth !== 'baked') this.#overlay(ctx, expr.mouth, face, hop, g, colors, 0);
   }
 
   #overlay(ctx: CanvasRenderingContext2D, o: PixelOverlay, face: readonly [number, number], hop: number, g: number, colors: ReadonlyArray<string>, dx: number, dy = 0): void {
@@ -410,7 +484,7 @@ export class PixelPuppet extends PuppetBase {
 
   /** 链节画成整像素方块（吸附到屏幕像素网格） */
   protected override drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
-    const px = pixelCell(this.#pack.pixelScale, this.scaleFactor());
+    const px = this.#cell();
     ctx.fillStyle = this.palette.css(slot.token);
     const nodes = chain.nodes;
     for (let i = 1; i < nodes.length; i++) {

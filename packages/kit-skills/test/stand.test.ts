@@ -14,7 +14,7 @@ function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowde
   const ctx = {
     origin,
     signal: { aborted: false },
-    world: { getSnapshot: () => ({ signals, platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
+    world: { getSnapshot: () => ({ signals, avoidZones: [], platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
     locomotion: {
       navigateToPlatform: (p: EntityId, o?: { overContent?: boolean }) => {
         tried.push(`${p}${o?.overContent === true ? '!' : ''}`);
@@ -121,7 +121,7 @@ describe('goToStand, a box whose top has not been looked at yet', () => {
       origin: 'user',
       signal: { aborted: false },
       world: {
-        getSnapshot: () => ({ signals: { msSinceScroll: 5000, stillReading: stillReading && t < readSec }, platforms: [{ id: 'a', perch: 'normal', framed: true, rect: { x: 0, y: 300, width: 300, height: 40 }, walkableSegments: t < readSec ? [] : [[0, 300]] }] }),
+        getSnapshot: () => ({ signals: { msSinceScroll: 5000, stillReading: stillReading && t < readSec }, avoidZones: [], platforms: [{ id: 'a', perch: 'normal', framed: true, rect: { x: 0, y: 300, width: 300, height: 40 }, walkableSegments: t < readSec ? [] : [[0, 300]] }] }),
         viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } },
       },
       locomotion: { navigateToPlatform: () => t >= readSec, abortTransit: () => undefined },
@@ -139,6 +139,147 @@ describe('goToStand, a box whose top has not been looked at yet', () => {
     const done = await go(3.5, false);
     expect(done.there).toBe(false);
     expect(done.t).toBeLessThan(2.5);
+  });
+});
+
+describe('goToStand, asked again and again within one request (the pet looks round several times)', () => {
+  /** A framed box that never turns out to be a stand; the pet stands to the right of what the visitor picked, looking away */
+  function never(stillReading: boolean | undefined) {
+    let t = 0;
+    const steps: number[] = [];
+    let facing = 1;
+    const ctx = {
+      origin: 'user',
+      signal: { aborted: false },
+      targetPlatformId: 'words',
+      world: {
+        getSnapshot: () => ({
+          signals: { msSinceScroll: 5000, stillReading },
+          avoidZones: [],
+          platforms: [
+            { id: 'a', perch: 'normal', framed: true, rect: { x: 0, y: 300, width: 300, height: 40 }, walkableSegments: [] },
+            { id: 'words', perch: 'normal', framed: false, rect: { x: 20, y: 200, width: 200, height: 24 }, walkableSegments: [] },
+          ],
+        }),
+        viewport: { visible: { x: 0, y: 0, width: 390, height: 844 }, scale: 1 },
+      },
+      locomotion: {
+        navigateToPlatform: () => false,
+        getState: () => ({ x: 340, y: 844, stance: 'grounded', inTransit: false, facing }),
+        moveToPoint: (x: number) => {
+          steps.push(x);
+          facing = x < 340 ? -1 : 1;
+          return true;
+        },
+      },
+      waitSeconds: (sec: number) => {
+        t += sec;
+        return Promise.resolve();
+      },
+      waitUntilArrived: () => Promise.resolve(true),
+    } as unknown as SkillExecutionContext;
+    return { ask: () => goToStand(ctx, [{ id: id('a') }], 5, false), time: () => t, steps };
+  }
+
+  it('waits for that box once, not once each time', async () => {
+    const p = never(undefined);
+    for (let look = 0; look < 3; look++) expect(await p.ask()).toBe(false);
+    expect(p.time()).toBeGreaterThan(1);
+    expect(p.time()).toBeLessThan(2.5);
+  });
+
+  it('the page has been read: that box is no stand, and it does not wait at all', async () => {
+    const p = never(false);
+    for (let look = 0; look < 3; look++) expect(await p.ask()).toBe(false);
+    expect(p.time()).toBe(0);
+  });
+
+  it('while it waits it turns to what the visitor picked, once', async () => {
+    const p = never(true);
+    await p.ask();
+    expect(p.steps).toHaveLength(1);
+    expect(p.steps[0]).toBeLessThan(340);
+  });
+});
+
+describe('waiting for the page to be read, it turns to where it is going to work', () => {
+  /** A paragraph 1000 wide; the pet stands on the card around it at 640, to the right of its middle, and the page is being read for half a second */
+  function above(facing: 1 | -1) {
+    let t = 0;
+    let at = { x: 640, facing };
+    const ctx = {
+      origin: 'user',
+      signal: { aborted: false },
+      targetPlatformId: 'words',
+      world: {
+        getSnapshot: () => ({ signals: { msSinceScroll: 5000, stillReading: t < 0.5 }, avoidZones: [], platforms: [{ id: 'words', perch: 'normal', framed: false, rect: { x: 40, y: 600, width: 1000, height: 24 }, walkableSegments: [] }] }),
+        viewport: { visible: { x: 0, y: 0, width: 1080, height: 860 }, scale: 1 },
+      },
+      locomotion: {
+        getState: () => ({ ...at, y: 570, stance: 'grounded', inTransit: false }),
+        moveToPoint: (x: number) => {
+          at = { x, facing: x < at.x ? -1 : 1 };
+          return true;
+        },
+      },
+      waitSeconds: (sec: number) => {
+        t += sec;
+        return Promise.resolve();
+      },
+    } as unknown as SkillExecutionContext;
+    return { ctx, at: () => at };
+  }
+  const never = (): boolean => false;
+
+  it('over the words already, it does not turn away to the middle of them', async () => {
+    const p = above(1);
+    await readAround(p.ctx, never);
+    expect(p.at()).toEqual({ x: 640, facing: 1 });
+  });
+
+  it('to work on the end of the text: it looks there, whichever way the middle is', async () => {
+    const ahead = above(1);
+    await readAround(ahead.ctx, never, () => 730);
+    expect(ahead.at()).toEqual({ x: 640, facing: 1 });
+    const behind = above(-1);
+    await readAround(behind.ctx, never, () => 730);
+    expect(behind.at().facing).toBe(1);
+  });
+});
+
+describe('goToStand, with nowhere clear to stand', () => {
+  it('rather in front of words than in front of a button', async () => {
+    const tried: string[] = [];
+    const ctx = {
+      origin: 'user',
+      signal: { aborted: false },
+      world: {
+        getSnapshot: () => ({
+          signals: { msSinceScroll: 5000 },
+          avoidZones: [],
+          platforms: [
+            { id: 'near', perch: 'normal', framed: true, semantic: 'text', rect: { x: 0, y: 300, width: 300, height: 40 }, walkableSegments: [[0, 300]] },
+            { id: 'copy', perch: 'normal', framed: true, semantic: 'control', rect: { x: 130, y: 240, width: 40, height: 40 }, walkableSegments: [] },
+            { id: 'far', perch: 'normal', framed: true, semantic: 'text', rect: { x: 0, y: 500, width: 300, height: 40 }, walkableSegments: [[0, 300]] },
+          ],
+        }),
+        viewport: { visible: { x: 0, y: 0, width: 390, height: 844 }, scale: 1 },
+      },
+      locomotion: {
+        navigateToPlatform: (p: EntityId, o?: { overContent?: boolean }) => {
+          if (o?.overContent === true) tried.push(p);
+          return o?.overContent === true;
+        },
+      },
+      waitSeconds: () => Promise.resolve(),
+      waitUntilArrived: () => Promise.resolve(true),
+    } as unknown as SkillExecutionContext;
+    expect(await goToStand(ctx, [{ id: id('near') }, { id: id('far') }], 5)).toBe(true);
+    expect(tried).toEqual(['far']);
+    // over to the end of the nearer one, clear of the button: as good as any
+    tried.length = 0;
+    expect(await goToStand(ctx, [{ id: id('near'), anchorRatio: 0.9 }, { id: id('far') }], 5)).toBe(true);
+    expect(tried).toEqual(['near']);
   });
 });
 

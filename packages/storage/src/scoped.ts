@@ -158,6 +158,12 @@ export class EnvelopeScopedStorage implements ScopedStorage {
       return;
     }
     const data = plain(payload);
+    // 上回读写以后没人动过的话，一趟就写得进去：离开网页时只来得及走一趟。写不进去再重读、合并
+    const known = this.#known;
+    if (known !== null && (await this.#backend.put(this.#stateKey, this.#envelope(data, known + 1), known === 0 ? null : known))) {
+      this.#known = known + 1;
+      return;
+    }
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       const cur = await this.#backend.get(this.#stateKey);
       // 读的这一会儿里，另一次写入可能已经发现记忆清空过
@@ -191,6 +197,12 @@ export class EnvelopeScopedStorage implements ScopedStorage {
       }
     }
     throw new Error(`记忆写入冲突，重试 ${String(MAX_RETRIES)} 次仍未成功（${this.petId}）`);
+  }
+
+  async changedElsewhere(): Promise<boolean> {
+    const env = await this.#backend.get(this.#stateKey);
+    // 更高版本的记忆本页读不懂：不算，照旧只读不写
+    return (env?.schemaVersion ?? 0) <= this.schemaVersion && (env?.revision ?? 0) !== (this.#known ?? 0);
   }
 
   #itemKey(key: string): string {

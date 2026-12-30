@@ -27,6 +27,8 @@ export interface PuppetFrameInput {
   readonly paletteStrength?: number | undefined;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   readonly groundDistancePx: number; // 供 RenderPipeline 统一绘制接触阴影（第 2.4 节第 2 条）
+  /** 访客松了手的：还有几秒碰到地（可选，见 LocomotionSnapshot.landsInSec）。翻着跟头的身子靠它赶在落地前把脚翻到下面 */
+  readonly landsInSec?: number | undefined;
 }
 
 /** 躯体后端声明自己实际支持的词表子集（第 2.4 节），技能与大脑据此选择或回退 */
@@ -76,6 +78,8 @@ export interface LocomotionSnapshot {
   readonly gaitPhase: number;
   readonly stance: 'grounded' | 'climbing' | 'airborne' | 'dragged';
   readonly groundDistancePx: number;
+  /** 访客松了手（放下、扔出去）、正在半空：照这条弧线还有几秒碰到台面（可选；撞上窗口两边弹回来也算在内）。落点往往不是此刻正下方那一块，groundDistancePx 说不准。平时缺省 */
+  readonly landsInSec?: number | undefined;
   readonly anchorPlatformId: EntityId | null;
   readonly scrollParentId: EntityId | null;
   readonly peekOccluderId: EntityId | null; // 非空时仅对该卡片激活 2.5D 躯体遮挡
@@ -86,6 +90,10 @@ export interface LocomotionSnapshot {
   readonly roam?: 'exiting' | 'gone' | null | undefined;
   /** holdGround 期间站着、或正要去的那块台面（经 emitState 报给同伴，见 PetPeerInfo.holding）；平时为 null 或缺省 */
   readonly holding?: EntityId | null | undefined;
+  /** 正在半空、正往上爬，要落在哪块台面的哪一点上（经 emitState 报给同伴，见 PetPeerInfo.landing）；站着、不知道落在哪儿时为 null 或缺省 */
+  readonly landing?: PetPeerInfo['landing'];
+  /** 倒挂在卡片下沿（hangUnder），这会儿只有尾巴搭着：身子摆挂着的姿势（'hang'），不摆贴墙爬的。平时为 false 或缺省 */
+  readonly hanging?: boolean | undefined;
   /** setComposure('asleep') 之后真的躺稳了：从这一刻起位置只跟着床走。还在往躺得下的地方挪时为 false，不实现 setComposure 时缺省 */
   readonly lying?: boolean | undefined;
   /**
@@ -121,10 +129,12 @@ export interface LocomotionAdapter {
    * 点名去也不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
    * viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处。
    * overContent（默认 false）：站上去身子会压住字的台面也肯去。只给访客点名要的技能，在一处不压字的都没有时用；不支持的实现忽略它
+   * x：站到这块台面上离这个横坐标（视口像素）最近、站得下的地方。一块台面可能只有几截能站，anchorRatio 说的是其中最长那一截上的几成；
+   * 要挨着某样东西站的给 x，不然会跑到台面的另一头去。不支持的实现照 anchorRatio 走
    */
   navigateToPlatform(
     platformId: EntityId,
-    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined; readonly x?: number | undefined },
   ): boolean;
   /**
    * 这一刻它站得下的地方（可选）：快照里每块台面只留身子不压字的那几截。“过来”照着它挑离指针最近的一处；
@@ -155,10 +165,16 @@ export interface LocomotionAdapter {
    * 不在台面上、目标不可站或够不着时返回 false；飞行中任何新的移动指令或拖拽都会取消滑翔、改为自由下落。
    * airSec：想在空中待多久（秒）。比直接滑过去长的话先在空中兜一圈再落下；地方不够时照旧直接滑过去。
    * facing：兜圈时只朝这一边起飞（用 glideFacing 问过、已经转过身的）。
+   * overContent（默认 false）：落下去身子会压住字的台面也肯去，同 navigateToPlatform。只给访客点名要的技能，在一处不压字的都没有时用。
+   * leastSec：兜不成圈、直接滑过去又待不到这么久（秒）的就不飞，返回 false。
+   * clearOfPeers（默认 false）：落下来要从站在那儿、睡在那儿的同伴身上穿过去的不飞，返回 false。
    */
-  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined }): boolean;
-  /** 照这样滑翔的话，起飞时朝哪一边（可选；兜圈时不一定朝着目标）；飞不了返回 null。起飞前先转过去用 */
-  glideFacing?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined }): -1 | 1 | null;
+  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined; readonly overContent?: boolean | undefined; readonly leastSec?: number | undefined; readonly clearOfPeers?: boolean | undefined }): boolean;
+  /**
+   * 照这样滑翔的话，起飞时朝哪一边（可选；兜圈时不一定朝着目标）；飞不了返回 null。起飞前先转过去用。
+   * from：不从脚下，从那块台面上的那一处（视口像素）起飞的话：脚下空不出地方时，先问问走几步行不行。不支持的实现照脚下答
+   */
+  glideFacing?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined; readonly overContent?: boolean | undefined; readonly leastSec?: number | undefined; readonly clearOfPeers?: boolean | undefined; readonly from?: { readonly platformId: EntityId; readonly x: number } | undefined }): -1 | 1 | null;
   /** 停掉还在飞的滑翔、改为自由下落（可选）：折成纸飞机的技能半路被打断，身子已经展开了，不能照着航线接着飞。没在滑翔时什么也不做 */
   endGlide?(): void;
   /**
@@ -257,8 +273,13 @@ export interface SkillDefinition {
   readonly verbs: ReadonlyArray<InteractionVerb>;
   /** 自主施放或自动选目标时调用：返回最佳目标与效用分 */
   scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
-  /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
-  canTarget?(platformId: EntityId, snapshot: PageSnapshot): true | { readonly reasonKey: string };
+  /**
+   * 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键。
+   * picking：访客正在挑目标、要给候选画框时，附上宠物这会儿的状态，好只框这会儿真做得到的；按 id 直接点名施放时缺省
+   * （那一块可能正滚进画面，先接下来再说）。linesOf 同时附上，和技能自己动手时问的 DomSandbox.textLines 是同一个：
+   * 快照里的 lines 只是个大概，哪些字真认得出一行行来要问它
+   */
+  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot, linesOf?: (id: EntityId) => ReadonlyArray<Rect2D>): true | { readonly reasonKey: string };
   /**
    * 动手之前会先从目标上走下来（隔着一段距离吐舌头够它这类）：访客点名的目标正好是它脚下那块时也接，
    * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标
@@ -286,6 +307,7 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
+  /** gaze：冲着哪一点做。挥手（wave）、欢呼（cheer）的背对着那一点，会先转过身来再做 */
   | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
   | {
       readonly type: 'navigate';
@@ -294,6 +316,10 @@ export type BrainDecision =
       readonly expression?: string | undefined;
       /** 非去不可（躲开留白区、站长点名）：别无他路时可以走出画、再从顶上落回。闲逛默认不这么走，到不了就换个去处 */
       readonly viaOffscreen?: boolean | undefined;
+      /** 停在台面的哪一处（0 – 1，从左到右）；缺省是中间 */
+      readonly anchorRatio?: number | undefined;
+      /** 停在离这个横坐标（视口像素）最近、站得下的地方。例如去找同伴时停在它跟前（见 LocomotionAdapter.navigateToPlatform 的 x） */
+      readonly x?: number | undefined;
     }
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
@@ -308,6 +334,8 @@ export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void;
+  /** 停着的这段时间，记忆在别处变过：换成新的，手上正做的事不打断。不实现时改用 restoreMemory */
+  refreshMemory?(data: unknown, nowMs: number): void;
   serializeMemory(nowMs: number): unknown;
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
@@ -323,6 +351,11 @@ export interface MindAdapter {
    * 不实现时只摆出睡姿，大脑下一个决定就会把它叫起来
    */
   sleep?(): void;
+  /**
+   * 刚才那个决定身子没照办：没有路过去、没有地方躲、要去的地方就在脚边。身子一动没动，还摆着原来的姿势；
+   * 大脑该当没起过这个念头，不接着以为自己在路上。不实现时大脑自己从运动快照里看出来
+   */
+  refused?(decision: BrainDecision): void;
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;
@@ -336,6 +369,10 @@ export interface MindAdapter {
      * 只说一次的话先问一声；没给这一项就当放得下
      */
     readonly roomToSpeak?: ((key: string, x?: number) => boolean) | undefined;
+    /** 身子这会儿正演着把戏（走过去的那一段也算）：想打的招呼等它演完。没给这一项时大脑按自己施放的时刻估 */
+    readonly performing?: boolean | undefined;
+    /** 访客正开着它的菜单、正替它挑地方（PetWorld.choosing）：别起走开、表演、打招呼的念头，起了身子也不照办 */
+    readonly choosing?: boolean | undefined;
   }): {
     readonly decision: BrainDecision | null;
     /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */

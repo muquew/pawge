@@ -92,10 +92,14 @@ export interface Rig {
   fLeg: number;
   /** Legs drawn in front of the card (sitting on its front edge, feet kicked up). */
   legTop: number;
+  /** Sat on an edge with its legs hanging over it, 0..1: where there is nothing below that edge it is raised by their length. */
+  seat: number;
   /** The paper clip tipped, + forward. */
   clip: number;
   /** Slipped into a card: everything below the ground line is hidden, 0..1. */
   tuck: number;
+  /** Its hands hooked over that card's edge, in front of it, 0..1: from the first of it on the arms are in there too and not drawn. */
+  paws: number;
   /** How closed the eyes are held (0 as the expression says, 1 shut), and blush added. */
   shut: number;
   blush: number;
@@ -115,8 +119,8 @@ export const REST: Rig = {
   nPut: 0, nHx: -60, nHy: 200, nOn: 1, nEl: -1, fPut: 0, fHx: 60, fHy: 200, fOn: 1, fEl: 1,
   nTop: 0, fTop: 0, nLen: 1, fLen: 1, nFist: 0, fFist: 0, nThumb: 1, fThumb: -1, hands: 1,
   nFx: -66, nFy: 0, nPitch: 0, nToe: -1, nKnee: -1, fFx: 66, fFy: 0, fPitch: 0, fToe: 1, fKnee: 1,
-  nLeg: 1, fLeg: 1, legTop: 0,
-  clip: 0, tuck: 0, shut: 0, blush: 0, yawn: 0, plane: 0,
+  nLeg: 1, fLeg: 1, legTop: 0, seat: 0,
+  clip: 0, tuck: 0, paws: 0, shut: 0, blush: 0, yawn: 0, plane: 0,
 };
 
 /** Standing side-on, toes forward: the base for everything it does facing along the page. */
@@ -139,6 +143,10 @@ export function blendRig(a: Rig, b: Rig, t: number): Rig {
   for (const k of RIG_KEYS) out[k] = lerp(a[k], b[k], t);
   return out;
 }
+
+const armKeys = (side: 'n' | 'f'): ReadonlyArray<RigKey> => (['A', 'B', 'Put', 'Hx', 'Hy', 'On', 'El', 'Top', 'Len', 'Fist', 'Thumb'] as const).map((k): RigKey => `${side}${k}`);
+export const NEAR_ARM: ReadonlyArray<RigKey> = armKeys('n');
+export const FAR_ARM: ReadonlyArray<RigKey> = armKeys('f');
 
 /** Adds offsets to a rig, weighted. */
 export function addRig(a: Rig, o: Partial<Rig>, w = 1): Rig {

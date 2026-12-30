@@ -36,6 +36,9 @@ describe('behaviourFaults：说得通的不报', () => {
     ['扒着内层滚动区里的卡片，跟着它滚', record(1, (t) => ({ stance: 'climbing', pose: 'climb', anchor: null, ground: null, y: 860 - t * 1200, docY: 860 - t * 1200, inView: t < 0.6 }))],
     ['从窗口下沿爬上来', record(2, (t) => ({ stance: 'climbing', pose: 'climb', anchor: null, ground: null, y: 1000 - t * 200, inView: t > 0.5 }))],
     ['演着把戏走出画面，不到一秒半就收了', record(3, (t) => ({ inView: t < 1, skill: t < 2 ? 'stomp' : null, skillStage: t < 2 ? 'perform' : null }))],
+    ['走到同伴跟前停下', record(3, (t) => ({ x: 400 + Math.min(t, 2) * 60, pose: t < 2 ? 'walk' : 'idle', beside: 2.2 - Math.min(t, 2) * 0.55 }))],
+    ['和同伴叠着，自己走开', record(2, (t) => ({ x: 400 + t * 60, pose: 'walk', beside: t * 0.6 }))],
+    ['走自己的路，同伴从后面赶上来、从它身上过去', record(3, (t) => ({ x: 400 + t * 60, pose: 'walk', beside: Math.abs(110 - 80 * t) / 60, besideX: 290 + t * 140 }))],
   ])('%s', (_name, frames) => {
     expect(behaviourFaults(frames)).toEqual([]);
   });
@@ -59,6 +62,8 @@ describe('behaviourFaults：说不通的报出来', () => {
     ['sliding', '比划着平移（宠物自己的姿势）', record(2, (t) => ({ x: 400 + t * 60, pose: 'x-adjustClip' }))],
     ['off-ground', '台面滚走了，它还停在原处', record(3, (t) => ({ ground: { x: 300, y: 400 - t * 40, width: 600, height: 120 } }))],
     ['twitching', '走一步停一步', record(2, (_, i) => ({ pose: i % 6 < 3 ? 'walk' : 'idle' }))],
+    ['through-peer', '从同伴身上走过去', record(4, (t) => ({ x: 400 + t * 60, pose: 'walk', beside: Math.abs(1.6 - t) * 0.8 }))],
+    ['through-peer', '从后面赶上走得慢的同伴，从它身上过去', record(3, (t) => ({ x: 290 + t * 140, pose: 'walk', beside: Math.abs(110 - 80 * t) / 60, besideX: 400 + t * 60 }))],
     ['talking-asleep', '睡着了还说话', record(3, (_, i) => ({ ...ASLEEP, said: i === 60 ? 'line.hint' : null }))],
   ])('%s：%s', (rule, _name, frames) => {
     expect(rules(frames)).toContain(rule);

@@ -3,6 +3,7 @@
  */
 import type { EffectLease, EntityId, Rect2D, RollbackReason } from '@pawge/contracts';
 import { ANIMATION_ID_PREFIX } from './constants.js';
+import { FORBIDDING_ATTRS } from './forbidden.js';
 
 /** 控制器向租约提供的窄接口 */
 export interface LeaseHost {
@@ -12,6 +13,8 @@ export interface LeaseHost {
   viewportArea(): number;
   /** 租约结束（无论原因）后通知控制器回收 */
   ended(lease: LeaseBase, reason: RollbackReason): void;
+  /** 代理做不出来：记进诊断，租约自己收走 */
+  fault(detail: string): void;
   /** 有租约需要逐帧检查时唤醒控制器的帧循环 */
   wake(): void;
 }
@@ -48,8 +51,9 @@ export abstract class LeaseBase implements EffectLease {
     this.#ttl = setTimeout(() => this.revoke('ttl-expired'), maxDurationMs);
     const view = this.host.view;
     // 5.5 第 3 条：宿主一旦改动该元素（属性、子节点、字符数据）立即让位
-    this.#mo = new view.MutationObserver(() => this.revoke('host-mutation'));
-    this.#mo.observe(this.el, { attributes: true, childList: true, characterData: true, subtree: true });
+    // （原物没碰的只看字换没换、有没有标成不许碰：鼠标经过换个 class 不算）
+    this.#mo = new view.MutationObserver(() => this.changed());
+    this.#mo.observe(this.el, { ...(this.intact ? { attributeFilter: FORBIDDING_ATTRS } : { attributes: true }), childList: true, characterData: true, subtree: true });
     // 5.5 第 5 条：元素离开视口
     if (typeof view.IntersectionObserver === 'function') {
       this.#io = new view.IntersectionObserver((entries) => {
@@ -68,6 +72,11 @@ export abstract class LeaseBase implements EffectLease {
   /** 撤销原因；仍有效时为 null */
   get reason(): RollbackReason | null {
     return this.#reason;
+  }
+
+  /** 原物一点没碰（放大镜照着看的）：滚动、点按不用让位，几何也不用冻结 */
+  get intact(): boolean {
+    return false;
   }
 
   protected animationId(part: string): string {
@@ -126,6 +135,11 @@ export abstract class LeaseBase implements EffectLease {
       return false;
     }
     return this.check();
+  }
+
+  /** 宿主改动了这个元素 */
+  protected changed(): void {
+    this.revoke('host-mutation');
   }
 
   /** 子类的逐帧检查（覆盖检测、隐字表是否仍在等） */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
-import { READER_AWAY_GAP_MS, ReaderWatch, readingSpot, sectionEnd } from '../src/index.js';
+import { isReading, READER_AWAY_GAP_MS, ReaderWatch, readingSpot, sectionEnd } from '../src/index.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -293,5 +293,18 @@ describe('sectionEnd', () => {
     expect(sectionEnd(createSnapshot({ platforms: article(100) }))?.id).toBe(entityId('p0b'));
     // turned down: the next one up
     expect(sectionEnd(createSnapshot({ platforms: article(100) }), (p) => p.id !== entityId('p0b'))?.id).toBe(entityId('p0a'));
+  });
+});
+
+describe('正文（isReading）', () => {
+  const text = (over: Partial<Platform>, rect = { x: 100, y: 200, width: 600, height: 72 }): boolean => isReading(platform('t', rect, { semantic: 'text', framed: false, ...over }));
+  const row = (width: number, y = 200, height = 24): Platform['rect'] => ({ x: 100, y, width, height });
+
+  it('两行以上、一行写得下几个词的才是给人读的；链接、页脚、标签、窄栏里的字不是', () => {
+    expect(text({ lines: [{ ...row(600), height: 48 }, row(240, 248)] })).toBe(true);
+    expect(text({ lines: [row(380)] }, row(380))).toBe(false); // 一行：图注、页脚
+    expect(text({ lines: [row(120), row(70, 224)] }, { ...row(120), height: 48 })).toBe(false); // 折成两行的菜单链接
+    expect(text({ semantic: 'heading', lines: [row(600), row(300, 224)] })).toBe(false);
+    expect(text({ framed: true })).toBe(false); // 一张卡片，不知道里面哪儿有字
   });
 });

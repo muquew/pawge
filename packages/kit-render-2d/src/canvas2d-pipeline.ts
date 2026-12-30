@@ -1,12 +1,12 @@
 import type { PetWorld, Rect2D, RenderPipeline, SlotSurfaces } from '@pawge/contracts';
 import { createFxLayers, eraseOccluders, type FxLayers, type Occluder, type RenderFrame } from './fx-layers.js';
-import { intersects, pixelCell, snapShift, union } from './geometry.js';
+import { intersects, onCanvasPixel, screenCell, snapShift, union } from './geometry.js';
 import type { ParticlePool } from './particles.js';
 
 export interface Canvas2DPipelineOptions {
   /**
    * 像素风：PixelPack.pixelScale（每逻辑像素的屏幕像素数）。给出时关闭图像平滑，
-   * 并把角色渲染原点按 round(pixelScale × viewport.scale) 取整吸附，消灭亚像素游走闪烁（Pass 1）。
+   * 并把角色渲染原点吸附到整格上（格子大小见 geometry.ts 的 screenCell），消灭亚像素游走闪烁（Pass 1）。
    */
   readonly pixelScale?: number | undefined;
   /** 接触阴影的最大不透明度，默认 0.22 */
@@ -98,7 +98,10 @@ export class Canvas2DPipeline implements RenderPipeline {
       ctx.rect(box.x, box.y, box.width, box.height);
       ctx.clip();
     }
-    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, this.#opts.pixelScale, scale, clip);
+    // 像素风：影子、吸附和身子用同一个格子（屏幕上实际的大小）
+    const px = this.#opts.pixelScale;
+    const cell = px !== undefined && px > 0 ? screenCell(px, scale, layer.dpr) : null;
+    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, cell, clip);
 
     // 拎在手里的在最前面，松手后再退到吸顶栏后面。影子落在页面上，一直在栏后面，所以画身子之前先把它擦掉
     const alwaysFront = (o: Occluder): boolean => o.alwaysFront && o.id !== loco.peekOccluderId;
@@ -106,11 +109,9 @@ export class Canvas2DPipeline implements RenderPipeline {
     if (behind < 1) eraseOccluders(ctx, layer.rect, snapshot.occluders, alwaysFront);
 
     // Pass 1：像素风原点吸附
-    const px = this.#opts.pixelScale;
     ctx.save();
-    if (px !== undefined && px > 0) {
+    if (cell !== null) {
       ctx.imageSmoothingEnabled = false;
-      const cell = pixelCell(px, scale);
       ctx.translate(snapShift(loco.x, cell), snapShift(loco.y, cell));
     }
     // Pass 3b：躯体
@@ -150,8 +151,7 @@ function drawContactShadow(
   rx: number,
   ry: number,
   alpha: number,
-  pixelScale: number | undefined,
-  scale: number,
+  cell: number | null,
   clip: { readonly x0: number; readonly x1: number; readonly y1: number } | null,
 ): void {
   ctx.save();
@@ -162,11 +162,10 @@ function drawContactShadow(
     ctx.clip();
   }
   ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha)})`;
-  if (pixelScale !== undefined && pixelScale > 0) {
+  if (cell !== null) {
     // Whole pixel cells, one tone
-    const g = pixelCell(pixelScale, scale);
-    const x0 = Math.round(cx / g) * g;
-    const y0 = Math.round(cy / g) * g;
+    const g = cell;
+    const { x: x0, y: y0 } = onCanvasPixel(ctx, Math.round(cx / g) * g, Math.round(cy / g) * g);
     const cols = Math.max(2, Math.round(rx / g));
     const rows = Math.max(1, Math.round(ry / g));
     for (let j = -rows; j < rows; j++) {

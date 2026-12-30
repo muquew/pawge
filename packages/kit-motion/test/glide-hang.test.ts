@@ -1,4 +1,4 @@
-import type { EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
+import type { EntityId, LocomotionSnapshot, PageSnapshot, PetPeerInfo } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { planAirTour } from '../src/air-tour.js';
@@ -121,6 +121,65 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
     }
   });
 
+  it.each([['a', 'c', 6], ['c', 'a', 6], ['b', 'c', 6], ['a', 'c', 0], ['c', 'a', 0]] as const)('%s → %s（在空中待 %i 秒）落下来贴着台面滑一小段、越滑越慢，停在说好的那一点上，不在挨着的那一下钉住', (from, to, airSec) => {
+    const snap = createSnapshot({ platforms: [ground, ...[a, b, c].map((p) => ({ ...p, rect: { ...p.rect, y: p.rect.y + 150 } }))], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, from);
+    expect(l.glideTo(id(to), airSec > 0 ? { airSec } : {})).toBe(true);
+    let last = l.getState();
+    const speeds: number[] = [];
+    let touched = -1;
+    for (let i = 0; i < 60 * 14 && (touched < 0 || i < touched + 60); i++) {
+      const s = l.step(1 / 60, snap, [], vp);
+      if (s.stance === 'grounded' && touched < 0 && speeds.length > 30) touched = i;
+      speeds.push((s.x - last.x) * 60);
+      last = s;
+    }
+    expect(touched).toBeGreaterThan(0);
+    const card = [a, b, c].find((p) => p.id === id(to));
+    if (!card) throw new Error('no card');
+    expect(last.anchorPlatformId).toBe(id(to));
+    expect(last.x).toBeCloseTo(card.rect.x + card.rect.width / 2, 0);
+    // 挨着台面以后：一直朝同一边，每一帧只慢一点点，半秒之内停住
+    const run = speeds.slice(touched, touched + 40);
+    const dir = Math.sign(run[0] ?? 0);
+    expect(Math.abs(run[0] ?? 0)).toBeGreaterThan(100);
+    for (let i = 1; i < run.length; i++) {
+      expect((run[i] ?? 0) * dir).toBeGreaterThanOrEqual(-1e-6);
+      expect(Math.abs(run[i] ?? 0)).toBeLessThanOrEqual(Math.abs(run[i - 1] ?? 0) + 1);
+      expect(Math.abs((run[i] ?? 0) - (run[i - 1] ?? 0)), `挨着以后第 ${String(i)} 帧`).toBeLessThan(80);
+    }
+    expect(run[30]).toBeCloseTo(0, 6);
+  });
+
+  it('贴着台面滑的时候页面滚了、有了别的去处、或前面坐着同伴：跟着台面走，去别处，停在同伴跟前', () => {
+    const cards = (dy: number): PageSnapshot => createSnapshot({ platforms: [ground, ...[a, b, c].map((p) => ({ ...p, rect: { ...p.rect, y: p.rect.y + 150 - dy } }))], walls: [] });
+    const vp = viewportFor(cards(0));
+    const land = (peers: ReadonlyArray<PetPeerInfo> = []): MotionLocomotion => {
+      const l = make();
+      standOn(l, cards(0), 'a');
+      expect(l.glideTo(id('c'))).toBe(true);
+      expect(runUntil(l, cards(0), vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 6, peers }).ok).toBe(true);
+      return l;
+    };
+    const x = c.rect.x + c.rect.width / 2;
+    const scrolled = land();
+    scrolled.step(1 / 60, cards(0), [], vp);
+    const s = runUntil(scrolled, cards(40), vp, () => false, { maxSec: 0.6 }).state;
+    expect(s).toMatchObject({ stance: 'grounded', anchorPlatformId: id('c'), y: c.rect.y + 110 });
+    expect(s.x).toBeCloseTo(x, 0);
+
+    const called = land();
+    called.moveToPoint(x + 60);
+    expect(runUntil(called, cards(0), vp, (q) => !q.inTransit, { maxSec: 3 }).state.x).toBeCloseTo(x + 60, 0);
+
+    // 起飞以后同伴才坐到落点那边去
+    const friend: PetPeerInfo = { slotId: 'b', petId: 'p', x: x + 40, y: c.rect.y + 150, facing: -1, stance: 'grounded', anchorPlatformId: id('c'), action: 'sit', expression: 'neutral', bounds: { x: x + 13, y: c.rect.y + 78, width: 54, height: 72 } };
+    const met = land([friend]);
+    expect(friend.x - runUntil(met, cards(0), vp, () => false, { maxSec: 0.3, peers: [friend] }).state.x).toBeGreaterThan(65);
+  });
+
   it('glideFacing：先说好起飞朝哪一边，和真飞起来的一样；朝前那边排得开就不掉头往后飞', () => {
     const snap = createSnapshot({ platforms: [ground, a, b, c, platform('corner', { x: 1080, y: 500, width: 180, height: 40 })], walls: [] });
     const vp = viewportFor(snap);
@@ -156,6 +215,148 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
     expect(sec).toBeGreaterThan(3.5);
     expect(Math.min(...air.map((s) => s.x))).toBeGreaterThan(40);
     expect(Math.max(...air.map((s) => s.x))).toBeLessThan(vw - 40);
+  });
+
+  it('手机上从左右两头都飞得到上面、下面那张卡片：先横着飞开、盘着往上爬，不是原地坐电梯', () => {
+    for (const vw of [360, 390]) {
+      const floor = platform('ground', { x: 0, y: 760, width: vw, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+      const up = platform('up', { x: 16, y: 110, width: vw - 32, height: 170 });
+      const low = platform('low', { x: 16, y: 450, width: vw - 32, height: 170 });
+      const snap = createSnapshot({ viewport: { width: vw, height: 760 }, platforms: [floor, up, low], walls: [] });
+      for (const [from, to] of [['low', 'up'], ['up', 'low'], ['low', 'low']] as const) {
+        for (const [startX, anchorRatio] of from === to ? ([[32, 0.95], [vw - 32, 0.05]] as const) : ([[32, 0.95], [vw - 32, 0.95], [32, 0.05], [vw - 32, 0.05]] as const)) {
+          const name = `${String(vw)}：${from} → ${to}，${String(startX)} → ${String(anchorRatio)}`;
+          const { frames, ok, sec } = tour(() => snap, from, to, 6, { anchorRatio }, startX);
+          const air = flying(frames);
+          expect(ok, name).toBe(true);
+          expect(frames.at(-1)?.anchorPlatformId, name).toBe(id(to));
+          expect(sec, name).toBeGreaterThan(4);
+          expect(Math.max(...air.map((s) => s.x)) - Math.min(...air.map((s) => s.x)), name).toBeGreaterThan(vw * 0.45);
+          // 一直往上的那一段里横着总在走
+          for (let i = 30; i < air.length; i++) {
+            const p = air[i - 30] as LocomotionSnapshot;
+            const q = air[i] as LocomotionSnapshot;
+            if (p.y - q.y > 60) expect(air.slice(i - 30, i).reduce((m, s) => m + Math.abs(s.vx) / 60, 0), `${name} 第 ${String(i)} 帧`).toBeGreaterThan(30);
+          }
+        }
+      }
+    }
+  });
+
+  it('兜不成圈、目标又差不多在头顶上：说飞不了，不直上直下地滑', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('a', { x: 500, y: 600, width: 200, height: 40 }), platform('up', { x: 520, y: 300, width: 200, height: 40 }), platform('off', { x: 720, y: 300, width: 200, height: 40 })], walls: [] });
+    const l = make();
+    standOn(l, snap, 'a');
+    expect(l.glideFacing(id('up'))).toBeNull();
+    expect(l.glideTo(id('up'))).toBe(false);
+    expect(l.getState().stance).toBe('grounded');
+    expect(l.glideTo(id('off'))).toBe(true);
+  });
+
+  it('往下可以俯冲得陡一些，往上不行；几乎就在脚底下的，两边都不去', () => {
+    const at = (y: number, x: number): PageSnapshot['platforms'][number] => platform(`p${String(y)}-${String(x)}`, { x, y, width: 200, height: 40 });
+    const [mid, down, up, under] = [at(400, 500), at(700, 620), at(100, 620), at(700, 540)];
+    const snap = createSnapshot({ platforms: [ground, mid, down, up, under], walls: [] });
+    const l = make();
+    standOn(l, snap, 'p400-500');
+    l.moveToPoint(600);
+    runUntil(l, snap, viewportFor(snap), (s) => !s.inTransit);
+    expect(l.glideFacing(down.id)).toBe(1);
+    expect(l.glideFacing(up.id)).toBeNull();
+    expect(l.glideFacing(under.id)).toBeNull();
+  });
+
+  it('leastSec：兜不成圈、直接滑过去又待不到这么久的不飞；兜得成的、滑得够久的照飞', () => {
+    const near = platform('near', { x: 340, y: 84, width: 200, height: 40 });
+    const snap = createSnapshot({ platforms: [ground, platform('a', { x: 100, y: 84, width: 200, height: 40 }), near, platform('far', { x: 900, y: 84, width: 200, height: 40 }), platform('low', { x: 340, y: 500, width: 200, height: 40 })], walls: [] });
+    const l = make();
+    standOn(l, snap, 'a');
+    expect(l.glideFacing(near.id, { airSec: 6 })).toBe(1);
+    expect(l.glideFacing(near.id, { airSec: 6, leastSec: 1 })).toBeNull();
+    expect(l.glideTo(near.id, { airSec: 6, leastSec: 1 })).toBe(false);
+    expect(l.glideFacing(id('far'), { airSec: 6, leastSec: 1 })).toBe(1);
+    expect(l.glideFacing(id('low'), { airSec: 6, leastSec: 1 })).not.toBeNull();
+  });
+
+  it('from：脚下飞不起来，先问走到那儿行不行；答的和真走过去一样，问的时候一步也不挪', () => {
+    const vw = 360;
+    const floor = platform('ground', { x: 0, y: 740, width: vw, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ viewport: { width: vw, height: 740 }, platforms: [floor, platform('up', { x: 16, y: 300, width: vw - 32, height: 60 }), platform('low', { x: 16, y: 590, width: vw - 32, height: 60 })], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'low');
+    l.moveToPoint(vw / 2);
+    runUntil(l, snap, vp, (s) => !s.inTransit, { maxSec: 10 });
+    const ask = (x?: number): number | null => l.glideFacing(id('up'), { anchorRatio: 0.05, airSec: 6, leastSec: 1, ...(x === undefined ? {} : { from: { platformId: id('low'), x } }) });
+    const x0 = l.getState().x;
+    expect(ask()).toBeNull();
+    const there = ask(vw - 40);
+    expect(there).not.toBeNull();
+    expect(ask(vw / 2)).toBeNull();
+    expect(l.glideFacing(id('up'), { from: { platformId: id('nowhere'), x: 40 } })).toBeNull();
+    expect(l.getState().x).toBe(x0);
+    l.moveToPoint(vw - 40);
+    runUntil(l, snap, vp, (s) => !s.inTransit, { maxSec: 10 });
+    expect(ask()).toBe(there);
+  });
+
+  it('clearOfPeers：落下来要从睡在那儿的同伴身上穿过去的不飞，绕得开的照飞；from 问的那处被同伴占着，走不过去也就飞不了', () => {
+    const vw = 320;
+    const snap = createSnapshot({
+      viewport: { width: vw, height: 640 },
+      platforms: [platform('ground', { x: 0, y: 640, width: vw, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), platform('up', { x: 16, y: 327, width: vw - 32, height: 140 }), platform('low', { x: 16, y: 590, width: vw - 32, height: 140 })],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'low');
+    l.moveToPoint(254);
+    runUntil(l, snap, vp, (s) => !s.inTransit, { maxSec: 10 });
+    const asleep = (on: 'up' | 'low', x: number, y: number): PetPeerInfo => ({ slotId: 'b', petId: 'p', x, y, facing: -1, stance: 'grounded', anchorPlatformId: id(on), action: 'sleep', expression: 'sleepy', bounds: { x: x - 27, y: y - 50, width: 54, height: 50 } });
+    const meet = (who: PetPeerInfo[]): void => void l.step(1 / 60, snap, who, vp);
+    const across = { anchorRatio: 0.05 };
+    meet([]);
+    expect(l.glideFacing(id('up'), { ...across, clearOfPeers: true })).toBe(-1);
+    // 睡在正中间：从右边斜着上去、落到左边，正好从它身上过
+    meet([asleep('up', 160, 327)]);
+    expect(l.glideFacing(id('up'), across)).toBe(-1);
+    expect(l.glideFacing(id('up'), { ...across, clearOfPeers: true })).toBeNull();
+    expect(l.glideTo(id('up'), { ...across, clearOfPeers: true })).toBe(false);
+    // 睡在另一头：碰不着
+    meet([asleep('up', 280, 327)]);
+    expect(l.glideFacing(id('up'), { ...across, clearOfPeers: true })).toBe(-1);
+    const from = { platformId: id('low'), x: 240 };
+    expect(l.glideFacing(id('up'), { ...across, from })).toBe(-1);
+    meet([asleep('low', 240, 590)]);
+    expect(l.glideFacing(id('up'), { ...across, from })).toBeNull();
+  });
+
+  it('overContent：一屏都是字、哪儿落下去都压着字，访客点名要飞的也飞得成；不给就不去', () => {
+    const vw = 360;
+    const line = (n: string, y: number): PageSnapshot['platforms'][number] => platform(n, { x: 16, y, width: vw - 32, height: 46 }, { semantic: 'heading', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+    const snap = createSnapshot({
+      viewport: { width: vw, height: 740 },
+      platforms: [platform('ground', { x: 0, y: 740, width: vw, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), line('t0', 88), platform('box', { x: 16, y: 158, width: vw - 32, height: 44 }), line('t1', 240), line('t2', 340), line('t3', 440), line('t4', 560), line('t5', 680)],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make({ paintBox: { above: 1.32, halfWidth: 0.58 }, params: { climbViewportWalls: false } });
+    standOn(l, snap, 'box');
+    l.step(1 / 60, snap, [], vp);
+    expect(l.clearGround()?.platforms.find((p) => p.id === id('box'))?.walkableSegments).toEqual([]);
+    const ratio = l.getState().x > vw / 2 ? 0.05 : 0.95;
+    expect(l.glideFacing(id('box'), { anchorRatio: ratio, airSec: 6 })).toBeNull();
+    expect(l.glideTo(id('box'), { anchorRatio: ratio, airSec: 6 })).toBe(false);
+    expect(l.glideFacing(id('box'), { anchorRatio: ratio, airSec: 6, overContent: true })).not.toBeNull();
+    expect(l.glideTo(id('box'), { anchorRatio: ratio, airSec: 6, overContent: true })).toBe(true);
+    let low = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      low = Math.max(low, s.y);
+      return s.stance === 'grounded' && !s.inTransit;
+    }, { maxSec: 12 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('box'));
+    expect(low).toBeLessThan(740);
   });
 
   it('兜圈时页面滚了一截：跟着目标挪，还落在它上面', () => {
@@ -396,6 +597,27 @@ describe('MotionLocomotion：倒挂在卡片下沿（hangUnder）', () => {
     expect(up.state.y).toBeCloseTo(300, 3);
   });
 
+  it('只有尾巴搭着的那几步报 hanging：绕过底角起，一直到爬回侧边；往回挪时脸一直朝着卡片里面，不来回翻身', () => {
+    const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'card');
+    expect(l.getState().hanging).toBe(false);
+    expect(l.hangUnder(id('card'), 560)).toBe(true);
+    const seen: LocomotionSnapshot[] = [];
+    runUntil(l, snap, vp, (s) => (seen.push({ ...s }), !s.inTransit), { maxSec: 10 });
+    const down = seen.length;
+    expect(l.navigateToPlatform(id('card'), { anchorRatio: 0.5 })).toBe(true);
+    expect(runUntil(l, snap, vp, (s) => (seen.push({ ...s }), s.stance === 'grounded' && !s.inTransit), { maxSec: 15 }).ok).toBe(true);
+    for (const s of seen) {
+      const below = s.y - 400;
+      if (below > 72 * 0.5) expect(s.hanging).toBe(true);
+      if (below < 72 * 0.3) expect(s.hanging).toBe(false);
+    }
+    expect(seen.some((s, i) => i < down && s.hanging === true) && seen.some((s, i) => i > down && s.hanging === true)).toBe(true);
+    expect(new Set(seen.slice(down + 1).filter((s) => s.stance === 'climbing').map((s) => s.facing)).size).toBe(1);
+  });
+
   it('沿侧边往下爬的途中页面滚动：跟着卡片一起走，不留在屏幕原处一直往下滑', () => {
     let dy = 0;
     const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, platform('card', { x: 400, y: 300 - dy, width: 320, height: 100 })], walls: [] });
@@ -427,6 +649,78 @@ describe('MotionLocomotion：倒挂在卡片下沿（hangUnder）', () => {
     expect(r.ok).toBe(true);
     expect(r.stances.has('airborne')).toBe(false);
     expect(r.state.anchorPlatformId).toBe(id('card'));
+  });
+
+  it.each([[true, 1], [false, 1], [true, 1.6]] as const)('卡片紧挨着窗口边（右边 %s、大小 %f）、访客非要它从那儿爬下去：整个画出来的身子都收在窗口里，不切掉半截', (right, scale) => {
+    const half = 0.58 * 64 * scale;
+    const at = platform('card', { x: right ? 1280 - 28 - 320 : 28, y: 300, width: 320, height: 100 });
+    const snap = createSnapshot({ platforms: [ground, at], walls: [] });
+    const vp = viewportFor(snap, { scale });
+    const l = createMotionLocomotion({ heightPx: 64, random: seededRandom(1), paintBox: { above: 1, halfWidth: 0.58 }, params: { climbViewportWalls: false } });
+    standOn(l, snap, 'card');
+    l.moveToPoint(right ? 1180 : 100);
+    runUntil(l, snap, vp, () => false, { maxSec: 4 });
+    expect(l.hangUnder(id('card'), right ? 1190 : 90)).toBe(true);
+    const inside = (s: LocomotionSnapshot): void => {
+      expect(s.x).toBeGreaterThanOrEqual(half - 0.5);
+      expect(s.x).toBeLessThanOrEqual(1280 - half + 0.5);
+    };
+    expect(runUntil(l, snap, vp, (s) => (inside(s), !s.inTransit), { maxSec: 10 }).ok).toBe(true);
+    l.moveToPoint(l.getState().x);
+    expect(runUntil(l, snap, vp, (s) => (inside(s), s.stance === 'grounded'), { maxSec: 10 }).ok).toBe(true);
+  });
+
+  it('去近的那个角的路上坐着同伴：从另一头爬下去，不从它身上穿过去；另一头太远就不挂', () => {
+    const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'card');
+    l.moveToPoint(520);
+    runUntil(l, snap, vp, () => false, { maxSec: 4 });
+    const friend: PetPeerInfo = { slotId: 'b', petId: 'p', x: 430, y: 300, facing: 1, stance: 'grounded', anchorPlatformId: id('card'), action: 'idle', expression: 'neutral', bounds: { x: 403, y: 228, width: 54, height: 72 } };
+    l.step(1 / 60, snap, [friend], vp);
+    expect(l.hangUnder(id('card'), 640)).toBe(true);
+    let near = Infinity;
+    const r = runUntil(l, snap, vp, (s) => {
+      near = Math.min(near, Math.hypot(s.x - friend.x, s.y - friend.y));
+      return !s.inTransit;
+    }, { maxSec: 10, peers: [friend] });
+    expect(r.ok).toBe(true);
+    expect(near).toBeGreaterThan(70);
+
+    const long = platform('card', { x: 400, y: 300, width: 800, height: 100 });
+    const wide = createSnapshot({ platforms: [ground, long], walls: [] });
+    const m = make();
+    standOn(m, wide, 'card');
+    m.moveToPoint(520);
+    runUntil(m, wide, vp, () => false, { maxSec: 6 });
+    m.step(1 / 60, wide, [friend], vp);
+    expect(m.hangUnder(id('card'), 640)).toBe(false);
+  });
+
+  it('同伴坐在近的那个角上：自己起意的，另一头外头紧挨着别的卡片里的字就不挂；访客点了名的，从同伴身边一晃而过，就在点的那一头挂住', () => {
+    const next = platform('next', { x: 736, y: 300, width: 320, height: 100 });
+    const words = platform('words', { x: 744, y: 310, width: 300, height: 60 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+    const snap = createSnapshot({ platforms: [ground, card, next, words], walls: [] });
+    const vp = viewportFor(snap);
+    const friend: PetPeerInfo = { slotId: 'b', petId: 'p', x: 440, y: 300, facing: 1, stance: 'grounded', anchorPlatformId: id('card'), action: 'idle', expression: 'neutral', bounds: { x: 413, y: 228, width: 54, height: 72 } };
+    const l = make();
+    standOn(l, snap, 'card');
+    l.moveToPoint(540);
+    runUntil(l, snap, vp, () => false, { maxSec: 4 });
+    l.step(1 / 60, snap, [friend], vp);
+    expect(l.hangUnder(id('card'), 440)).toBe(false);
+    l.holdGround();
+    expect(l.hangUnder(id('card'), 440)).toBe(true);
+    let through = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (Math.abs(s.x - friend.x) < 30 && Math.abs(s.y - friend.y) < 30) through += 1 / 60;
+      expect(s.x).toBeLessThan(600);
+      return !s.inTransit;
+    }, { maxSec: 10, peers: [friend] });
+    expect(r.ok).toBe(true);
+    expect(r.state.x).toBeCloseTo(440, 0);
+    expect(through).toBeLessThan(0.5);
   });
 
   it('只能从脚下的台面挂下去', () => {

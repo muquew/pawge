@@ -7,11 +7,12 @@
  * plays in full under any policy.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { hangSpots } from '@pawge/kit-motion';
+import { hangSpots, withHeadroom, type HangRoom } from '@pawge/kit-motion';
 import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, readAround, ReaderWatch, rectInside, sceneAround, standsIn, standsNear, type StandChoice, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC, PULL_LEAN, PULL_SEC, SWING_SEC } from './art/sprite.js';
-import { CHAMELEON_CHARACTER, CHAMELEON_HANG_DROP, CHAMELEON_VOICE } from './character.js';
-import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_HANG_DROP, CHAMELEON_PAINT_BOX, CHAMELEON_VOICE } from './character.js';
+import { drawnScale } from './size.js';
+import { mouthAt, mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -29,8 +30,13 @@ const FRIGHT_FRESH_MS = 1500;
 /** A pointer left resting this long, this close to its mouth, looks like a bug. */
 const BUG_REST_MS = 2000;
 const BUG_NEAR_PX = 200;
-/** Nearer than this to the pointer, sideways, its mouth is past it: the tongue would come back over its own head */
-const BUG_CLEAR_PX = 60;
+/**
+ * It strikes at the pointer from this far to the side of it (feet to pointer, px at scale 1), and from no nearer than
+ * BUG_CLEAR_PX if there is room: its mouth shoots out 47 px in front of its feet, and the tongue is the whole trick, so
+ * at least 60 px of it have to show
+ */
+const BUG_BEST_PX = 130;
+const BUG_CLEAR_PX = 107;
 /** The pointer has moved this far while it took aim: a miss */
 const BUG_MOVED_PX = 40;
 /** After a downward scroll this long, a pause of at least this long brings it under a card to read along. */
@@ -69,104 +75,256 @@ function semanticIs(...allowed: PlatformSemantic[]): (p: Platform) => boolean {
   return (p) => allowed.includes(p.semantic);
 }
 
-function score(verbs: ReadonlyArray<InteractionVerb>, filter: (p: Platform) => boolean, weight: number, allowAnchored = false): SkillDefinition['scoreSuitability'] {
+/** What it did last on its own it is less taken with the next time: the letter one time, the button the other, where the page has both */
+const SAME_AGAIN = 0.75;
+/** How many things it looks at, best first, for one its tongue can get to */
+const LOOKS = 4;
+
+/** The best thing of this kind that its tongue can get to. One it would only reach at full stretch it does when asked, not on a whim */
+function score(w: Watch, id: string, verbs: ReadonlyArray<InteractionVerb>, filter: (p: Platform) => boolean, weight: number, manner: Manner): SkillDefinition['scoreSuitability'] {
   return (snapshot, loco) => {
-    const r = pickTarget(verbs, snapshot, loco, { allowAnchored, filter });
-    return { targetId: r.targetId, score: r.score * weight };
+    w.observe(snapshot, loco);
+    const no = new Set<EntityId>();
+    let stretched: EntityId | null = null;
+    for (let i = 0; i < LOOKS; i++) {
+      const r = pickTarget(verbs, snapshot, loco, { filter: (p) => !no.has(p.id) && filter(p) });
+      const p = r.targetId === null ? undefined : snapshot.platforms.find((q) => q.id === r.targetId);
+      if (!p) break;
+      if (w.judge(snapshot, `whim ${manner} ${p.id}`, () => onAWhim(w, snapshot, p, manner))) return { targetId: p.id, score: r.score * weight * (w.lastHabit === id ? SAME_AGAIN : 1) };
+      if (stretched === null && w.judge(snapshot, `reach ${manner} ${p.id}`, () => withinReach(w, snapshot, p, manner))) stretched = p.id;
+      no.add(p.id);
+    }
+    return { targetId: stretched, score: stretched === null ? 0 : 0.01 };
   };
 }
 
-function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<SkillDefinition['canTarget']> {
+/** Only things of this kind, and of those only the ones its tongue can get to from somewhere on the page */
+function only(w: Watch, filter: (p: Platform) => boolean, reasonKey: string, manner: Manner): NonNullable<SkillDefinition['canTarget']> {
   return (id, snapshot) => {
     const p = snapshot.platforms.find((q) => q.id === id);
-    return p && filter(p) ? true : { reasonKey };
+    if (!p || !filter(p)) return { reasonKey };
+    return withinReach(w, snapshot, p, manner) ? true : { reasonKey: 'reason.reach' };
   };
+}
+
+/** How it goes at a thing: `near` for the side of it nearest its mouth, `slant` too, but from farther back the higher it is (a button it tugs), `start` for the first letter of a line, `over`: not at all, it stands in front of it */
+type Manner = 'near' | 'slant' | 'start' | 'over';
+
+/** The part of a thing its tongue goes for (viewport px) */
+interface Aim {
+  readonly manner: Manner | 'bug';
+  /** Where it is along the page, and how far it goes to either side of there */
+  readonly cx: number;
+  readonly half: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** Where the tongue sticks, seen from this mouth */
+  readonly stick: (mouth: Point) => Point;
+}
+
+function aimFor(p: Platform, manner: Manner): Aim {
+  const r = p.rect;
+  if (manner !== 'start') return { manner, cx: r.x + r.width / 2, half: r.width / 2, top: r.y, bottom: r.y + r.height, stick: (m) => stickAt(p, m, 'near') };
+  const at = stickAt(p, { x: r.x, y: r.y }, 'start');
+  const l = p.lines?.[0] ?? r;
+  return { manner, cx: at.x, half: 0, top: l.y, bottom: l.y + l.height, stick: () => at };
+}
+
+/** The pointer, taken for a bug */
+function aimForBug(at: Point): Aim {
+  return { manner: 'bug', cx: at.x, half: 0, top: at.y, bottom: at.y, stick: () => at };
+}
+
+/** The other pet, on the same stand or on one level with it: where it is, and how far from it a body has to stay clear */
+interface InTheWay {
+  readonly on: EntityId | null;
+  readonly x: number;
+  readonly y: number;
+  readonly gap: number;
+  readonly tall: number;
+}
+
+/** What it knows when it picks a place to do its trick from */
+interface Lookout {
+  /** How long its tongue is, and how long it may get (px) */
+  readonly range: number;
+  readonly tongue: number;
+  /** Drawn size, and the screen's ratio */
+  readonly scale: number;
+  readonly dpr: number;
+  /** Where it is now, and on what (null: it is not standing anywhere the visitor can see) */
+  readonly from: { readonly x: number; readonly facing: 1 | -1; readonly on: EntityId | null };
+  readonly others: ReadonlyArray<InTheWay>;
+  /** The left and right edge of what the visitor sees */
+  readonly view: readonly [number, number];
+}
+
+/** A place along a stand to do the trick from */
+interface Spot {
+  readonly x: number;
+  /** Which side of the thing that is */
+  readonly side: 1 | -1;
+  /** The lower the better: how far it has to walk, and how far that is from where it would best stand */
+  readonly cost: number;
+  /** The tongue would come back over its own head, or it would stand on top of the other pet */
+  readonly poor: boolean;
+}
+
+/** This near to where it would best stand (px at scale 1) it is there: it doesn't walk a few steps for nothing */
+const THERE_PX = 60;
+/** A step this long (px at scale 1) turns it round */
+const TURN_PX = 14;
+/** What it would rather walk than do (px at scale 1): hop over the other pet; jump to another stand; shoot its tongue across the other pet; stand where the tongue comes back over its own head, or on top of the other pet */
+const HOP_COST_PX = 120;
+const JUMP_COST_PX = 60;
+const ACROSS_COST_PX = 320;
+const POOR_COST_PX = 600;
+/** The first letter from the left, unless it saves some steps to come from the right; level with the line, always from the left if there is room (from the right its tongue would lie along the words) */
+const RIGHT_COST_PX = 30;
+const ALONG_WORDS_COST_PX = 300;
+
+/** How far to the side of the middle of the thing its feet would best be, and how near at the least (its mouth clear of the thing) */
+function standOff(aim: Aim, side: 1 | -1, mouthY: number, { range, scale }: Lookout): { readonly best: number; readonly least: number } {
+  if (aim.manner === 'bug') return { best: BUG_BEST_PX * scale, least: BUG_CLEAR_PX * scale };
+  if (aim.manner === 'start') {
+    // the tongue goes for the first letter: off the start of the line it never sweeps over the rest of it. From the right
+    // only a little way off, for the same reason, or right under the letter it would hook back over its own head
+    const left = Math.min(range * 0.55, 110);
+    return { best: side < 0 ? left : Math.min(left, GLYPH_RIGHT_OFF_PX * scale), least: left * 0.6 };
+  }
+  if (aim.manner === 'over') return { best: 0, least: 0 };
+  const least = aim.half + HALF_BODY_PX * scale;
+  if (aim.manner === 'near') return { best: Math.min(range * 0.55, aim.half + 70), least };
+  // the higher the button is above its mouth the farther off it stands, so that the tongue goes up at a slant (about 40°
+  // off level), not straight up from right under it; still within nine tenths of its reach
+  const rise = Math.max(0, mouthY - aim.bottom);
+  return { best: aim.half + Math.min(Math.max(70, rise * 1.2), Math.sqrt(Math.max(0, (range * 0.9) ** 2 - rise ** 2))), least };
 }
 
 /**
- * 隔着一段距离站到目标旁边（舌头够得着、但不站上去），最后一段一定是朝目标走的，所以停下时正面朝向目标。
- * slanted：舌头粘目标最近的那条边（拽按钮），目标高出嘴越多就站得越开，让舌头斜着射出去（与水平线约 40°），
- * 不站到它正下方竖着往上射；舌长仍在射程九成以内
+ * Where along these stretches of a stand it would do its trick from. Which side of the thing, how far off and how to get
+ * there are settled here, once, before it takes a step: the room there is on either side, the walk there and the other
+ * pet all count. Null: its tongue gets to the thing from nowhere on them (or from nowhere that `fits`)
  */
-async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slanted = false, aimAtStart = false): Promise<void> {
-  await walkUpTo(ctx, rangePx, slanted, aimAtStart);
+function spotOn(on: EntityId | null, stretches: Platform['walkableSegments'], y: number, aim: Aim, look: Lookout, fits: (x: number) => boolean = () => true): Spot | null {
+  const { scale, from } = look;
+  const mouth = (x: number, side: 1 | -1): Point => mouthAt(x, y, side < 0 ? 1 : -1, scale, undefined, 0, false, look.dpr);
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  const others = look.others.filter((o) => o.on === on || Math.abs(o.y - y) < h * 0.9);
+  let best: Spot | null = null;
+  const weigh = (x: number, side: 1 | -1, stay: boolean): void => {
+    const m = mouth(x, side);
+    const tip = aim.stick(m);
+    if (Math.hypot(tip.x - m.x, tip.y - m.y) > look.tongue || !fits(x)) return;
+    const { best: ideal, least } = standOff(aim, side, m.y, look);
+    const off = side * (x - aim.cx);
+    const between = others.filter((o) => (o.x - x) * (o.x - from.x) < 0);
+    // the tongue on its way to the thing passes over the other pet
+    const across = others.some((o) => (o.x - m.x) * (o.x - tip.x) < 0 && m.y + ((tip.y - m.y) * (o.x - m.x)) / (tip.x - m.x) > o.y - o.tall);
+    const poor = off < least - 1 || others.some((o) => Math.abs(o.x - x) < o.gap * (stay ? 0.8 : 0.97));
+    // (to the right of a line every step farther off lays more of its tongue across the words)
+    const overWords = aim.manner === 'start' && side > 0;
+    // (and too near the pointer every step shows that much less tongue: on a stand with no room for more, it goes to the very end)
+    const miss = aim.manner === 'bug' && off < least ? (least - off) * 4 : Math.max(0, Math.abs(off - ideal) - (overWords ? THERE_PX / 3 : THERE_PX) * scale) * (overWords ? 4 : 1.5);
+    const right = !overWords ? 0 : m.y > aim.top - 10 * scale && m.y < aim.bottom + 10 * scale ? ALONG_WORDS_COST_PX : RIGHT_COST_PX;
+    const cost = Math.abs(x - from.x) + miss + scale * ((stay ? 0 : TURN_PX * 2) + (from.on === on ? between.length * HOP_COST_PX : 0) + (across ? ACROSS_COST_PX : 0) + (poor ? POOR_COST_PX : 0) + right);
+    if (best === null || cost < best.cost) best = { x, side, cost, poor };
+  };
+  const feet = FEET_IN_PX * scale;
+  for (const [a, b] of stretches) {
+    const lo = Math.max(a, look.view[0]);
+    const hi = Math.min(b, look.view[1]);
+    if (hi < lo) continue;
+    /** As near to x as it can stand, this far from either end */
+    const near = (x: number, inset: number): number => (hi - lo <= inset * 2 ? (lo + hi) / 2 : Math.max(lo + inset, Math.min(hi - inset, x)));
+    for (const side of [-1, 1] as const) {
+      const ideal = aim.cx + side * standOff(aim, side, mouth(aim.cx, side).y, look).best;
+      // its whole body on the stand if that will do, or else its feet
+      weigh(near(ideal, HALF_BODY_PX * scale), side, false);
+      weigh(near(ideal, feet), side, false);
+      for (const o of others) for (const by of [-1, 1]) weigh(near(o.x + by * o.gap, feet), side, false);
+      // it is there already: a step to turn round, if it has its back to the thing
+      const x = from.facing === -side ? from.x : from.x - side * TURN_PX * scale;
+      if (from.on === on && x >= a - 1 && x <= b + 1 && side * (x - aim.cx) > 0) weigh(x, side, true);
+    }
+  }
+  return best;
+}
+
+/** What it has to go by, asked for a trick right now */
+function lookout(ctx: SkillExecutionContext, rangePx: number, tonguePx: number): Lookout {
+  const s = ctx.locomotion.getState();
+  const { viewport } = ctx.world;
+  const scale = drawnScale(viewport);
+  const half = CHAMELEON_PAINT_BOX.halfWidth * CHAMELEON_CHARACTER.heightPx * scale;
+  const others = ctx.world.getPeers().flatMap((o): InTheWay[] => {
+    const at = o.landing ?? (o.anchorPlatformId === null ? null : { platformId: o.anchorPlatformId, x: o.x });
+    if (!at) return [];
+    return [{ on: at.platformId, x: at.x, y: o.landing ? (platformOf(ctx, at.platformId)?.rect.y ?? o.y) : o.y, gap: Math.max(PEER_APART_PX * scale, half + (o.bounds?.width ?? half * 2) / 2 + PEER_GAP_PX * scale), tall: o.bounds?.height ?? half * 2 }];
+  });
+  return { range: rangePx, tongue: tonguePx, scale, dpr: viewport.dpr, from: { x: s.x, facing: s.facing, on: onStage(ctx) ? s.anchorPlatformId : null }, others, view: [viewport.visible.x, viewport.visible.x + viewport.visible.width] };
+}
+
+/** Two bodies side by side: at least this far apart, and this much air between them (px at scale 1, as in kit-motion) */
+const PEER_APART_PX = 72;
+const PEER_GAP_PX = 10;
+
+/**
+ * 隔着一段距离站到目标旁边（舌头够得着、但不站上去），正面朝着它。站哪一边、离多远，动身之前就想好（spotOn），一趟走到，
+ * 到了背对着它才迈一小步转过身
+ */
+async function approachWithin(ctx: SkillExecutionContext, rangePx: number, aim: (p: Platform) => Aim): Promise<void> {
+  if (!(await walkUpTo(ctx, rangePx, aim))) return;
   // 点名时它在画外、旁边的台面又还没认出来：从屏幕边跳回来，可能正好落在目标自己身上。下来再走近一次，不就这么算了
   for (let again = 0; again < 2 && !aborted(ctx); again++) {
     const p = platformOf(ctx);
     if (!p || !standsOn(ctx, p)) return;
-    await walkUpTo(ctx, rangePx, slanted, aimAtStart);
+    if (!(await walkUpTo(ctx, rangePx, aim))) return;
   }
 }
 
-async function walkUpTo(ctx: SkillExecutionContext, rangePx: number, slanted: boolean, aimAtStart: boolean): Promise<void> {
+/** False: nowhere on the page it could do it from, so it has stayed where it was */
+async function walkUpTo(ctx: SkillExecutionContext, rangePx: number, aim: (p: Platform) => Aim): Promise<boolean> {
   const p = platformOf(ctx);
-  if (!p) return;
-  // aimAtStart: the tongue goes for the first letter, so it stands off the start of the line, on that side (the tongue
-  // never sweeps back over the rest of the line, and it doesn't walk the whole length of a long heading to get there)
-  const startX = stickPoint(ctx, p, 'start').x;
-  const startOff = Math.min(rangePx * 0.55, 110);
-  await getNear(ctx, p, rangePx, aimAtStart ? { x: startX - startOff, aimX: startX } : undefined);
+  if (!p) return false;
+  if (!(await getNear(ctx, p, rangePx, aim))) return false;
+  if (!aborted(ctx)) await stepUp(ctx, rangePx, () => aim(platformOf(ctx) ?? p));
+  return true;
+}
+
+/** On the right stand: along it to the place it does the trick from, and round to face the thing */
+async function stepUp(ctx: SkillExecutionContext, rangePx: number, aim: () => Aim, farPx: number = tongueLimit(ctx, rangePx)): Promise<void> {
+  const spot = ownSpot(ctx, aim(), rangePx, rangePx) ?? ownSpot(ctx, aim(), rangePx, farPx);
+  const there = (x: number): boolean => Math.abs(x - ctx.locomotion.getState().x) <= TURN_PX * drawnScale(ctx.world.viewport) + 1;
+  if (spot && !there(spot.x) && ctx.locomotion.moveToPoint(spot.x, { speed: paceTo(ctx, spot.x) })) await ctx.waitUntilArrived(10);
   if (aborted(ctx)) return;
+  // walked past it, or backed off from it: round to face it
   const s = ctx.locomotion.getState();
-  const cx = aimAtStart ? startX : p.rect.x + p.rect.width / 2;
-  const half = aimAtStart ? 0 : p.rect.width / 2;
-  const rise = Math.max(0, mouthOf(ctx).y - (p.rect.y + p.rect.height));
-  const slant = Math.min(Math.max(70, rise * 1.2), Math.sqrt(Math.max(0, (rangePx * 0.9) ** 2 - rise ** 2)));
-  // no room to the left of the line (it starts at the very edge of the stand): from the right then, a little way off,
-  // or it would end up right under the letter with its tongue hooked back over its own head
-  const flip = aimAtStart && !roomLeftOf(ctx, startX, startOff * 0.6);
-  const off = slanted ? half + slant : aimAtStart ? (flip ? Math.min(startOff, GLYPH_RIGHT_OFF_PX * ctx.world.viewport.scale) : startOff) : Math.min(rangePx * 0.55, half + 70);
-  const side = aimAtStart ? (flip ? 1 : -1) : roomierSide(ctx, cx, off, half + HALF_BODY_PX * ctx.world.viewport.scale);
-  const want = cx + side * off;
-  const toward = -side;
-  // (left behind by a jump of the page, its x may fit by chance: that is no place to perform from)
-  if (s.facing === toward && Math.abs(s.x - want) < 60 && s.offscreenDurationSec === 0) return;
-  if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
-    // 离得太近或背对着：先退开一点，再朝目标走回来
-    if (ctx.locomotion.moveToPoint(want + side * 48, { speed: paceTo(ctx, want + side * 48) })) await ctx.waitUntilArrived(6);
-    if (aborted(ctx)) return;
-  }
-  if (ctx.locomotion.moveToPoint(want, { speed: paceTo(ctx, want) })) await ctx.waitUntilArrived(10);
-  if (aborted(ctx)) return;
-  // the stand ended before it got there, on its way back from backing off: turn round, a step toward the target
-  const now = ctx.locomotion.getState();
-  const side2 = now.x <= cx ? 1 : -1;
-  if (now.facing !== side2 && ctx.locomotion.moveToPoint(now.x + side2 * 14)) await ctx.waitUntilArrived(1);
+  const toward = aim().cx >= s.x ? 1 : -1;
+  if (s.facing !== toward && ctx.locomotion.moveToPoint(s.x + toward * TURN_PX * drawnScale(ctx.world.viewport))) await ctx.waitUntilArrived(1);
+}
+
+/** Where it would do it from on the stretch it is standing on */
+function ownSpot(ctx: SkillExecutionContext, aim: Aim, rangePx: number, tonguePx: number): Spot | null {
+  const s = ctx.locomotion.getState();
+  const look = lookout(ctx, rangePx, tonguePx);
+  // (on a floor that is no part of the page it can walk the whole width of the window)
+  return spotOn(s.anchorPlatformId, [ownStretch(ctx) ?? look.view], s.y, aim, look);
+}
+
+/** How long its tongue may get: asked for by the visitor, it stretches rather than do nothing */
+function tongueLimit(ctx: SkillExecutionContext, rangePx: number): number {
+  return rangePx * (ctx.origin === 'user' ? USER_STRETCH : 1);
 }
 
 /** The tongue can't get there from where it ended up (the thing is in the next column, say, and it found no stand beside it) */
 function outOfReach(ctx: SkillExecutionContext, at: Point, rangePx: number): boolean {
   const m = mouthOf(ctx);
-  return Math.hypot(at.x - m.x, at.y - m.y) > rangePx * (ctx.origin === 'user' ? USER_STRETCH : 1);
+  return Math.hypot(at.x - m.x, at.y - m.y) > tongueLimit(ctx, rangePx) + TURN_PX * drawnScale(ctx.world.viewport);
 }
 
-/** How far right of a line's first letter it stands when there is no room on the left (px at scale 1): its mouth clear of the letter */
+/** How far right of a line's first letter it stands, if it stands on that side (px at scale 1): its mouth clear of the letter */
 const GLYPH_RIGHT_OFF_PX = 84;
-
-/** Whether the stretch it stands on goes at least `need` px to the left of x (its whole body on it) */
-function roomLeftOf(ctx: SkillExecutionContext, x: number, need: number): boolean {
-  const s = ctx.locomotion.getState();
-  const stand = ctx.world.getSnapshot().platforms.find((q) => q.id === s.anchorPlatformId);
-  const seg = stand?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
-  if (s.stance !== 'grounded' || !seg) return true;
-  return x - (Math.max(seg[0], ctx.world.viewport.visible.x) + HALF_BODY_PX * ctx.world.viewport.scale) >= need;
-}
-
-/**
- * 站到目标的哪一边：它本来在的那边；那边的台面短得退不开（按钮靠着卡片的右边），就换到宽敞的另一边去。
- * 硬留在窄的那边，它会贴着按钮、背对着它吐舌头
- */
-function roomierSide(ctx: SkillExecutionContext, cx: number, off: number, clear: number): -1 | 1 {
-  const s = ctx.locomotion.getState();
-  const near = s.x <= cx ? -1 : 1;
-  const stand = ctx.world.getSnapshot().platforms.find((q) => q.id === s.anchorPlatformId);
-  const seg = stand?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
-  if (s.stance !== 'grounded' || !seg) return near;
-  const half = HALF_BODY_PX * ctx.world.viewport.scale;
-  const room = (side: -1 | 1): number => Math.min(off, side < 0 ? cx - (seg[0] + half) : seg[1] - half - cx);
-  const far = near < 0 ? 1 : -1;
-  return room(near) >= clear || room(far) <= room(near) ? near : far;
-}
 
 /** On its feet where the visitor can see it */
 function onStage(ctx: SkillExecutionContext): boolean {
@@ -178,7 +336,7 @@ function onStage(ctx: SkillExecutionContext): boolean {
 /** What it blends into: the thing it was asked for if its body is in front of it, or else what it stands on */
 function backdrop(ctx: SkillExecutionContext): Platform | undefined {
   const s = ctx.locomotion.getState();
-  const h = CHAMELEON_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const h = CHAMELEON_CHARACTER.heightPx * drawnScale(ctx.world.viewport);
   const r = platformOf(ctx)?.rect;
   const shared = r && s.x > r.x && s.x < r.x + r.width ? Math.min(s.y, r.y + r.height) - Math.max(s.y - h, r.y) : 0;
   if (shared > h / 2) return platformOf(ctx);
@@ -200,78 +358,186 @@ function innermostAt(snap: PageSnapshot, at: Point): Platform | undefined {
 
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */
 const USER_STRETCH = 1.4;
+/** A stand this near the thing (in tongue lengths) is tried before any farther one; on its own it goes to no farther one */
+const NEAR_REACH = 0.6;
+/** Its feet stay this far from the end of a stretch (px at scale 1; a quarter of its body, as in kit-motion) */
+const FEET_IN_PX = 12;
+/** So much of its crest may be out of the top of the window before it counts as having no head (px, as in kit-motion) */
+const HEAD_CUT_PX = 6;
+/** A visitor's trick gives a box that has only just come on screen this long to turn out to be a place to stand (s) */
+const UNREAD_WAIT_SEC = 2;
+
+/** A place to stand for a trick on something: the stand, and where along it (viewport px) */
+interface Place {
+  readonly q: Platform;
+  readonly x: number;
+  readonly d: number;
+  readonly poor: boolean;
+}
 
 /**
- * Somewhere to stand within `reach` of the thing, nearest first: wider than its body (not on top of the next badge along),
- * near the target's height. A stand up to a full reach above it counts: a badge sitting under a note is fetched from the
- * note, not from the card two rows up with a tongue as long as the page
+ * The places its tongue gets to the thing from, nearest first: wider than its body (not on top of the next badge along),
+ * near the target's height (`near`, px). A stand up to a full reach above it counts: a badge sitting under a note is fetched
+ * from the note, not from the card two rows up with a tongue as long as the page. It goes by the stretches of a stand that
+ * are free: a page header is as wide as the window, but where the thing is its top may be under the menu, and the one free
+ * stretch at the other end of the page
  */
-function standsWithin(ctx: SkillExecutionContext, p: Platform, reach: number): Platform[] {
+function placesFor(platforms: ReadonlyArray<Platform>, p: Platform, aim: Aim, near: number, look: Lookout): Place[] {
   const r = p.rect;
-  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
-  return ctx.world
-    .getSnapshot()
-    .platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
-    .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
-    .sort((a, b) => a.d - b.d)
-    .map(({ q }) => q);
+  const wide = HALF_BODY_PX * 2.4 * look.scale;
+  const found: Place[] = [];
+  for (const q of platforms) {
+    if (q.id === p.id || q.semantic === 'edge' || q.perch === 'never' || q.rect.width < wide || q.rect.y < r.y - near || q.rect.y > r.y + r.height + near) continue;
+    // the best spot on it of those near enough: from farther along the same edge it walks up to one, rather than leave the
+    // edge for a stand in the middle of the words
+    const gap = (x: number): number => Math.max(0, r.x - x, x - (r.x + r.width));
+    const spot = spotOn(q.id, q.walkableSegments, q.rect.y, aim, look, (x) => gap(x) <= near);
+    if (!spot) continue;
+    found.push({ q, x: spot.x, poor: spot.poor, d: Math.abs(q.rect.y - (r.y + r.height)) + gap(spot.x) + look.scale * (q.id === look.from.on ? 0 : JUMP_COST_PX) + (spot.poor ? POOR_COST_PX * look.scale : 0) });
+  }
+  return found.sort((a, b) => a.d - b.d);
+}
+
+/** Standing there, its face would be out of the top of the window or under the page header */
+function headHidden(snap: PageSnapshot, x: number, y: number, h: number): boolean {
+  const top = snap.viewport.top ?? 0;
+  const under = snap.occluders.filter(({ alwaysFront, rect }) => alwaysFront && rect.y <= top + 1 && x >= rect.x && x <= rect.x + rect.width).map(({ rect }) => rect.y + rect.height);
+  return y - h + HEAD_CUT_PX < Math.max(top, ...under);
+}
+
+/** A box nobody has looked at yet: it may turn out to be a place to stand */
+function unread(q: Platform): boolean {
+  return q.perch !== 'never' && (q.framed ?? (q.climbLeft || q.climbRight)) && q.walkableSegments.length === 0;
+}
+
+/** What the picker and its own ideas go by: there is no telling where the other pet will be by then */
+function lookFrom(w: Watch, snap: PageSnapshot, tonguePx: number): Lookout {
+  return { range: TONGUE_RANGE_PX * w.scale, tongue: tonguePx, scale: w.scale, dpr: 1, from: { x: w.x, facing: w.facing, on: w.anchor }, others: [], view: [0, snap.viewport.width] };
+}
+
+/**
+ * Whether its tongue gets to the thing from anywhere on the page, for the picker (what it can't do it doesn't offer).
+ * Only a guess where the page is not all read, or not all on screen: there it says yes, and finds out when it goes
+ */
+function withinReach(w: Watch, snap: PageSnapshot, p: Platform, manner: Manner): boolean {
+  if (snap.signals.stillReading === true || !wholeInView(snap, p)) return true;
+  const far = TONGUE_RANGE_PX * w.scale * USER_STRETCH;
+  const h = CHAMELEON_CHARACTER.heightPx * w.scale;
+  const look = lookFrom(w, snap, far);
+  const aim = aimFor(p, manner);
+  if (placesFor(snap.platforms, p, aim, far, look).some(({ q, x }) => !headHidden(snap, x, q.rect.y, h))) return true;
+  // from the window's bottom edge only if it is standing there now: it goes nowhere to stand there
+  const own = snap.platforms.find((q) => q.id === w.anchor && q.semantic === 'edge');
+  if (own && spotOn(own.id, own.walkableSegments, own.rect.y, aim, look) !== null) return true;
+  return snap.platforms.some((q) => unread(q) && q.id !== p.id && q.rect.y >= p.rect.y - far && q.rect.y <= p.rect.y + p.rect.height + far && q.rect.x < p.rect.x + p.rect.width + far && q.rect.x + q.rect.width > p.rect.x - far);
+}
+
+/**
+ * Whether it could do it on its own: from a place where it covers no words, its tongue no longer than it is, and only
+ * what is all in view. The same places it will choose from when it sets off (getNear), so it doesn't walk there and give up
+ */
+function onAWhim(w: Watch, snap: PageSnapshot, p: Platform, manner: Manner): boolean {
+  if (!wholeInView(snap, p)) return false;
+  const h = CHAMELEON_CHARACTER.heightPx * w.scale;
+  const { platforms } = withHeadroom(snap, h * CHAMELEON_PAINT_BOX.above, h * CHAMELEON_PAINT_BOX.halfWidth);
+  const range = TONGUE_RANGE_PX * w.scale;
+  const look = lookFrom(w, snap, range);
+  const aim = aimFor(p, manner);
+  if (placesFor(platforms, p, aim, range * NEAR_REACH, look).some(({ poor }) => !poor)) return true;
+  const own = platforms.find((q) => q.id === w.anchor && q.id !== p.id);
+  const seg = own?.walkableSegments.find(([a, b]) => w.x >= a - 1 && w.x <= b + 1);
+  return own !== undefined && seg !== undefined && spotOn(own.id, [seg], own.rect.y, aim, look)?.poor === false;
+}
+
+/** Top to bottom on screen */
+function wholeInView(snap: PageSnapshot, p: Platform): boolean {
+  const { top = 0, bottom = snap.viewport.height } = snap.viewport;
+  return p.rect.y >= top && p.rect.y + p.rect.height <= bottom;
+}
+
+/** The page as it can stand on it: of each stand only the stretches where its body covers no words */
+function clearOf(ctx: SkillExecutionContext): PageSnapshot {
+  return ctx.locomotion.clearGround?.() ?? ctx.world.getSnapshot();
+}
+
+/** The stretch it is standing on (of those that cover no words; one that does, if that is where it stands) */
+function ownStretch(ctx: SkillExecutionContext): readonly [number, number] | undefined {
+  const s = ctx.locomotion.getState();
+  const on = (snap: PageSnapshot): readonly [number, number] | undefined => snap.platforms.find((q) => q.id === s.anchorPlatformId)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
+  return on(clearOf(ctx)) ?? on(ctx.world.getSnapshot());
 }
 
 /**
  * 先到目标那一层：站在画外、或者离目标上下差得比舌头够得着的一半还多时，走（跳）到目标旁边能站的台面上
- * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的
+ * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的。
+ * 动身之前就看好从哪儿够得着：哪儿都够不着就留在原地（返回 false），不朝着别处跑开再说够不着
  */
-async function getNear(ctx: SkillExecutionContext, target: Platform, rangePx: number, stand?: { readonly x: number; readonly aimX: number }): Promise<void> {
+async function getNear(ctx: SkillExecutionContext, target: Platform, rangePx: number, aim: (p: Platform) => Aim): Promise<boolean> {
   const now = (): Platform => platformOf(ctx, target.id) ?? target;
+  const asked = ctx.origin === 'user';
+  const scale = drawnScale(ctx.world.viewport);
+  const far = tongueLimit(ctx, rangePx);
+  const places = (snap: PageSnapshot, near: number): Place[] => placesFor(snap.platforms, now(), aim(now()), near, lookout(ctx, rangePx, far));
+  /** Where it would cover some words for a moment: only for a visitor, who would rather see that than nothing */
+  const crowded = (near: number): Place[] => {
+    const snap = ctx.world.getSnapshot();
+    return asked ? places(snap, near).filter(({ q, x }) => !headHidden(snap, x, q.rect.y, CHAMELEON_CHARACTER.heightPx * scale)) : [];
+  };
   // the page has just jumped here: what there is to stand on turns up in a moment. Words nearby don't count, nor does a
   // box whose top is out of sight: it can't stand on those
-  await readAround(ctx, () => standsWithin(ctx, now(), rangePx * USER_STRETCH).some((q) => q.walkableSegments.length > 0));
+  const known = (): boolean => crowded(rangePx * USER_STRETCH).length > 0;
+  await readAround(ctx, known);
+  // a box that has only just been scrolled in gets a moment to be looked at
+  const boxed = (): boolean => ctx.world.getSnapshot().platforms.some((q) => q.id !== target.id && unread(q) && q.rect.width >= HALF_BODY_PX * 2.4 * scale && Math.abs(q.rect.y - now().rect.y) <= rangePx * USER_STRETCH);
+  for (let t = 0; asked && t < UNREAD_WAIT_SEC && !aborted(ctx) && !known() && boxed(); t += 0.1) await ctx.waitSeconds(0.1);
   // asked for by the visitor on a button with nothing beside it to stand on: from the next thing along, tongue at full
   // stretch, rather than not at all
-  for (const reach of ctx.origin === 'user' ? [rangePx * 0.6, rangePx * USER_STRETCH] : [rangePx * 0.6]) {
-    if (ctx.signal.aborted) return;
+  for (const reach of asked ? [rangePx * NEAR_REACH, rangePx * USER_STRETCH] : [rangePx * NEAR_REACH]) {
+    if (aborted(ctx)) return true;
     // looked at afresh each time: while it tried the nearer ones the page may have scrolled on, or been read further
     const p = now();
     const s = ctx.locomotion.getState();
     const r = p.rect;
-    const mouth = mouthOf(ctx);
     const snap = ctx.world.getSnapshot();
     // the card (demo scene) the target is in: it performs from inside it, never from the card next door across the gap
     const scene = sceneAround(snap, r);
-    const inScene = (q: Platform): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
+    const inScene = ({ q }: Place): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
     // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
     // and what it stands on has to go far enough: level with the target but in the next column, it is no nearer than before
-    const seg = snap.platforms.find((q) => q.id === s.anchorPlatformId)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
-    const best = seg ? Math.max(seg[0], Math.min(seg[1], stand?.x ?? r.x + r.width / 2)) : s.x;
-    const aimX = stand?.aimX ?? Math.max(r.x, Math.min(r.x + r.width, best));
-    const aimY = Math.max(r.y, Math.min(r.y + r.height, mouth.y));
-    const near = Math.hypot(aimX - best, aimY - mouth.y) <= rangePx * 0.9 && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5 && onStage(ctx) && s.anchorPlatformId !== p.id;
-    if (near && standsIn(snap, scene, s.anchorPlatformId)) return;
-    // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
-    const cx = stand?.x ?? r.x + r.width / 2;
-    const at = (q: Platform): StandChoice => ({ id: q.id, anchorRatio: Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width))) });
-    const all = standsWithin(ctx, p, reach);
-    const mine = all.filter(inScene);
-    if (mine.length === 0) {
-      if (await goToStand(ctx, all.map(at), 10)) return;
+    const seg = ownStretch(ctx);
+    const own = ownSpot(ctx, aim(p), rangePx, rangePx * 0.9);
+    const near = own !== null && !own.poor && Math.abs(mouthOf(ctx).y - (r.y + r.height / 2)) < rangePx * 0.5 && onStage(ctx) && s.anchorPlatformId !== p.id;
+    if (near && standsIn(snap, scene, s.anchorPlatformId)) return true;
+    const go = async (to: ReadonlyArray<Place>, how: false | 'only'): Promise<boolean> => to.length > 0 && goToStand(ctx, to.map(({ q, x }): StandChoice => ({ id: q.id, x, anchorRatio: (x - q.rect.x) / Math.max(1, q.rect.width) })), 10, how);
+    const clear = places(clearOf(ctx), reach);
+    const crowd = crowded(reach);
+    const mine = clear.filter(inScene);
+    if (mine.length === 0 && !crowd.some(inScene)) {
+      if ((await go(clear, false)) || (await go(crowd, 'only'))) return true;
       continue;
     }
-    if (await goToStand(ctx, mine.map(at), 10, false)) return;
+    if (await go(mine, false)) return true;
     // what is in the card with it is often only its words, and those are no floor. Right above or below the thing, and
     // near enough: from where it is. Otherwise from the top edge of the card
-    if (near && seg !== undefined && seg[0] < r.x + r.width && seg[1] > r.x) return;
-    if (await goToStand(ctx, [...mine, ...all.filter((q) => q.id === scene?.id)].map(at), 10)) return;
+    if (near && seg !== undefined && seg[0] < r.x + r.width && seg[1] > r.x) return true;
+    const onCard = ({ q }: Place): boolean => q.id === scene?.id;
+    if ((await go(clear.filter(onCard), false)) || (await go([...crowd.filter(inScene), ...crowd.filter(onCard)], 'only'))) return true;
   }
+  // nowhere nearer: from right here, if its tongue is long enough
+  return aborted(ctx) || (onStage(ctx) && ctx.locomotion.getState().anchorPlatformId !== target.id && ownSpot(ctx, aim(now()), rangePx, far) !== null);
 }
 
 /** 目标上舌头粘住的点：离嘴最近的那条边往里一点、不在角上；start 是第一个字（标题的框里字两边可能都是空的） */
 function stickPoint(ctx: SkillExecutionContext, p: Platform, prefer: 'near' | 'start' = 'near'): Point {
+  return stickAt(p, mouthOf(ctx), prefer);
+}
+
+function stickAt(p: Platform, m: Point, prefer: 'near' | 'start'): Point {
   if (prefer === 'start') {
     const l = p.lines?.[0] ?? p.rect;
     return { x: l.x + Math.min(l.height * 0.38, l.width / 2), y: l.y + l.height / 2 };
   }
   const r = p.rect;
-  const m = mouthOf(ctx);
   const dx = Math.min(10, r.width / 4);
   const dy = r.height * 0.2;
   return { x: Math.max(r.x + dx, Math.min(r.x + r.width - dx, m.x)), y: Math.max(r.y + dy, Math.min(r.y + r.height - dy, m.y)) };
@@ -313,13 +579,26 @@ class Watch {
   frightAt: number | null = null;
   /** The input run in which it last snapped at the pointer: once per rest. */
   caughtRun = -1;
+  /** Which of its habits it last did of its own accord */
+  lastHabit: string | null = null;
   /** The scroll run after which it last went to hang: once per pause. */
   hungRun = -1;
   #frame = -1;
   #anchor: EntityId | null = null;
   #anchorSince = 0;
+  #judged: { readonly page: PageSnapshot['platforms'] | null; readonly from: string; readonly said: Map<string, boolean> } = { page: null, from: '', said: new Map() };
+
+  /** How big it is drawn, where it is and what it stands on, as last seen */
+  scale = 1;
+  x = 0;
+  facing: 1 | -1 = 1;
+  anchor: EntityId | null = null;
 
   observe(snap: PageSnapshot, loco: LocomotionSnapshot): void {
+    this.scale = loco.scale ?? 1;
+    this.x = loco.x;
+    this.facing = loco.facing;
+    this.anchor = loco.stance === 'grounded' ? loco.anchorPlatformId : null;
     this.reader.observe(snap);
     if (snap.frameId === this.#frame) return;
     this.#frame = snap.frameId;
@@ -331,6 +610,15 @@ class Watch {
       this.#anchor = loco.stance === 'grounded' ? loco.anchorPlatformId : null;
       this.#anchorSince = now;
     }
+  }
+
+  /** Works out something about the page once, not again every frame while the page lies still and it stays where it is */
+  judge(snap: PageSnapshot, what: string, how: () => boolean): boolean {
+    const from = `${String(this.anchor)} ${String(Math.round(this.x / TURN_PX))} ${String(this.scale)} ${String(snap.signals.stillReading)} ${String(snap.viewport.top)} ${String(snap.viewport.bottom ?? snap.viewport.height)}`;
+    if (this.#judged.page !== snap.platforms || this.#judged.from !== from) this.#judged = { page: snap.platforms, from, said: new Map() };
+    const known = this.#judged.said.get(what) ?? how();
+    this.#judged.said.set(what, known);
+    return known;
   }
 
   /** How long it has been sitting on the same platform (seconds). */
@@ -353,8 +641,9 @@ function camouflage(w: Watch): SkillDefinition {
       const p = snapshot.platforms.find((q) => q.id === loco.anchorPlatformId);
       // a fright: no target (it hides right where it is, whatever the pointer is near)
       if (w.frightAt !== null && snapshot.timestamp - w.frightAt <= FRIGHT_FRESH_MS && loco.stance === 'grounded') return { targetId: null, score: TRIGGERED };
-      // leaping, in behind a card say: asked for now, it does it once it has landed. Not on a whim (HABIT_SCORE)
-      if (!p) return { targetId: null, score: loco.stance === 'airborne' && loco.offscreenDurationSec === 0 ? 0.01 : 0 };
+      // leaping, in behind a card say, or up a wall, or hanging by its tail: asked for now, it does it once it stands
+      // again. Not on a whim (HABIT_SCORE)
+      if (!p) return { targetId: null, score: (loco.stance === 'airborne' || loco.stance === 'climbing') && loco.offscreenDurationSec === 0 ? 0.01 : 0 };
       const [r, g, b, a] = p.surfaceColor;
       // a bright card it has sat on a while: worth blending into (a habit, under the trigger line)
       const vivid = a >= 128 ? saturation(r, g, b) : 0;
@@ -375,7 +664,7 @@ function camouflage(w: Watch): SkillDefinition {
             // into what is under its feet, not in front of the very thing it couldn't stand on; only from out of sight,
             // where the visitor who asked for it can't see it, does it come over
             const p = platformOf(ctx);
-            if (p && !onStage(ctx)) await getNear(ctx, p, TONGUE_RANGE_PX);
+            if (p && !onStage(ctx)) await getNear(ctx, p, TONGUE_RANGE_PX, (q) => aimFor(q, 'over'));
           }
         }
         if (stopped()) return;
@@ -399,7 +688,7 @@ function camouflage(w: Watch): SkillDefinition {
         ctx.setPaletteOverride(rgb);
         const s = ctx.locomotion.getState();
         // sure that nobody sees it, it sneaks a few steps, and freezes again; a fright keeps it where it is
-        const to = frightened || ctx.world.viewport.reducedMotion ? null : strollSpot(ctx, s.facing, SNEAK_PX * ctx.world.viewport.scale);
+        const to = frightened || ctx.world.viewport.reducedMotion ? null : strollSpot(ctx, s.facing, SNEAK_PX * drawnScale(ctx.world.viewport));
         await ctx.waitSeconds(to === null ? CAMO_HOLD_SEC : CAMO_WAVE_SEC + 1.2);
         if (stopped()) return;
         if (to !== null) {
@@ -434,31 +723,29 @@ const WANTED_PX = 24;
 const HEAVES: ReadonlyArray<number> = [0.45, 0.7, 1];
 
 /** 吐舌拽按钮：站在舌头够得着的地方，嗖地射出舌头粘住按钮，一下比一下使劲往回拽；第三下舌头一滑，按钮弹回去晃两晃，它自己也晃了晃神 */
-function tonguePull(): SkillDefinition {
+function tonguePull(w: Watch): SkillDefinition {
   const isControl = semanticIs('control');
   return {
     meta: { id: 'tongue-pull', nameKey: 'skill.tongue-pull.name', cooldownSec: 30, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['tilt'],
-    scoreSuitability: score(['tilt'], isControl, 0.55),
-    canTarget: only(isControl, 'kit.target.semantic'),
+    scoreSuitability: score(w, 'tongue-pull', ['tilt'], isControl, 0.55, 'slant'),
+    canTarget: only(w, isControl, 'kit.target.semantic', 'slant'),
     leavesTarget: true,
     async execute(ctx) {
+      if (ctx.origin === 'auto') w.lastHabit = 'tongue-pull';
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale, true);
+        await approachWithin(ctx, TONGUE_RANGE_PX * drawnScale(ctx.world.viewport), (q) => aimFor(q, 'slant'));
         if (stopped()) return;
         const p = platformOf(ctx);
         // (still 'approach' when it gives up here: the runner says that it can't get there)
-        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p), TONGUE_RANGE_PX * ctx.world.viewport.scale)) return;
+        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p), TONGUE_RANGE_PX * drawnScale(ctx.world.viewport))) return;
         ctx.setStage('windup');
         call(ctx, 'tongue-pull');
         // spots it, and squares up to it
         ctx.setPoseAndExpr('look', 'focused');
         await ctx.waitSeconds(0.8);
-        if (stopped()) return;
-        ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.45);
         if (stopped()) return;
         ctx.setStage('sustain');
         const at = stickPoint(ctx, p);
@@ -537,22 +824,23 @@ function tonguePull(): SkillDefinition {
 /** 舌头卷着字拽回嘴边用的秒数 */
 const GLYPH_REEL_SEC = 0.32;
 
-function tongueGlyph(): SkillDefinition {
+function tongueGlyph(w: Watch): SkillDefinition {
   const isHeading = semanticIs('heading');
   return {
     meta: { id: 'tongue-glyph', nameKey: 'skill.tongue-glyph.name', cooldownSec: 70, maxTier: 'proxy', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['pluck'],
-    scoreSuitability: score(['pluck'], isHeading, 0.45),
-    canTarget: only(isHeading, 'kit.target.semantic'),
+    scoreSuitability: score(w, 'tongue-glyph', ['pluck'], isHeading, 0.55, 'start'),
+    canTarget: only(w, isHeading, 'kit.target.semantic', 'start'),
     leavesTarget: true,
     async execute(ctx) {
+      if (ctx.origin === 'auto') w.lastHabit = 'tongue-glyph';
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale, false, true);
+        await approachWithin(ctx, TONGUE_RANGE_PX * drawnScale(ctx.world.viewport), (q) => aimFor(q, 'start'));
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p, 'start'), TONGUE_RANGE_PX * ctx.world.viewport.scale)) return;
+        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p, 'start'), TONGUE_RANGE_PX * drawnScale(ctx.world.viewport))) return;
         ctx.setStage('windup');
         call(ctx, 'tongue-glyph');
         // rolls its eye round, and up to the letter
@@ -576,8 +864,8 @@ function tongueGlyph(): SkillDefinition {
           const m = mouthOf(ctx);
           const crest = fx.head();
           const k = reeledAt === null ? 0 : Math.min(1, (ctx.world.clock.now() - reeledAt) / 300);
-          const y = m.y - 6 * ctx.world.viewport.scale;
-          return { x: m.x + (crest.x - m.x) * k, y: y + (crest.y + 3 * ctx.world.viewport.scale - y) * k };
+          const y = m.y - 6 * drawnScale(ctx.world.viewport);
+          return { x: m.x + (crest.x - m.x) * k, y: y + (crest.y + 3 * drawnScale(ctx.world.viewport) - y) * k };
         };
         ctx.setPoseAndExpr('catch', 'joy');
         const play = fx.pluck({
@@ -608,7 +896,7 @@ function tongueGlyph(): SkillDefinition {
         await retract(ctx, tongue, 0.08);
         if (stopped()) return;
         fx.sound('tongue', 0.4);
-        ctx.setPoseAndExpr('toss', 'x-blep');
+        ctx.setPoseAndExpr('toss', 'joy');
         await play;
         if (stopped()) return;
         // 字放回去了：舌头收回来
@@ -643,14 +931,14 @@ function strollSpot(ctx: SkillExecutionContext, dir: 1 | -1, distPx: number): nu
   const seg = p?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
   if (!seg) return null;
   const vis = ctx.world.viewport.visible;
-  const half = HALF_BODY_PX * ctx.world.viewport.scale;
+  const half = HALF_BODY_PX * drawnScale(ctx.world.viewport);
   let lo = Math.max(seg[0], vis.x) + half;
   let hi = Math.min(seg[1], vis.x + vis.width) - half;
   // not into the other pet: what it carries would be all over its face
   for (const o of ctx.world.getPeers()) {
     if (o.anchorPlatformId !== s.anchorPlatformId) continue;
-    if (o.x < s.x) lo = Math.max(lo, o.x + PEER_ROOM_PX * ctx.world.viewport.scale);
-    else hi = Math.min(hi, o.x - PEER_ROOM_PX * ctx.world.viewport.scale);
+    if (o.x < s.x) lo = Math.max(lo, o.x + PEER_ROOM_PX * drawnScale(ctx.world.viewport));
+    else hi = Math.min(hi, o.x - PEER_ROOM_PX * drawnScale(ctx.world.viewport));
   }
   if (lo > hi) return null;
   for (const d of [dir, -dir]) {
@@ -670,7 +958,7 @@ function besideSpot(ctx: SkillExecutionContext, p: Platform): number | null {
   const seg = stand?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
   if (!seg) return null;
   const vis = ctx.world.viewport.visible;
-  const half = HALF_BODY_PX * ctx.world.viewport.scale;
+  const half = HALF_BODY_PX * drawnScale(ctx.world.viewport);
   const lo = Math.max(seg[0], vis.x) + half;
   const hi = Math.min(seg[1], vis.x + vis.width) - half;
   if (hi < lo) return null;
@@ -702,30 +990,31 @@ const HELD_SCALE = 0.85;
 
 /** How far in front of its mouth the middle of the badge it carries is: it has it by the edge */
 function heldAhead(ctx: SkillExecutionContext, p: Platform): number {
-  const scale = ctx.world.viewport.scale;
+  const scale = drawnScale(ctx.world.viewport);
   return Math.max(4 * scale, (p.rect.width * HELD_SCALE) / 2 - 5 * scale);
 }
 
-function badgeCarry(): SkillDefinition {
+function badgeCarry(w: Watch): SkillDefinition {
   const ok = (p: Platform): boolean => (p.semantic === 'media' || p.semantic === 'control') && p.rect.width * p.rect.height <= BADGE_MAX_AREA;
   return {
     meta: { id: 'badge-carry', nameKey: 'skill.badge-carry.name', cooldownSec: 60, maxTier: 'proxy', trigger: 'user', signature: false, userTargeting: true },
     verbs: ['lift'],
-    scoreSuitability: score(['lift'], ok, 0.4),
+    scoreSuitability: score(w, 'badge-carry', ['lift'], ok, 0.4, 'near'),
     canTarget: (id, snapshot) => {
       const p = snapshot.platforms.find((q) => q.id === id);
       if (!p || (p.semantic !== 'media' && p.semantic !== 'control')) return { reasonKey: 'kit.target.semantic' };
-      return p.rect.width * p.rect.height <= BADGE_MAX_AREA ? true : { reasonKey: 'reason.badge.size' };
+      if (p.rect.width * p.rect.height > BADGE_MAX_AREA) return { reasonKey: 'reason.badge.size' };
+      return withinReach(w, snapshot, p, 'near') ? true : { reasonKey: 'reason.reach' };
     },
     leavesTarget: true,
     async execute(ctx) {
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale);
+        await approachWithin(ctx, TONGUE_RANGE_PX * drawnScale(ctx.world.viewport), (q) => aimFor(q, 'near'));
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p), TONGUE_RANGE_PX * ctx.world.viewport.scale)) return;
+        if (!p || standsOn(ctx, p) || outOfReach(ctx, stickPoint(ctx, p), TONGUE_RANGE_PX * drawnScale(ctx.world.viewport))) return;
         ctx.setStage('windup');
         call(ctx, 'badge-carry');
         ctx.setPoseAndExpr('x-eyeSwivel', 'x-sneaky');
@@ -746,7 +1035,7 @@ function badgeCarry(): SkillDefinition {
         const grip = { x: at.x - (p.rect.x + p.rect.width / 2), y: at.y - (p.rect.y + p.rect.height / 2) };
         const hold = (): Point => {
           const m = mouthOf(ctx);
-          const scale = ctx.world.viewport.scale;
+          const scale = drawnScale(ctx.world.viewport);
           const ahead = ctx.puppet.getPoseFrame?.()?.mirror ?? ctx.locomotion.getState().facing;
           return { x: m.x + ahead * heldAhead(ctx, p), y: m.y + 2 * scale };
         };
@@ -804,7 +1093,7 @@ function badgeCarry(): SkillDefinition {
         };
         // 叼着溜开一小段（身子留在脚下这块台面上，不走到小场景的边外），再溜回来放下
         const s = ctx.locomotion.getState();
-        await sneakTo(strollSpot(ctx, s.facing === 1 ? -1 : 1, 90 * ctx.world.viewport.scale), CARRY_SEC);
+        await sneakTo(strollSpot(ctx, s.facing === 1 ? -1 : 1, 90 * drawnScale(ctx.world.viewport)), CARRY_SEC);
         if (stopped()) return;
         await ctx.waitSeconds(0.25);
         if (stopped()) return;
@@ -890,7 +1179,7 @@ function cursorCatch(w: Watch): SkillDefinition {
     async execute(ctx) {
       w.caughtRun = w.reader.inputRuns;
       const { fx, stopped } = stage(ctx);
-      const scale = ctx.world.viewport.scale;
+      const scale = drawnScale(ctx.world.viewport);
       const pointer = (): Point | null => {
         const p = ctx.world.getSnapshot().signals.pointer;
         return p.insideViewport ? { x: p.x, y: p.y } : null;
@@ -910,7 +1199,10 @@ function cursorCatch(w: Watch): SkillDefinition {
           if (stopped()) return;
           bug = pointer();
         }
-        if (shown) await approachWithin(ctx, TONGUE_RANGE_PX * scale);
+        const reach = TONGUE_RANGE_PX * scale * (ctx.origin === 'user' && !shown ? USER_CATCH_REACH : 1);
+        /** Along the stand to where it can strike at it from, and round to face it */
+        const squareUp = (at: Point): Promise<void> => stepUp(ctx, TONGUE_RANGE_PX * scale, () => aimForBug(at), reach);
+        if (shown) await approachWithin(ctx, TONGUE_RANGE_PX * scale, (q) => aimForBug({ x: q.rect.x + q.rect.width / 2, y: q.rect.y + q.rect.height / 2 }));
         else if (bug) {
           // a pointer up or down the page from it (resting on a button it was just asked from): first to a stand at
           // that height, beside the thing under the pointer; a tongue cut short in mid air catches nothing
@@ -923,9 +1215,7 @@ function cursorCatch(w: Watch): SkillDefinition {
             if (stopped()) return;
             const snap = ctx.world.getSnapshot();
             const under = platformUnder(snap, bug);
-            // (a little to its own side of the pointer, not right under it: the tongue would go over its own head)
-            const side = ctx.locomotion.getState().x <= bug.x ? -1 : 1;
-            if (!short && under !== null) await getNear(ctx, under, TONGUE_RANGE_PX * scale, { x: bug.x + side * BUG_CLEAR_PX * scale, aimX: bug.x });
+            if (!short && under !== null) await getNear(ctx, under, TONGUE_RANGE_PX * scale, () => aimForBug(at));
             else {
               // the far end of the page, or nothing under it to stand beside (a strip of buttons kept clear of pets): the
               // stand nearest it that it can get to, of those nearer than its own
@@ -935,18 +1225,7 @@ function cursorCatch(w: Watch): SkillDefinition {
             }
             if (stopped()) return;
           }
-          let s = ctx.locomotion.getState();
-          const dir = bug.x >= s.x ? 1 : -1;
-          // the pointer is over its body: back off first, as far as this stand goes
-          const close = BUG_CLEAR_PX * scale - Math.abs(bug.x - s.x);
-          if (close > 0 && ctx.locomotion.moveToPoint(s.x - dir * close)) {
-            await ctx.waitUntilArrived(2);
-            if (stopped()) return;
-            s = ctx.locomotion.getState();
-          }
-          const far = Math.abs(bug.x - s.x) - BUG_NEAR_PX * 0.6 * scale;
-          const to = far > 0 ? s.x + dir * far : s.facing !== dir ? s.x + dir * 14 : null;
-          if (to !== null && ctx.locomotion.moveToPoint(to)) await ctx.waitUntilArrived(4);
+          await squareUp(bug);
         } else if (!onStage(ctx)) {
           // no pointer to go to, and it stands on the window's bottom edge, where it never stays: up to the nearest stand first
           const s = ctx.locomotion.getState();
@@ -964,20 +1243,30 @@ function cursorCatch(w: Watch): SkillDefinition {
         ctx.setPoseAndExpr('peek', 'focused');
         await ctx.waitSeconds(1.2);
         if (stopped()) return;
-        // draws its head back: now
-        ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.45);
-        if (stopped()) return;
+        /** In front of it, far enough off for the tongue to show */
+        const ahead = (q: Point): boolean => (q.x - ctx.locomotion.getState().x) * ctx.locomotion.getState().facing >= BUG_CLEAR_PX * scale * 0.75;
+        // the bug has crawled round behind it, or right under its nose: after it, once, and down low again
+        const moved = shown ? null : pointer();
+        if (moved && bug && !ahead(moved) && Math.hypot(moved.x - bug.x, moved.y - bug.y) > BUG_MOVED_PX * scale) {
+          bug = moved;
+          await squareUp(bug);
+          if (stopped()) return;
+          ctx.setPoseAndExpr('peek', 'focused');
+          await ctx.waitSeconds(0.5);
+          if (stopped()) return;
+        }
+        // now (the shot draws its head back itself: a wind-up pose before it would throw it back twice)
         ctx.setStage('sustain');
         const m = mouthOf(ctx);
         const facing = ctx.locomotion.getState().facing;
-        const target = (shown ? spot() : pointer()) ?? { x: m.x + facing * 110 * scale, y: m.y - 30 * scale };
+        // (behind it by now all the same: it shoots at where it had it in front of it, never back over its own head)
+        const live = shown ? spot() : pointer();
+        const target = (live !== null && bug !== null && !ahead(live) ? bug : live) ?? { x: m.x + facing * 110 * scale, y: m.y - 30 * scale };
         // only as far as the tongue reaches; asked to show it (a pointer left on the button it was asked from, with no
         // stand anywhere near), the tongue goes the whole way: it shoots out a long one rather than stop short in mid air
         const dx = target.x - m.x;
         const dy = target.y - m.y;
         const d = Math.hypot(dx, dy);
-        const reach = TONGUE_RANGE_PX * scale * (ctx.origin === 'user' && !shown ? USER_CATCH_REACH : 1);
         const at: Point = d > reach ? { x: m.x + (dx / d) * reach, y: m.y + (dy / d) * reach } : target;
         const tongue = tongueFor(ctx, fx, () => at);
         ctx.setPoseAndExpr('x-tongueShot', 'focused');
@@ -985,7 +1274,7 @@ function cursorCatch(w: Watch): SkillDefinition {
         if (stopped()) return;
         fx.sound('tongue', 0.6);
         // the bug flew off while it was aiming: it shoots at where it was
-        const gone = !shown && ctx.origin === 'auto' ? pointer() : null;
+        const gone = !shown && (ctx.origin === 'auto' || target === bug) ? pointer() : null;
         const missed = gone !== null && Math.hypot(gone.x - target.x, gone.y - target.y) > BUG_MOVED_PX * scale;
         await shoot(ctx, tongue, 0.1);
         if (stopped()) return;
@@ -1054,15 +1343,102 @@ function hangable(p: Platform, vh: number, asked = false): boolean {
   );
 }
 
-/** Where along the card's bottom it can hang without covering what is written underneath */
-function clearSpots(snapshot: PageSnapshot, p: Platform, scale: number): number[] {
-  const h = CHAMELEON_CHARACTER.heightPx * scale;
-  return hangSpots(snapshot, p, h, h * HANG_HALF_WIDTH, CHAMELEON_HANG_DROP);
+/** One a visitor may pick: and it can stand on top of it first, its head not under the page header */
+function hangableWhenAsked(snapshot: PageSnapshot, p: Platform, scale: number): boolean {
+  return hangable(p, snapshot.viewport.bottom ?? snapshot.viewport.height, true) && !headHidden(snapshot, p.rect.x + p.rect.width / 2, p.rect.y, CHAMELEON_CHARACTER.heightPx * scale);
 }
 
-/** The clear spot nearest to x */
-function nearestSpot(spots: ReadonlyArray<number>, x: number): number | null {
-  return spots.reduce<number | null>((best, q) => (best === null || Math.abs(q - x) < Math.abs(best - x) ? q : best), null);
+/** Where along the card's bottom it can hang without covering what is written underneath */
+function clearSpots(snapshot: PageSnapshot, p: Platform, scale: number, room?: HangRoom): number[] {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  return hangSpots(snapshot, p, h, h * HANG_HALF_WIDTH, CHAMELEON_HANG_DROP, room);
+}
+
+/**
+ * How far it goes for a visitor who asks, in this order: an end with room all round; a narrow window, where it keeps
+ * close in to the card's side; in front of a line of loose text, at the end that hides least of it; in front of the last
+ * word or two of the lines in the card right below (a grid of cards has no other place). Never in front of a heading or
+ * the start of a line in another card, or of a button. On its own it takes only the first.
+ */
+const HANG_ROOMS: ReadonlyArray<HangRoom> = [{}, { tight: true }, { tight: true, loose: true }, { tight: true, loose: true, ends: true }];
+/** What each of those steps costs, against squeezing past the other pet to get to the corner (a moment) and the way there */
+const HANG_ROOM_COST = [0, 1, 4, 5] as const;
+const HANG_SQUEEZE_COST = 2;
+/** Hanging right in front of the other pet all the while: only if the other end is no good */
+const HANG_OVER_PEER_COST = 3;
+/** Up to the corner in front of what is written right above the card (a heading): a visitor's trick only */
+const HANG_PAST_WORDS_COST = 2;
+/** Over a heading to the other stretch of the card's top, rather than along the one it is on */
+const HANG_JUMP_COST = 1;
+/** With the other pet in its way at the corner, it squeezes past from at most this far off (× its height) */
+const HANG_REACH = 4;
+
+/** One end of a card, and the clear spot under it nearest that corner */
+interface HangEnd {
+  readonly edge: number;
+  readonly spot: number;
+  readonly cost: number;
+  /** the other pet stands at that corner, with no room to get past it */
+  readonly taken: boolean;
+  /** it is not on the stretch of the card's top that goes up to that corner: a jump gets it there */
+  readonly jump: boolean;
+  /** and there is none where it would cover no words: it gets there in front of them */
+  readonly words: boolean;
+}
+
+/** What the other pet does to one end of a card: it is in the way at the corner, or right behind where the body would hang */
+type PeerAt = (edge: number, spot: number) => { readonly taken: boolean; readonly behind: boolean };
+
+/**
+ * The end of the card it goes to, coming from `at`; null: nowhere under this card to hang, or no way to the corner. The
+ * picker and the trick itself both go by this. What is written right above a card cuts its top up: it goes down only by a
+ * corner its feet get to, along the top or by a jump onto the stretch next to it
+ */
+function hangEnd(snapshot: PageSnapshot, p: Platform, scale: number, asked: boolean, at: { readonly x: number; readonly on: EntityId | null }, peer?: PeerAt): HangEnd | null {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  const top = withHeadroom(snapshot, h * CHAMELEON_PAINT_BOX.above, h * CHAMELEON_PAINT_BOX.halfWidth).platforms.find((q) => q.id === p.id)?.walkableSegments ?? [];
+  const mid = p.rect.x + p.rect.width / 2;
+  let best: HangEnd | null = null;
+  for (const [i, room] of (asked ? HANG_ROOMS : HANG_ROOMS.slice(0, 1)).entries()) {
+    const spots = clearSpots(snapshot, p, scale, room);
+    for (const edge of [p.rect.x, p.rect.x + p.rect.width]) {
+      const own = spots.filter((q) => q < mid === edge < mid);
+      const spot = own.sort((a, b) => Math.abs(a - edge) - Math.abs(b - edge))[0];
+      if (spot === undefined) continue;
+      const reaches = ([a, b]: readonly [number, number]): boolean => Math.max(a - edge, edge - b) <= h;
+      const ways = top.filter(reaches);
+      // (a card nobody has looked at closely yet may still turn out to be clear)
+      const words = ways.length === 0 && p.walkableSegments.length > 0;
+      if (words && !p.walkableSegments.some(reaches)) continue;
+      const jump = at.on !== p.id || !ways.some(([a, b]) => at.x >= a - 1 && at.x <= b + 1);
+      const { taken, behind } = peer?.(edge, spot) ?? { taken: false, behind: false };
+      if (!asked && (taken || behind || words)) continue;
+      const cost = (HANG_ROOM_COST[i] ?? 0) + (taken ? HANG_SQUEEZE_COST : 0) + (behind ? HANG_OVER_PEER_COST : 0) + (words ? HANG_PAST_WORDS_COST : jump && at.on === p.id ? HANG_JUMP_COST : 0) + Math.abs(edge - at.x) / 1e5;
+      if (best === null || cost < best.cost) best = { edge, spot, cost, taken, jump, words };
+    }
+  }
+  return best;
+}
+
+/** The other pet sits right behind where the body would hang (px of overlap that count, at scale 1) */
+const BEHIND_PX = 8;
+
+function hangsOver(ctx: SkillExecutionContext, card: Platform, spot: number, scale: number): boolean {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  const by = BEHIND_PX * scale;
+  const [half, y] = [h * HANG_HALF_WIDTH - by, card.rect.y + card.rect.height];
+  return ctx.world.getPeers().some(({ bounds: b }) => b != null && b.x < spot + half && b.x + b.width > spot - half && b.y < y + h * (1 + CHAMELEON_HANG_DROP) - by && b.y + b.height > y + by);
+}
+
+/** The other pet at that corner of the card, and no room left between it and the edge: only by squeezing past it */
+function cornerTaken(ctx: SkillExecutionContext, card: Platform, edge: number, scale: number): boolean {
+  const s = ctx.locomotion.getState();
+  const half = CHAMELEON_CHARACTER.heightPx * scale * HANG_HALF_WIDTH;
+  return ctx.world.getPeers().some((q) => {
+    if (q.anchorPlatformId !== card.id || (s.anchorPlatformId === card.id && (q.x - s.x) * (edge - s.x) <= 0)) return false;
+    // (a little more than the hop itself wants: the other pet's outline comes and goes as it fidgets)
+    return Math.abs(q.x - edge) < Math.max(half, q.bounds ? q.bounds.width / 2 : 0) + half * 1.5 + 8 * scale;
+  });
 }
 
 /**
@@ -1082,12 +1458,18 @@ function tailHang(w: Watch): SkillDefinition {
         if (!hangable(p, vh)) continue;
         const d = Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.abs(p.rect.y - loco.y);
         // and nothing written right under it, at one end at least: it would hang in front of the words
-        if (d < bestD && clearSpots(snapshot, p, 1).length > 0) {
+        if (d < bestD && clearSpots(snapshot, p, loco.scale ?? 1).length > 0) {
           best = p;
           bestD = d;
         }
       }
-      if (!best) return { targetId: null, score: 0 };
+      if (!best) {
+        // on a narrow window no card has room beside it: it goes there when asked, not on a whim
+        const far = (p: Platform): number => Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.abs(p.rect.y - loco.y);
+        const able = (p: Platform): boolean => w.judge(snapshot, `hang ${p.id}`, () => (hangEnd(snapshot, p, w.scale, true, { x: w.x, on: w.anchor })?.cost ?? Infinity) < HANG_ROOM_COST[2]);
+        const tight = snapshot.platforms.filter((p) => hangableWhenAsked(snapshot, p, w.scale)).sort((a, b) => far(a) - far(b)).find(able);
+        return { targetId: tight?.id ?? null, score: tight ? 0.01 : 0 };
+      }
       const r = w.reader;
       const since = snapshot.signals.msSinceScroll;
       const paused = r.runPx >= LONG_SCROLL_PX && since >= HANG_PAUSE_MS && since < HANG_PAUSE_STALE_MS && w.hungRun !== r.scrollRuns;
@@ -1095,7 +1477,8 @@ function tailHang(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => {
       const p = snapshot.platforms.find((q) => q.id === id);
-      return p && hangable(p, snapshot.viewport.bottom ?? snapshot.viewport.height, true) ? true : { reasonKey: 'reason.hang.target' };
+      if (!p || !hangableWhenAsked(snapshot, p, w.scale)) return { reasonKey: 'reason.hang.target' };
+      return hangEnd(snapshot, p, w.scale, true, { x: w.x, on: w.anchor }) ? true : { reasonKey: 'reason.hang.words' };
     },
     async execute(ctx) {
       w.hungRun = w.reader.scrollRuns;
@@ -1104,63 +1487,58 @@ function tailHang(w: Watch): SkillDefinition {
       try {
         ctx.setStage('approach');
         const p = platformOf(ctx);
-        const scale = ctx.world.viewport.scale;
-        const spotOn = (card: Platform): number | null => nearestSpot(clearSpots(ctx.world.getSnapshot(), card, scale), loco.getState().x);
-        if (p && loco.getState().anchorPlatformId !== p.id) {
-          const at = spotOn(p);
-          await goToStand(ctx, [{ id: p.id, ...(at === null ? {} : { anchorRatio: (at - p.rect.x) / p.rect.width }) }], 12);
+        const scale = drawnScale(ctx.world.viewport);
+        const asked = ctx.origin === 'user';
+        const at = (): { x: number; on: EntityId | null } => ({ x: loco.getState().x, on: loco.getState().anchorPlatformId });
+        const endOf = (card: Platform): HangEnd | null => hangEnd(ctx.world.getSnapshot(), card, scale, asked, at(), (edge, spot) => ({ taken: cornerTaken(ctx, card, edge, scale), behind: hangsOver(ctx, card, spot, scale) }));
+        /** Onto the card, or over to the stretch of it that goes up to that corner */
+        const jumpTo = (card: Platform, { spot, words }: HangEnd): Promise<boolean> => goToStand(ctx, [{ id: card.id, x: spot, anchorRatio: (spot - card.rect.x) / card.rect.width }], 12, words ? 'only' : undefined);
+        if (p && at().on !== p.id) {
+          // (still 'approach' whenever it gives up on the way: the runner says that it can't)
+          const first = endOf(p);
+          if (!first) return;
+          await jumpTo(p, first);
         }
         // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
-        if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
-        const st = loco.getState();
-        let here = platformOf(ctx, st.anchorPlatformId);
-        // just round the corner it climbs down (the side nearer to it): the stretch it crawls along underneath is
-        // drawn upright, and a long crawl like that looks like it is standing on thin air. The corner with nothing
-        // written under it; asked for by a visitor, the nearer one if both have
-        const sideOf = (card: Platform, x: number): number => (x < card.rect.x + card.rect.width / 2 ? card.rect.x : card.rect.x + card.rect.width);
-        const cornerSpot = (card: Platform, x: number): number | null => {
-          const spots = clearSpots(ctx.world.getSnapshot(), card, scale);
-          const own = spots.filter((q) => sideOf(card, q) === sideOf(card, x));
-          return own.length > 0 ? nearestSpot(own, sideOf(card, x)) : nearestSpot(spots, sideOf(card, spots[0] ?? x));
-        };
-        let spot = here ? cornerSpot(here, st.x) : null;
-        if (here && spot !== null && sideOf(here, spot) !== sideOf(here, st.x)) {
-          // the other end: over there first, along the top
-          if (loco.moveToPoint(spot, { speed: paceTo(ctx, spot) })) await ctx.waitUntilArrived(5);
-          if (stopped()) return;
-          here = platformOf(ctx, loco.getState().anchorPlatformId);
-          spot = here ? cornerSpot(here, loco.getState().x) : null;
-        }
-        if (spot === null && ctx.origin !== 'user') return;
-        // up to the very corner on its own feet, then a look over the edge, then down
-        if (here) {
-          const x = loco.getState().x;
-          const edge = sideOf(here, x);
+        if (stopped() || (p !== undefined && at().on !== p.id)) return;
+        // up to the very corner on its own feet, over the other pet's head if that is in between. The corner it climbs
+        // down by: the stretch it crawls along underneath is best kept short. Should the other pet walk up to that
+        // corner in the meantime, there is the other end
+        let here = platformOf(ctx, at().on);
+        let end: HangEnd | null = null;
+        for (let i = 0; here && i < (asked ? 3 : 1); i++) {
+          end = endOf(here);
+          if (!end) return;
           const inset = Math.min(HALF_BODY_PX * scale * 0.6, here.rect.width / 2);
-          const corner = edge === here.rect.x ? edge + inset : edge - inset;
-          if (Math.abs(x - corner) > inset && loco.moveToPoint(corner, { speed: paceTo(ctx, corner) })) await ctx.waitUntilArrived(5);
+          const corner = end.edge === here.rect.x ? end.edge + inset : end.edge - inset;
+          const there = (): boolean => Math.abs(at().x - corner) <= inset;
+          if (there()) break;
+          if (end.jump) await jumpTo(here, end);
+          else if (loco.moveToPoint(corner, { speed: paceTo(ctx, corner) })) await ctx.waitUntilArrived(10);
           if (stopped()) return;
+          here = platformOf(ctx, at().on);
+          if (there() || end.taken) break;
         }
+        // stopped on the way there by something in between
+        if (here && end && Math.abs(loco.getState().x - end.edge) > CHAMELEON_CHARACTER.heightPx * scale * (asked ? HANG_REACH : 1)) return;
+        // a look over the edge, then down
         ctx.setStage('windup');
         ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
         await ctx.waitSeconds(0.7);
         if (stopped()) return;
         ctx.setStage('sustain');
         here = platformOf(ctx, loco.getState().anchorPlatformId);
-        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, spot ?? sideOf(here, loco.getState().x));
-        // no edge to hang from here (too close to the bottom of the screen, say): the upside-down pose would hang in the air
-        if (!hanging && typeof loco.hangUnder === 'function') return;
-        const cardId = here?.id ?? null;
-        /** round the corner and under the card: from there on it goes along by its tail, not on its feet */
-        const under = (): boolean => {
-          const now = loco.getState();
-          const r = platformOf(ctx, cardId)?.rect;
-          return r !== undefined && now.stance === 'climbing' && now.y >= r.y + r.height - 1 && now.x > r.x + 1 && now.x < r.x + r.width - 1;
-        };
+        const hanging = here !== undefined && end !== null && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, end.spot);
+        // no edge to hang from here after all: the upside-down pose would hang in the air
+        if (!hanging && typeof loco.hangUnder === 'function') {
+          ctx.setStage('approach');
+          return;
+        }
+        // the body climbs, or holds on by its tail, as the way there and back takes it (kit-skills reads `hanging` off the locomotion)
         if (hanging) {
-          // down the side and round underneath, until it hangs still: the body climbs or walks as the way there takes it
+          // down the side and round underneath, until it hangs still
+          ctx.setPoseAndExpr('idle', 'focused');
           for (let t = 0; t < 4; t += 0.05) {
-            ctx.setPoseAndExpr(under() ? 'x-tailHang' : 'idle', 'focused');
             await ctx.waitSeconds(0.05);
             if (stopped()) return;
             const now = loco.getState();
@@ -1179,9 +1557,9 @@ function tailHang(w: Watch): SkillDefinition {
         ctx.setStage('resolve');
         if (hanging) {
           // climbs back up the way it came: along by its tail as far as the corner, then up the side on its feet
+          ctx.setPoseAndExpr('idle', 'happy');
           if (loco.moveToPoint(loco.getState().x))
             for (let t = 0; t < 6 && (t < 0.1 || loco.getState().inTransit); t += 0.05) {
-              ctx.setPoseAndExpr(under() ? 'x-tailHang' : 'idle', 'happy');
               await ctx.waitSeconds(0.05);
               if (stopped()) return;
             }
@@ -1198,7 +1576,7 @@ function tailHang(w: Watch): SkillDefinition {
 /** Fresh skill definitions every call; the skills of one call share what they watch. */
 export function createChameleonSkills(): SkillDefinition[] {
   const w = new Watch();
-  return [camouflage(w), cursorCatch(w), tonguePull(), tongueGlyph(), badgeCarry(), tailHang(w)];
+  return [camouflage(w), cursorCatch(w), tonguePull(w), tongueGlyph(w), badgeCarry(w), tailHang(w)];
 }
 
 /** Skills it casts the moment something gives it a reason (a fright, a resting pointer, a pause after scrolling). */

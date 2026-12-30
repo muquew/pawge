@@ -60,6 +60,8 @@ export class SimPage {
   backdrops: ReadonlyArray<Rect2D>;
   signals: Partial<PageSnapshot['signals']> = {};
   #scrolledAt = -1e6;
+  /** 上一帧的样子，和它是照着什么搭出来的 */
+  #laid: { readonly from: ReadonlyArray<unknown>; readonly made: PageSnapshot } | null = null;
 
   constructor(opts: SimPageOptions) {
     this.width = opts.width ?? 1280;
@@ -99,7 +101,22 @@ export class SimPage {
     return b.fixed === true ? b.rect : { ...b.rect, y: b.rect.y - this.scrollY - inner };
   }
 
+  /** 页面没动，一块块台面就还是原来那几个对象，和真实感知一样：宠物按它们记着算过的结果，不必每帧重算 */
   snapshot(base: PageSnapshot, nowMs: number): PageSnapshot {
+    const from = [this.width, this.height, this.header, this.footer, this.scrollY, this.bareText, this.backdrops, ...[...this.blocks].flat(), ...[...this.scrollers].flat()];
+    const was = this.#laid;
+    const still = was !== null && was.from.length === from.length && was.from.every((v, i) => v === from[i]);
+    const { made } = (this.#laid = still ? was : { from, made: this.#lay() });
+    return {
+      ...made,
+      routeEpoch: this.routeEpoch,
+      frameId: base.frameId,
+      timestamp: nowMs,
+      signals: { ...made.signals, msSinceScroll: nowMs - this.#scrolledAt, ...this.signals },
+    };
+  }
+
+  #lay(): PageSnapshot {
     const near = this.height * NEAR_VIEWPORTS;
     const shown = (r: Rect2D): boolean => r.y < this.height + near && r.y + r.height > -near;
     const cards: Array<PageSnapshot['occluders'][number]> = [];
@@ -123,21 +140,16 @@ export class SimPage {
       ...(this.footer > 0 ? [{ id: 'footer', rect: { x: 0, y: this.height - this.footer, width: this.width, height: this.footer } }] : []),
     ];
     const bareText = [...this.bareText.map((r) => ({ ...r, y: r.y - this.scrollY })).filter(shown), ...this.backdrops];
-    const made = createSnapshot({
+    return createSnapshot({
       width: this.width,
       height: this.height,
       platforms,
       bareText,
       ...(this.backdrops.length > 0 ? { backdrops: this.backdrops } : {}),
       scrollY: this.scrollY,
-      routeEpoch: this.routeEpoch,
-      frameId: base.frameId,
-      timestamp: nowMs,
       scrollContainers: [...this.scrollers].map(([id, q]) => ({ id: entityId(id), parentId: null, clipRect: { ...q.rect, y: q.rect.y - this.scrollY }, scrollLeft: 0, scrollTop: q.scrollTop })),
       occluders: [...cards, ...bars.map(({ id, rect }) => ({ id: entityId(id), scrollParentId: null, rect, borderRadius: 0, zOrder: 10, alwaysFront: true }))],
-      signals: { msSinceScroll: nowMs - this.#scrolledAt, ...this.signals },
     });
-    return made;
   }
 }
 
@@ -180,6 +192,10 @@ export interface SimFrame {
   readonly swept: boolean;
   /** 这一刻页面重排了：有内容块挪了位置、改了大小、多了或少了（滚动不算） */
   readonly relaid: boolean;
+  /** 另一只也站在这么高的地方时，两只身子中心隔多远：1 是正好肩挨肩，0 是整个叠着；身边没有是 null（手写的记录可以不给） */
+  readonly beside?: number | null;
+  /** 上面说的那只同伴站在哪儿（横坐标）：分得清是自己往它身上走，还是它从后面赶上来。手写的记录可以不给 */
+  readonly besideX?: number | null;
 }
 
 export interface SimPet {
@@ -228,7 +244,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
   const peerOf = (m: (typeof made)[number]): PetPeerInfo => {
     const s = m.fw.lastState();
     const performing = (m.pet.getInspectState?.().activeSkill ?? null) !== null;
-    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, performing };
+    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, landing: m.fw.states.at(-1)?.landing ?? null, performing };
   };
   const refresh = (): void => {
     for (const m of made) {
@@ -259,8 +275,21 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
     const last = fresh.at(-1);
     return last === undefined ? null : (last.key ?? last.text ?? '');
   };
+  const besideOf = (m: (typeof made)[number]): { readonly share: number; readonly x: number } | null => {
+    const at = (o: (typeof made)[number]): { x: number; y: number; half: number } | null => {
+      const s = o.fw.states.at(-1);
+      return s && (s.stance === 'grounded' || s.stance === 'sleeping') ? { x: s.x ?? 0, y: s.y ?? 0, half: (o.pet.getBounds?.()?.width ?? BODY_PX) / 2 } : null;
+    };
+    const me = at(m);
+    const near = made.flatMap((o) => {
+      const p = o === m ? null : at(o);
+      return me && p && Math.abs(p.y - me.y) < BODY_PX / 2 ? [{ share: Math.abs(p.x - me.x) / Math.max(1, p.half + me.half), x: p.x }] : [];
+    });
+    return near.sort((a, b) => a.share - b.share)[0] ?? null;
+  };
   const record = (m: (typeof made)[number]): SimFrame => {
     const s = m.fw.states.at(-1);
+    const near = besideOf(m);
     const inspect: PetInspectState | undefined = m.pet.getInspectState?.();
     const wasY = m.frames.at(-1)?.docY ?? null;
     const f: SimFrame = {
@@ -281,6 +310,8 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
       toldToSleep: m.told,
       swept: wasY !== null && page.scrollY !== lastScroll && (wasY - page.scrollY <= page.header || wasY - page.scrollY - BODY_PX >= page.height),
       relaid,
+      beside: near?.share ?? null,
+      besideX: near?.x ?? null,
       said: saidNow(m),
     };
     if (f.stance === 'sleeping') m.told = false;

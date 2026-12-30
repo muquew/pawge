@@ -11,7 +11,7 @@ export { ExpressionBlender, BLINK_SEC, type ExpressionOptions, type ExpressionSt
 export { PaletteRemapper, parseColor, toCss, mix, relativeLuminance, contrastRatio, darkThemeOutline, DARK_OUTLINE_MIN_LIFT, OUTLINE_MIN_CONTRAST, type PaletteOptions, type PaletteToken, type Rgb } from './palette.js';
 export { SpriteAnimator, type SpriteClip } from './sprite.js';
 export { HitTestHelper, HIT_SIZE, HIT_ALPHA } from './hit-test.js';
-export { union, intersects } from './geometry.js';
+export { union, intersects, screenCell, viewportCell, onCanvasPixel } from './geometry.js';
 
 // —— 躯体后端（P3.4）——
 export { PuppetBase, isSleepPose, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from './puppets/puppet-base.js';

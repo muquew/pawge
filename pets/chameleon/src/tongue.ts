@@ -4,29 +4,22 @@
  * 墨线；粘住时舌身两格粗（上沿亮粉）、舌尖一颗圆黏球带高光，飞出途中拉细、黏球甩长（原作的固定色，不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
-import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
+import { darkThemeOutline, onCanvasPixel, parseColor, screenCell, toCss, viewportCell } from '@pawge/kit-render-2d';
 import { chameleonMouth, TONGUE_COLOR, TONGUE_LIGHT, TONGUE_OUTLINE, TONGUE_SHINE } from './art/sprite.js';
+import { PIXEL_SCALE } from './size.js';
 
 export interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-/** 资产每逻辑像素的屏幕像素数（与 PixelPack.pixelScale 一致） */
-const PIXEL_SCALE = 2;
-
-/** 屏幕上一个美术像素有多大：和像素管线同一种取整（round(pixelScale × scale)） */
-export function pixelCell(scale: number): number {
-  return Math.max(1, Math.round(PIXEL_SCALE * scale));
-}
-
 /**
  * 嘴（舌根那一格的中心）的视口坐标。(x, y) 是脚底锚点；舞台上的像素管线会把锚点吸到像素格上（snap = true），
  * 直接画木偶的场合（设定图、门面图）锚点就是给定的那一点（snap = false）。pose / frame 是木偶正在播的那一帧：
- * 弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上
+ * 弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上。dpr：屏幕倍率，1.25 倍这样的屏幕上身子的格子比 2 px 大一截
  */
-export function mouthAt(x: number, y: number, facing: 1 | -1, scale: number, pose?: string, frame = 0, snap = true): Point {
-  const g = pixelCell(scale);
+export function mouthAt(x: number, y: number, facing: 1 | -1, scale: number, pose?: string, frame = 0, snap = true, dpr = 1): Point {
+  const g = viewportCell(PIXEL_SCALE, { scale, dpr });
   const ax = snap ? Math.round(x / g) * g : x;
   const ay = snap ? Math.round(y / g) * g : y;
   const [mx, my] = chameleonMouth(pose, frame);
@@ -37,7 +30,8 @@ export function mouthAt(x: number, y: number, facing: 1 | -1, scale: number, pos
 export function mouthOf(ctx: SkillExecutionContext): Point {
   const s = ctx.locomotion.getState();
   const pf = ctx.puppet.getPoseFrame?.() ?? null;
-  return mouthAt(s.x, s.y, pf?.mirror ?? s.facing, ctx.world.viewport.scale, pf?.pose, pf?.frame ?? 0);
+  const { scale, dpr } = ctx.world.viewport;
+  return mouthAt(s.x, s.y, pf?.mirror ?? s.facing, scale, pf?.pose, pf?.frame ?? 0, true, dpr);
 }
 
 /** 舌头最远能射多远（视口像素，scale = 1 时） */
@@ -203,10 +197,10 @@ export class TongueProp implements SkillRenderLayer {
     if (this.extension <= 0.01) return null;
     const a = this.#from();
     const t = this.tip();
-    const px = pixelCell(this.#scale());
+    // 和身子同一个格子：身子也是照画布的倍率凑整的
+    const px = screenCell(PIXEL_SCALE, this.#scale(), Math.abs(ctx.getTransform().a) || 1);
     // 嘴给的是舌根那一格的中心：格子的左上角正好落在身体的像素格上
-    const ox = a.x - px / 2;
-    const oy = a.y - px / 2;
+    const { x: ox, y: oy } = onCanvasPixel(ctx, a.x - px / 2, a.y - px / 2);
     const tx = Math.round((t.x - a.x) / px);
     const ty = Math.round((t.y - a.y) / px);
     if (tx === 0 && ty === 0) return null;

@@ -133,6 +133,35 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(599.2 + dy).toBeCloseTo(600, 9);
   });
 
+  it('道具、印记没了的那一帧就擦干净，不等画布回收', () => {
+    const surfaces = realSurfaces();
+    const asked: string[] = [];
+    const p = createCanvas2DPipeline();
+    const counted = { ...surfaces, acquire: (l: 'fxUnder' | 'fxOver') => {
+      asked.push(l);
+      return surfaces.acquire(l);
+    } };
+    p.mount(counted, TEST_VIEWPORT);
+    const snapshot = createSnapshot();
+    const card = snapshot.platforms.find((q) => q.id === entityId('card-a'));
+    if (!card) throw new Error('card-a');
+    const at = { x: card.rect.x + 20, y: card.rect.y + 20 };
+    const spec = { platformId: card.id, ttlSec: 5, render: (c: CanvasRenderingContext2D) => c.fillRect(at.x - 5, at.y - 5, 10, 10) };
+    const ribbon = { renderForegroundProps: (c: CanvasRenderingContext2D) => {
+      c.fillRect(500, 300, 200, 8);
+      return { x: 500, y: 300, width: 200, height: 8 };
+    } };
+    const frame = (busy: boolean): Parameters<typeof p.render>[0] => ({ puppet: createFakePuppet(), loco: LOCO, snapshot, decals: busy ? [{ spec, ageSec: 1, alpha: 1 }] : [], props: busy ? [ribbon] : [], viewport: TEST_VIEWPORT });
+    const over = (): number => surfaces.layers.get('fxOver')?.alphaAt(600, 304) ?? -1;
+    const under = (): number => surfaces.layers.get('fxUnder')?.alphaAt(at.x, at.y) ?? -1;
+    p.render(frame(true));
+    p.render(frame(true));
+    expect([over(), under()]).toEqual([255, 255]);
+    p.render(frame(false));
+    expect([over(), under()]).toEqual([0, 0]);
+    expect(asked).toEqual(['fxUnder', 'fxOver', 'fxUnder', 'fxOver']); // 擦的那一帧不算又用上了：画布到点照样回收
+  });
+
   it('粒子由 fxOver 绘制并步进；粒子死光后不再申请该层', () => {
     let now = 0;
     const particles = new ParticlePool(120, () => 0.5);

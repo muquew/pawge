@@ -9,6 +9,7 @@ import type { ContactMarker } from '@pawge/contracts';
 import type { ClipTiming, VectorDrawState } from '@pawge/kit-render-2d';
 import { ACTION_POSES, CORE_POSES } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_POSES } from '../character.js';
+import { solve } from './figure.js';
 import { SHEET } from './plane.js';
 import { blendRig, clamp, D2R, front, keys, lerp, REST, side, sm, TAU, type Rig, type RigKey } from './rig.js';
 
@@ -59,8 +60,12 @@ interface PoseDef {
 
 /** How a pose sits with what is laid over it. */
 export interface PoseTraits {
-  /** Seconds to blend in */
+  /** Seconds to blend in. Shorter than usual means at once, whatever it was doing */
   readonly blend?: number;
+  /** Seconds it takes to get up out of it again (into a pose that is in no hurry) */
+  readonly leave?: number;
+  /** Seconds it lets that take at the most: it is off already, or has to be */
+  readonly wait?: number;
   /** How much the head and eyes follow the gaze, 0..1 */
   readonly look?: number;
   /** How much of its drawn S the ribbon keeps, 0..1 */
@@ -68,23 +73,23 @@ export interface PoseTraits {
 }
 
 export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
-  walk: { look: 0.45 },
+  walk: { look: 0.45, wait: 0.3 },
   run: { look: 0.25, ribbon: 0.8, blend: 0.14 },
   jump: { look: 0.5, blend: 0.1, ribbon: 0.7 },
-  fall: { look: 0.6, ribbon: 0.6 },
+  fall: { look: 0.6, ribbon: 0.6, wait: 0 },
   land: { blend: 0.06 },
   climb: { look: 0.3, ribbon: 0.7, blend: 0.14 },
-  sit: { blend: 0.34 },
-  read: { look: 0.15, blend: 0.4 },
-  lie: { look: 0.7, blend: 0.4, ribbon: 0.7 },
-  sleep: { look: 0, blend: 0.4, ribbon: 0.3 },
-  'x-curlSleep': { look: 0, blend: 0.4, ribbon: 0.3 },
-  'x-sleepInCard': { look: 0, blend: 0.7 },
-  'x-standInCard': { blend: 0.55 },
+  sit: { blend: 0.34, leave: 0.36 },
+  read: { look: 0.15, blend: 0.4, leave: 0.38 },
+  lie: { look: 0.7, blend: 0.4, leave: 0.4, ribbon: 0.7 },
+  sleep: { look: 0, blend: 0.4, leave: 0.4, ribbon: 0.3 },
+  'x-curlSleep': { look: 0, blend: 0.4, leave: 0.4, ribbon: 0.3 },
+  'x-sleepInCard': { look: 0, blend: 0.7, leave: 0.55 },
+  'x-standInCard': { blend: 0.55, leave: 0.5 },
   dragged: { look: 0.5, blend: 0.14 },
   thrown: { look: 0, blend: 0.1, ribbon: 0.4 },
   dizzy: { look: 0 },
-  coverEyes: { look: 0.2 },
+  coverEyes: { look: 0.2, wait: 0 },
   turnAway: { blend: 0.3 },
   'x-pageTurn': { blend: 0.1 },
   interrupted: { blend: 0.05 },
@@ -962,7 +967,7 @@ const TURN_OVER_SEC = 48;
 /** Four lines of reading, the last two with a pause in them (seconds) */
 const READ_SEC = 12.4;
 /** Both hands over the edge it stands or sleeps in */
-const PAWS: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -112, nHy: 0, nEl: -1, fPut: 1, fOn: 0, fHx: 112, fHy: 0, fEl: 1 };
+const PAWS: Partial<Rig> = { paws: 1, nPut: 1, nOn: 0, nHx: -112, nHy: 0, nEl: -1, fPut: 1, fOn: 0, fHx: 112, fHy: 0, fEl: 1 };
 /** A hand on the edge it sits on, either side of it */
 const ON_EDGE: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -196, nHy: 24, nEl: -1, nTop: 0, nThumb: 1, fPut: 1, fOn: 0, fHx: 196, fHy: 24, fEl: 1, fTop: 0, fThumb: -1 };
 /** Where a hand takes hold of the paper clip, from behind the card's top edge */
@@ -1013,14 +1018,23 @@ export function leading(b: number, up: number): Rig {
   return front({ yaw: 0.22, x: 3, lean: 4 + 0.5 * b, bend: 7 + 0.8 * b, hip: 113 + 1.2 * b, fA: lerp(46, 122, up), fB: lerp(50, 158, up), fLen: 1 + 0.35 * up, fFist: 1, fThumb: -1, nA: -40, nB: -18, nFx: -74, nFy: 9 * up, nPitch: -20 * up, fFx: 62, gx: 0.5, gy: -0.5, faceY: 5, clip: -5 });
 }
 
+/** About to touch down after a throw: legs out for the ground, arms wide */
+export const TOUCHING_DOWN: Rig = front({ yaw: 0.24, hip: 119, lower: 6, nA: -96, nB: -122, fA: 96, fB: 122, nLen: 1.05, fLen: 1.05, nFx: -78, nFy: 4, nPitch: -10, fFx: 78, fFy: 4, fPitch: -10, gy: 0.6, faceY: -4 });
+
 /** Sat on the edge of a line facing the viewer, shins over it; `n` and `f` swing the feet out. */
 function seated(n: number, f: number, o: Partial<Rig>): Rig {
   return front({
-    yaw: 0.08, hip: 4, lower: 38, upper: -5, legTop: 1,
+    yaw: 0.08, hip: 4, lower: 38, upper: -5, legTop: 1, seat: 1,
     nFx: -70 - 10 * n, nFy: -66 + 26 * n, nPitch: -30 + 34 * n, nLeg: 0.76 - 0.13 * n, nKnee: 0, fFx: 70 + 10 * f, fFy: -66 + 26 * f, fPitch: -30 + 34 * f, fLeg: 0.76 - 0.13 * f, fKnee: 0,
     ...o,
   });
 }
+
+/** How far its feet hang down below the edge it sits on, not swinging them (sheet pixels) */
+export const SEAT_HANGS: number = (() => {
+  const f = solve(seated(0, 0, {}));
+  return -Math.min(...[...f.nearLeg.line, ...f.farLeg.line].map(([, y]) => y));
+})();
 
 /** Asleep sitting up: the seat stays put, the top of the card has sunk over to one side; `deep` 0 just nodding off, 1 fast asleep. */
 function dozing(ph: number, deep: number): Rig {

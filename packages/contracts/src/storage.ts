@@ -10,6 +10,8 @@ export interface StorageEnvelope<T = unknown> {
 export interface ScopedStorage {
   readState<T>(): Promise<T | null>; // 版本低于 pet.meta.schemaVersion 时自动经 pet.migrateMemory 升级落盘
   writeState<T>(payload: T): Promise<void>;
+  /** 可选：盘上的记忆在本页上回读写以后变过吗（别的标签页养过它，清零、导入过）。没有这一项就当没变 */
+  changedElsewhere?(): Promise<boolean>;
   getItem<T>(key: string): Promise<T | null>;
   setItem<T>(key: string, value: T): Promise<void>;
   clear(): Promise<void>;

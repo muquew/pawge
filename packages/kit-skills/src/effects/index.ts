@@ -11,6 +11,12 @@ import { PhysicalGlyphToy, type PluckOptions } from './glyph-toy.js';
 import { LensMagnifier, type LensOptions } from './lens.js';
 import { RegionLiftActor, type LiftOptions } from './region-lift.js';
 
+/** 技能常常先开演、走几步再来等它：半路收场就没人等了，那时出的错不能成了宿主页面上没人接的 promise。等着的照样收得到 */
+function begun(run: Promise<EffectOutcome>): Promise<EffectOutcome> {
+  run.catch(() => undefined);
+  return run;
+}
+
 /** 带八个动词快捷方法的效果作用域 */
 export class VerbEffects extends SkillEffects {
   readonly elastic: DomElasticReactor = new DomElasticReactor(this);
@@ -21,35 +27,35 @@ export class VerbEffects extends SkillEffects {
   readonly decals: PlatformDecalProjector = new PlatformDecalProjector(this);
 
   press(o: Omit<ElasticOptions, 'verb'> = {}): Promise<EffectOutcome> {
-    return this.elastic.play({ ...o, verb: 'press' });
+    return begun(this.elastic.play({ ...o, verb: 'press' }));
   }
 
   tilt(o: Omit<ElasticOptions, 'verb'> = {}): Promise<EffectOutcome> {
-    return this.elastic.play({ ...o, verb: 'tilt' });
+    return begun(this.elastic.play({ ...o, verb: 'tilt' }));
   }
 
   bump(o: Omit<ElasticOptions, 'verb'> = {}): Promise<EffectOutcome> {
-    return this.elastic.play({ ...o, verb: 'bump' });
+    return begun(this.elastic.play({ ...o, verb: 'bump' }));
   }
 
   fold(o: FoldOptions = {}): Promise<EffectOutcome> {
-    return this.folder.play(o);
+    return begun(this.folder.play(o));
   }
 
   pluck(o: PluckOptions = {}): Promise<EffectOutcome> {
-    return this.glyphToy.play(o);
+    return begun(this.glyphToy.play(o));
   }
 
   lift(o: LiftOptions = {}): Promise<EffectOutcome> {
-    return this.lifter.play(o);
+    return begun(this.lifter.play(o));
   }
 
   magnify(o: LensOptions = {}): Promise<EffectOutcome> {
-    return this.lens.play(o);
+    return begun(this.lens.play(o));
   }
 
   mark(o: MarkOptions = {}): Promise<EffectOutcome> {
-    return this.decals.play(o);
+    return begun(this.decals.play(o));
   }
 }
 

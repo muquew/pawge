@@ -1,7 +1,8 @@
-import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
+import type { InteractionVerb, PageSnapshot } from '@pawge/contracts';
+import { createFakeLocomotion, createFakePuppet, createFakeWorld, createSnapshot, defaultPlatforms, platform, withPlatform } from '@pawge/testkit';
 import { REACTION_MIN_INTERVAL_SEC, SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
-import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, AUTO_RETRY_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, REACTION_AFTER_AUTO_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { describe, expect, it, vi } from 'vitest';
+import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, AUTO_RETRY_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, pickTarget, REACTION_AFTER_AUTO_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -478,6 +479,40 @@ describe('等到达', () => {
     // 0.2 秒起步，走 0.5 秒：不早于 0.7 秒到达
     expect(got[0]?.[0]).toBeGreaterThanOrEqual(0.7 - 1e-6);
   });
+
+  it('上一出还倒挂在那儿不动，访客点了就地演的：先叫身子爬回去，站稳了才接着演，不挂着演', async () => {
+    const fw = createFakeWorld();
+    let state: ReturnType<ReturnType<typeof createFakeLocomotion>['getState']> = { ...createFakeLocomotion(fw).getState(), stance: 'climbing', anchorPlatformId: null, inTransit: false };
+    let left = Infinity;
+    // 挂着不动，收到停下的指令才花 1 秒爬回台面
+    const loco = {
+      ...createFakeLocomotion(fw),
+      getState: () => state,
+      abortTransit() {
+        left = 1;
+        state = { ...state, inTransit: true };
+      },
+    };
+    const got: string[] = [];
+    const s = testSkill('here', {
+      target: null,
+      execute: async (ctx) => {
+        ctx.setStage('windup');
+        await ctx.waitSeconds(0.3);
+        got.push(state.stance);
+      },
+    });
+    const runner = new SkillRunner({ skills: [s], locomotion: loco, puppet: () => createFakePuppet(), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'here', origin: 'user' }, fw.world, fw.snapshot, state)).toBe('started');
+    for (let t = 0; t < 3; t += DT) {
+      fw.advance(DT);
+      runner.step(DT, fw.world, fw.snapshot, state);
+      left -= DT;
+      if (left <= 0) state = { ...state, stance: 'grounded', inTransit: false };
+      await flushMicrotasks();
+    }
+    expect(got).toEqual(['grounded']);
+  });
 });
 
 describe('接触标记与目标选择', () => {
@@ -515,10 +550,67 @@ describe('接触标记与目标选择', () => {
     expect(r.runner.candidates('nope', r.fw.world, r.fw.snapshot, r.loco.getState())).toEqual([]);
   });
 
+  describe('总在最前面的条（手机标签栏、Cookie 横幅）盖着的地方', () => {
+    const bar = { x: 0, y: 700, width: 1280, height: 100 };
+    const snapshot = createSnapshot({
+      platforms: [
+        ...defaultPlatforms(1280, 800),
+        platform('tabs', bar, { isFixed: true }),
+        platform('in-tabs', { x: 40, y: 720, width: 200, height: 40 }, { isFixed: true }),
+        platform('peeking', { x: 300, y: 640, width: 300, height: 140 }),
+        platform('tucked', { x: 700, y: 710, width: 300, height: 80 }),
+        platform('sliver', { x: 1040, y: 675, width: 200, height: 70 }),
+        platform('line', { x: 300, y: 684, width: 300, height: 26 }),
+        platform('below', { x: 700, y: 900, width: 300, height: 80 }),
+      ],
+      occluders: [{ id: id('tabs'), scrollParentId: null, rect: bar, borderRadius: 0, zOrder: 50, alwaysFront: true }],
+    });
+    const offered = (verbs: readonly InteractionVerb[], userTargeting = true, snap: PageSnapshot = snapshot): string[] => {
+      const r = rig([testSkill('s', { verbs, meta: { userTargeting } })], { snapshot: snap });
+      return r.runner.candidates('s', r.fw.world, snap, r.loco.getState()).flatMap((c) => (c.ok === true ? [c.id] : []));
+    };
+
+    it.each([['mark'], ['fold', 'mark'], ['lens']] as const)('画在目标上头的（%s）：看不见的不给选，点名也不去，说一句；露着的地方够画的、窗口外面的、没有条的时候照给', (...verbs) => {
+      const now = offered(verbs);
+      for (const hidden of ['tabs', 'in-tabs', 'tucked', 'sliver']) expect(now).not.toContain(id(hidden));
+      for (const seen of ['card-a', 'peeking', 'line', 'below']) expect(now).toContain(id(seen));
+      // 别处一个也没少
+      const bare = offered(verbs, true, { ...snapshot, occluders: [] });
+      expect(now).toEqual(bare.filter((c) => !['tabs', 'in-tabs', 'tucked', 'sliver'].some((x) => c === id(x))));
+      const r = rig([testSkill('s', { verbs, meta: { userTargeting: true } })], { snapshot });
+      expect(r.cast({ skillId: 's', targetId: id('tabs'), origin: 'user' })).toBe('rejected');
+      expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.noTarget')).toBe(true);
+    });
+
+    it('自己落上去的（纸飞机）、动网页自己元素的、在自己身上演的：照给', () => {
+      for (const c of [offered([]), offered(['tilt']), offered(['mark'], false)]) expect(c).toContain(id('tabs'));
+    });
+
+    it('技能自己挑目标：不挑盖着的', () => {
+      const r = rig([]);
+      const at = { ...r.loco.getState(), x: 850, y: 700, anchorPlatformId: id('tabs') };
+      expect(['tabs', 'in-tabs', 'tucked', 'sliver'].map(id)).not.toContain(pickTarget(['mark'], snapshot, at, { allowAnchored: true }).targetId);
+      expect(pickTarget(['mark'], { ...snapshot, occluders: [] }, at, { allowAnchored: true, filter: (p) => p.id === id('tabs') }).targetId).toBe(id('tabs'));
+      expect(pickTarget(['mark'], snapshot, at, { allowAnchored: true, filter: (p) => p.id === id('tabs') }).targetId).toBeNull();
+    });
+  });
+
   it('点播指定的目标不合法：摊手并说明', () => {
     const r = rig([testSkill('p', { verbs: ['pluck'] })]);
     expect(r.cast({ skillId: 'p', targetId: id('code'), origin: 'user' })).toBe('rejected');
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.noTarget')).toBe(true);
+  });
+
+  it('技能自己说得出为什么不行、宠物词典里也有这句：就说这句', () => {
+    for (const known of [true, false]) {
+      const fw = createFakeWorld();
+      const loco = createFakeLocomotion(fw);
+      const s = testSkill('p', { verbs: ['pluck'], canTarget: () => ({ reasonKey: 'reason.words' }) });
+      const runner = new SkillRunner({ skills: [s], locomotion: loco, puppet: () => createFakePuppet(), hasLine: (k) => known && k === 'reason.words', now: () => fw.nowMs() });
+      const target = fw.snapshot.platforms.find((p) => p.semantic === 'heading')?.id ?? id('heading');
+      expect(runner.cast({ skillId: 'p', targetId: target, origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('rejected');
+      expect(fw.bubbles.find((b) => b !== 'hide')).toMatchObject({ key: known ? 'reason.words' : 'kit.skill.noTarget' });
+    }
   });
 
   it('宠物词典有 line.skill.* 时优先说角色化台词，{verb} 取宠物的动词名', () => {
@@ -603,5 +695,28 @@ describe('接触标记与目标选择', () => {
       return r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.outOfReach');
     };
     expect([await said('user'), await said('auto')]).toEqual([true, false]);
+  });
+
+  it('推掉访客点的，那句回话不是可省的闲话：头顶压着字也得说；技能名、“稍等”这些照旧可省', async () => {
+    const gaveUp = testSkill('gave-up', {
+      execute: async (ctx) => {
+        ctx.setStage('approach');
+        await ctx.waitSeconds(0.2);
+      },
+    });
+    const r = rig([gaveUp, testSkill('nowhere', { score: 0 }), testSkill('busy', { meta: { cooldownSec: 5 } })]);
+    const show = vi.spyOn(r.fw.world.bubble, 'show');
+    r.cast({ skillId: 'gave-up', origin: 'user' });
+    await r.run(1);
+    r.cast({ skillId: 'nowhere', origin: 'user' });
+    await r.run(0.1);
+    r.cast({ skillId: 'busy', origin: 'user' });
+    r.cast({ skillId: 'busy', origin: 'user' });
+    // asked：网页滚得它出了窗口，回话跟着收起
+    expect(show.mock.calls.map(([, , o]) => [o.key, o.optional === true, o.asked === true])).toEqual([
+      ['kit.skill.outOfReach', false, true],
+      ['kit.skill.noTarget', false, true],
+      ['kit.skill.wait', true, false],
+    ]);
   });
 });

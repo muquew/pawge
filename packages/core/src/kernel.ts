@@ -20,6 +20,7 @@ import type {
   PetPeerInfo,
   PetSkillMeta,
   PetWorld,
+  PickCandidate,
   PresenceAdapter,
   Rect2D,
   RoamingHandoffBundle,
@@ -55,6 +56,8 @@ type EmitStatePatch = Parameters<PetWorld['emitState']>[0];
 export const PICK_TARGET_TIMEOUT_MS = 8000;
 /** 选目标时，露在窗口里的部分占到这么多的框不给选 */
 const PICK_MAX_SHARE = 0.6;
+/** 能选的框露出来不到这么多（CSS px，框本来就更小的按整个算），访客看不见也点不中，不算画面里有 */
+const PICK_MIN_SEEN_PX = 12;
 /** 跳闸提示气泡时长 */
 const FAULT_BUBBLE_MS = 6000;
 /** 首次引导气泡时长 */
@@ -62,6 +65,9 @@ const HINT_BUBBLE_MS = 6000;
 /** 气泡挑位置时看锚点左右、上方多远的字（手机气泡最宽 208px，左右再挪半个气泡） */
 const BUBBLE_REACH_X = 220;
 const BUBBLE_REACH_Y = 90;
+/** 非说不可的话还能放到身子两边、脚下：看身子四周多远的字（桌面气泡最宽 240px，加上离身子的空） */
+const BUBBLE_AROUND_X = 260;
+const BUBBLE_AROUND_Y = 100;
 const BUBBLE_CONTROL_MAX_PX = 80;
 /** 窄于此宽度（CSS px）：引导停留更短，气泡也按窄的估 */
 const HINT_NARROW_PX = 600;
@@ -82,6 +88,10 @@ const HELLO_LINE = 'line.hello.first';
 const OWN_HINT_LINES: ReadonlySet<string> = new Set(['line.hint.first', 'line.hint.firstTouch']);
 /** 等它自己开口最多等这么久；它一直没说（早就见过面、访客一直在打字），就由内核来提示 */
 const OWN_INTRO_MS = 20_000;
+/** 内核自己的操作提示 */
+const KERNEL_HINT_LINES: ReadonlySet<string> = new Set(['onboarding.hint', 'onboarding.hintTouch']);
+/** 操作提示是访客没问就冒出来的，正赶上他头一回打量这一页：离按钮、链接、字都至少这么远，边角也不碰 */
+const HINT_CLEAR_PX = 6;
 
 /**
  * 头顶一带挤满了字：一个 w 宽的气泡（尾巴还够得着锚点、不出视口）左右怎么挪都会压到 keepOff 里的字。
@@ -98,6 +108,21 @@ function crowdedAbove(keepOff: ReadonlyArray<Rect2D>, x: number, y: number, w: n
   return !starts.some((l) => spans.every(([a, b]) => b <= l || a >= l + w));
 }
 
+/** 气泡可能盖到的那一带：锚点上方；给了身子的（非说不可的话）连身子两边、脚下 */
+function bubbleZone(x: number, y: number, body: Rect2D | undefined): (r: Rect2D) => boolean {
+  const left = Math.min(x - BUBBLE_REACH_X, body ? body.x - BUBBLE_AROUND_X : x);
+  const right = Math.max(x + BUBBLE_REACH_X, body ? body.x + body.width + BUBBLE_AROUND_X : x);
+  const bottom = body ? body.y + body.height + BUBBLE_AROUND_Y : y;
+  return (r) => r.x < right && r.x + r.width > left && r.y < bottom && r.y + r.height > y - BUBBLE_REACH_Y;
+}
+
+/** 在正中间的空格上（没有空格的，在逗号后面）折成两行 */
+function folded(text: string): string {
+  const off = (at: number): number => Math.abs(at - text.length / 2);
+  const at = [...text.matchAll(/ |，/g)].map((m) => m.index + (m[0] === ' ' ? 0 : 1)).reduce((a, b) => (off(b) < off(a) ? b : a), 0);
+  return at === 0 ? text : `${text.slice(0, at)}\n${text.slice(at).trimStart()}`;
+}
+
 /** 气泡大概多宽：汉字约一个字号宽，西文半个多，加上左右内边距（与舞台浮层的气泡样式一致），不超过最大宽度 */
 function bubbleWidth(text: string, narrow: boolean): number {
   let w = narrow ? 22 : 24;
@@ -106,6 +131,12 @@ function bubbleWidth(text: string, narrow: boolean): number {
 }
 /** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”、6.1 第 5 条“至多每 15s 一次”） */
 const FLUSH_INTERVAL_MS = 15_000;
+/** 摸它、点它、拎它停下这么久就存一次：接着点链接去别的网站，这几下也不白摸 */
+const FLUSH_AFTER_TOUCH_MS = 2000;
+/** 主权回到本页，最多等这么久重读记忆；存储一直不答就照手里的来，不让宠物一直不出现 */
+const REREAD_MAX_MS = 400;
+/** 交出主权以前，最多等这么久把记忆存完 */
+const HANDOFF_SAVE_MAX_MS = 300;
 /** 应用型页面判定的迟滞：连续保持该时长才切换，避免闪烁 */
 const APP_LIKE_HYSTERESIS_MS = 2000;
 /** 同一会话内允许自动提供“重新召唤”的跳闸次数（蓝图 7.3：第二次跳闸后不再提供） */
@@ -179,6 +210,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #hintShown = false;
   /** 访客在这一页打开过菜单 */
   #menuOpened = false;
+  /** 菜单是为哪只宠物打开的、正替哪只宠物挑地方（开没开着、挑没挑完另问，见 choosing） */
+  #menuFor: string | null = null;
+  #pickFor: string | null = null;
   /** 最近一句可省的话是谁、什么时候说的 */
   #lastSaid: { readonly slotId: string; readonly text: string; readonly at: number } | null = null;
   #mounting: Promise<void> | null = null;
@@ -209,12 +243,16 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #appLikeSince = 0;
   #appLikeRaw = false;
   #lastFlush = 0;
+  /** 摸过、点过、拎过它，还没存：到这时存一次 */
+  #flushDue: number | null = null;
   #pick: AbortController | null = null;
   /** 等待交给宠物的入场记录（收到的交接包或同标签页接力）；拿到主权后按 petId 分配 */
   #pendingEnter: RoamingHandoffBundle | null = null;
   #presenceOff: Array<() => void> = [];
   #visitorOff: (() => void) | null = null;
   #roamingOut = false;
+  /** 主权刚回到本页，正看记忆在别处变过没有：看完宠物再上场 */
+  #rereading = false;
 
   constructor(modules: PawgeRuntimeModules, config: KernelConfig) {
     this.#modules = modules;
@@ -814,7 +852,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       hitTestSlots: (x, y) => this.#hitTest(x, y),
       hitTestTrail: (x, y) => this.#hitTrail(x, y),
       onInteraction: (slotId, event) => this.#onInteraction(slotId, event),
-      onMenuRequest: (req) => this.#openMenu(req.slotId, req.x, req.y, req.via),
+      onMenuRequest: (req) => this.#openMenu(req.slotId, req.x, req.y, req.via, req.held === true),
       onFrame: (frame) => this.#onFrame(frame),
       onViewportChange: (vp) => this.#onViewport(vp),
       onLifecycle: (ev) => this.#onLifecycle(ev),
@@ -869,6 +907,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (slot.interactions.length >= INTERACTION_QUEUE_CAP) slot.interactions.shift();
     slot.interactions.push(event);
     slot.addressedAt = this.#frameNow;
+    slot.bubbleStale = true;
+    if (event.type !== 'hoverStart' && event.type !== 'hoverEnd') this.#flushDue = this.#frameNow + FLUSH_AFTER_TOUCH_MS;
     this.#applyTier(slot);
     const pet = slot.pet;
     const meta = slot.meta;
@@ -921,8 +961,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 第 5 步：浮层与节流落盘
     this.#expireBubbles(frame.nowMs);
     this.#followBubbles(rt);
-    if (frame.nowMs - this.#lastFlush >= FLUSH_INTERVAL_MS) {
+    if (frame.nowMs - this.#lastFlush >= FLUSH_INTERVAL_MS || (this.#flushDue !== null && frame.nowMs >= this.#flushDue)) {
       this.#lastFlush = frame.nowMs;
+      this.#flushDue = null;
       void this.#flushAll();
     }
   }
@@ -1076,7 +1117,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const primary = rt.presence?.isPrimaryActive ?? true;
     if (primary === this.#primary) {
       // 移交没有成行（接收方中途关闭等）而主权又回到本页：走出去的宠物原路走回
-      if (primary && !this.#roamingOut && this.#pendingEnter === null && [...this.#slots.values()].some((s) => s.roamedOut)) this.#applyEnters();
+      if (primary && !this.#roamingOut && !this.#rereading && this.#pendingEnter === null && [...this.#slots.values()].some((s) => s.roamedOut)) this.#applyEnters();
       return;
     }
     this.#primary = primary;
@@ -1089,11 +1130,51 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       for (const s of this.#slots.values()) this.#hideBubble(s);
     }
     this.#syncPerception();
+    if (primary) void this.#comeBack(rt);
+    else this.#settlePrimary();
+  }
+
+  #settlePrimary(): void {
     for (const s of this.#slots.values()) {
       this.#applyPark(s);
       this.#applyTier(s);
     }
-    if (primary) this.#applyEnters();
+    if (this.#primary) this.#applyEnters();
+  }
+
+  /** 主权回到本页：记忆在别处变过的宠物先重读，再上场、接交接包（包里的内驱比盘上的新，后接） */
+  async #comeBack(rt: Runtime): Promise<void> {
+    const parked = [...this.#slots.values()].filter((s) => s.live && typeof s.pet?.onMemoryChanged === 'function' && typeof s.storage?.changedElsewhere === 'function');
+    if (parked.length > 0) {
+      this.#rereading = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<void>((r) => {
+        timer = setTimeout(r, REREAD_MAX_MS);
+      });
+      try {
+        await Promise.race([Promise.all(parked.map((s) => this.#reread(s))), late]);
+      } finally {
+        clearTimeout(timer);
+        this.#rereading = false;
+      }
+      if (this.#rt !== rt || !this.#primary) return;
+    }
+    this.#settlePrimary();
+  }
+
+  async #reread(slot: Slot): Promise<void> {
+    const { pet, world, storage, generation } = slot;
+    if (!pet || !world) return;
+    // 站长自己写的存储也可能当场抛错、不还 Promise：问不出来当作没变过，宠物照样上场
+    let changed: unknown = false;
+    try {
+      changed = await storage?.changedElsewhere?.();
+    } catch (err) {
+      this.#record({ level: 'warn', code: 'memory.reread', detail: describeError(err) });
+    }
+    if (changed !== true || slot.generation !== generation) return;
+    this.#record({ level: 'info', code: 'memory.reread', detail: slot.id });
+    await this.#breaker.callAsync(slot.id, 'onMemoryChanged', () => pet.onMemoryChanged?.(world), false);
   }
 
   /** 感知只在“页面可见、主权在本页、访客未暂停感知”时运行 */
@@ -1135,7 +1216,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#pendingEnter = bundle;
     if (this.#primary) {
       queueMicrotask(() => {
-        if (this.#primary) this.#applyEnters();
+        if (this.#primary && !this.#rereading) this.#applyEnters();
       });
     }
   }
@@ -1215,6 +1296,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (watched && this.command(slot, { type: 'roamExit', edge })) walking.push(slot);
     }
     this.#record({ level: 'info', code: 'presence.exit', detail: `${String(slots.length)} → ${edge}` });
+    // 接手的标签页一拿到主权就去读记忆：趁主权还在本页，先存好
+    const saved = this.#flushAll();
     this.#roamingOut = true;
     try {
       for (let i = 0; i < ROAM_EXIT_MAX_MS / ROAM_EXIT_POLL_MS; i++) {
@@ -1224,6 +1307,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     } finally {
       this.#roamingOut = false;
     }
+    await Promise.race([saved, new Promise((r) => setTimeout(r, HANDOFF_SAVE_MAX_MS))]);
     if (this.#rt !== rt) return null;
     const left = walking.filter((s) => isOffscreen(this.#boundsOf(s), rt.stage.viewport.width)).length;
     this.#record({ level: 'info', code: 'presence.left', detail: `${String(left)}/${String(slots.length)}` });
@@ -1309,6 +1393,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#menuOpened;
   }
 
+  choosing(slot: Slot): boolean {
+    return (this.#menuFor === slot.id && this.#rt?.stage.menuOpen === true) || (this.#pickFor === slot.id && this.#pick !== null);
+  }
+
   prefs(): PetWorld['prefs'] {
     const edgeOnly = this.#config.appPages === 'edge' && this.#appLike;
     const freq = this.#effectiveFrequency();
@@ -1338,7 +1426,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const s of this.#slots.values()) {
       if (s === slot || !s.live || !s.meta) continue;
       const st = s.state;
-      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds, holding: st.holding, performing: st.performing });
+      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds, holding: st.holding, landing: st.landing, performing: st.performing });
     }
     return out;
   }
@@ -1355,6 +1443,12 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 宠物自己说的操作提示：就是这一页的那一次，接着招呼说，不用再隔一会儿；已经教过（或菜单都打开过了）就不说
     const ownHint = optional && key !== undefined && OWN_HINT_LINES.has(key);
     if (ownHint && this.#hintShown) return;
+    // 四周没有干净的地方：这回不说，也不当教过了，过后由 #maybeShowHint 补上
+    if (ownHint && this.#hintCrowded(slot, x, y, text)) return;
+    // 躲在卡片后面，多半一点也看不见：招呼、操作提示等它出来再说
+    if ((ownHint || key === HELLO_LINE) && slot.state.action === 'peek') return;
+    // 正说着非说不可的话（推掉访客点播的回话、站长让它说的）：招呼、操作提示不插进来把它顶掉，别的闲话也等访客又碰了它才说
+    if (optional && !prompted && slot.bubbleAnchor !== null && !slot.bubbleOptional && (ownHint || key === HELLO_LINE || !slot.bubbleStale)) return;
     if (optional && !prompted && !ownHint && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
       if (this.#frameNow - this.#lastChatterAt < CHATTER_GAP_MS) return;
       // 头一句留给招呼和操作提示：它马上要说了，别先冒一句闲话又被提示顶掉
@@ -1377,10 +1471,15 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
     slot.bubbleOptional = optional;
-    const words = this.#bubbleKeepOff(x, y);
+    slot.bubbleLeaves = optional || (prompted && !this.#outOfSight(slot));
+    // 非说不可的话头顶不行时放到身子旁边、脚下：把身子也告诉舞台
+    const body = optional ? undefined : slot.bounds ?? undefined;
+    slot.bubbleClear = ownHint || (key !== undefined && KERNEL_HINT_LINES.has(key)) ? HINT_CLEAR_PX : 0;
+    const words = this.#bubbleKeepOff(x, y, body, slot.bubbleClear);
     slot.bubbleWords = placesKey(words);
+    slot.bubbleStale = false;
     slot.bubbleUntil = this.#frameNow + durationMs;
-    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...words, ...this.#peerBodies(slot, x, y)], optional }, this.#peerAnchors(slot));
+    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...words, ...this.#peerBodies(slot, x, y, body)], optional, body }, this.#peerAnchors(slot));
   }
 
   /** 身子（头到脚）露在可见区里的不到三分之一 */
@@ -1397,24 +1496,26 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
    * 锚点上方一带的同伴身子：气泡不盖在另一只脸上。左右和头顶各让进去一点（丝带、尾巴、回形针晃来晃去，
    * 擦着边不算盖住）
    */
-  #peerBodies(slot: Slot, x: number, y: number): Rect2D[] {
+  #peerBodies(slot: Slot, x: number, y: number, body?: Rect2D): Rect2D[] {
     const out: Rect2D[] = [];
+    const near = bubbleZone(x, y, body);
     for (const s of this.#slots.values()) {
       const b = s === slot || !s.live ? null : s.bounds;
       if (!b) continue;
       const r = { x: b.x + b.width * 0.12, y: b.y + b.height * 0.08, width: b.width * 0.76, height: b.height * 0.92 };
-      if (r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y) out.push(r);
+      if (near(r)) out.push(r);
     }
     return out;
   }
 
-  /** 锚点上方一带的字、标题、按钮和留白区：气泡挑位置时尽量别压住它们（有外框的卡片本身不算，气泡本来就浮在卡片上） */
-  #bubbleKeepOff(x: number, y: number): Rect2D[] {
+  /** 锚点上方一带（给了身子的，连它四周）的字、标题、按钮和留白区：气泡挑位置时尽量别压住它们（有外框的卡片本身不算，气泡本来就浮在卡片上）。clear：每一块四周再让出这么多 */
+  #bubbleKeepOff(x: number, y: number, body?: Rect2D, clear = 0): Rect2D[] {
     const snap = this.#snapshot;
     if (!snap) return [];
     // 整块画布的单屏应用里它就站在画布前面，气泡没有别处可去：身后那张画面不算
     const behind = (r: Rect2D): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height && snap.backdrops?.some((b) => b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height) === true;
-    const near = (r: Rect2D): boolean => r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y && !behind(r);
+    const inZone = bubbleZone(x, y, body);
+    const near = (r: Rect2D): boolean => inZone(r) && !behind(r);
     const out: Rect2D[] = [];
     for (const p of snap.platforms) {
       // 按钮、链接算；整张卡片做成的大链接不算（气泡浮在卡片上和浮在别的卡片上一样）
@@ -1427,7 +1528,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 吸顶的页头盖在宠物前面，气泡却画在最上层：不让开就压住导航
     for (const o of snap.occluders) if (o.alwaysFront && near(o.rect)) out.push(o.rect);
     for (const z of snap.avoidZones) if (z.reason !== 'video' && near(z.rect)) out.push(z.rect);
-    return out.slice(0, 48);
+    const kept = out.slice(0, body ? 96 : 48);
+    return clear === 0 ? kept : kept.map((r) => ({ x: r.x - clear, y: r.y - clear, width: r.width + clear * 2, height: r.height + clear * 2 }));
   }
 
   hideBubble(slot: Slot): void {
@@ -1446,8 +1548,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const s of this.#slots.values()) {
       const a = s.bubbleAnchor;
       if (a === null || !s.live) continue;
-      // 说着说着走出画、被滚走：可省的跟着收起
-      if (s.bubbleOptional && this.#outOfSight(s)) {
+      // 说着说着走出画、被滚走：可省的、给访客的回话跟着收起，窗口边上不留没有主人的气泡
+      if (s.bubbleLeaves && this.#outOfSight(s)) {
         this.#hideBubble(s);
         continue;
       }
@@ -1457,12 +1559,14 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const bodies = s.bubbleOptional ? this.#peerBodies(s, x, y) : [];
       const still = Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5 && bodies.length === 0;
       if (still && !s.bubbleOptional) continue;
-      const words = this.#bubbleKeepOff(x, y);
+      const body = s.bubbleOptional ? undefined : s.bounds ?? undefined;
+      // 操作提示挑地方时四周多让一圈，说起来以后只留一半：喘口气、抬抬头就碰到那一圈的，不至于没读完就收了
+      const words = this.#bubbleKeepOff(x, y, body, s.bubbleClear / 2);
       const key = placesKey(words);
       if (still && key === s.bubbleWords) continue;
       s.bubbleWords = key;
       s.bubbleAnchor = { x, y };
-      rt.stage.moveBubble(s.id, x, y, [...words, ...bodies]);
+      rt.stage.moveBubble(s.id, x, y, [...words, ...bodies], body);
     }
   }
 
@@ -1493,6 +1597,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (patch.y !== undefined && Number.isFinite(patch.y)) st.y = patch.y;
     if (patch.facing !== undefined) st.facing = patch.facing;
     st.holding = patch.holding ?? null;
+    st.landing = patch.landing ?? null;
     if (patch.safetyAck !== undefined) slot.compliance.acknowledge(patch.safetyAck);
     if (patch.skillEvent !== undefined) st.performing = patch.skillEvent.stage === 'start';
     if (patch.skillEvent !== undefined && slot.meta) this.#events.emit('skill', { slotId: slot.id, petId: slot.meta.id, skillId: patch.skillEvent.skillId, stage: patch.skillEvent.stage });
@@ -1528,8 +1633,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   #maybeShowHint(slot: Slot): void {
-    // 正演着把戏（访客一来就点了一个）：看完再说
-    if (!slot.hintPending || slot.state.stance !== 'grounded' || slot.state.performing || this.#outOfSight(slot)) return;
+    // 正演着把戏（访客一来就点了一个）：看完再说。正说着别的（那个把戏它演不成，刚回了一句）也等说完，不把那句顶掉
+    if (!slot.hintPending || slot.state.stance !== 'grounded' || slot.state.performing || slot.bubbleAnchor !== null || this.#outOfSight(slot)) return;
+    // 躲在卡片后面：光秃秃的上沿上冒出一句“点我”，不知道是谁说的。等它出来
+    if (slot.state.action === 'peek') return;
     // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
     if (this.#hintShown) {
       slot.hintPending = false;
@@ -1541,21 +1648,27 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       slot.introSince ??= this.#frameNow;
       if (this.#frameNow - slot.introSince < OWN_INTRO_MS) return;
     }
-    const b = slot.bounds;
-    const x = b ? b.x + b.width / 2 : slot.state.x;
-    const y = b ? b.y : slot.state.y;
+    const { x, y } = this.#headOf(slot);
     // 用手指点的没有右键可讲；窗口窄不等于用手指（半边屏幕、放大了的网页，手里还是鼠标）
     const vp = this.#rt?.stage.viewport;
-    const vw = vp?.visible.width ?? Infinity;
-    const narrow = vw < HINT_NARROW_PX;
-    const text = this.#i18n.t(vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint');
-    // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
-    if (crowdedAbove([...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], x, y, bubbleWidth(text, narrow), vw)) return;
+    const narrow = (vp?.visible.width ?? Infinity) < HINT_NARROW_PX;
+    const key = vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint';
+    const line = this.#i18n.t(key);
+    // 头顶挤满字（气泡挪到哪儿都压字）：折成窄窄的两行还放不下，就先不说，等它站到空一点的地方
+    const text = [line, folded(line)].find((t) => !this.#hintCrowded(slot, x, y, t));
+    if (text === undefined) return;
     slot.hintPending = false;
     this.#saveOnboarding(slot);
     this.#hintShown = true;
     // 说的时候不压字；之后跟着宠物走到字上就收起（不再挪来挪去地压着正文）
-    this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true, true);
+    this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true, true, true, key);
+  }
+
+  /** 操作提示在它头顶放不下：左右怎么挪都会碰到按钮、链接、字 */
+  #hintCrowded(slot: Slot, x: number, y: number, text: string): boolean {
+    const vw = this.#rt?.stage.viewport.visible.width ?? Infinity;
+    const width = Math.max(...text.split('\n').map((l) => bubbleWidth(l, vw < HINT_NARROW_PX)));
+    return crowdedAbove([...this.#bubbleKeepOff(x, y, undefined, HINT_CLEAR_PX), ...this.#peerBodies(slot, x, y)], x, y, width, vw);
   }
 
   #introducesItself(slot: Slot): boolean {
@@ -1566,7 +1679,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————
 
-  #openMenu(slotId: string | null, x: number, y: number, via: 'pointer' | 'keyboard'): void {
+  #openMenu(slotId: string | null, x: number, y: number, via: 'pointer' | 'keyboard', held = false): void {
     const rt = this.#rt;
     if (!rt) return;
     // 主权在别的标签页时宠物不在这里：菜单只给“它在别处 / 叫它过来”与设置
@@ -1574,6 +1687,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 菜单都打开了，“右键点我”就不用再说；正说着的收起来，不挡着菜单
     this.#hintShown = true;
     this.#menuOpened = true;
+    this.#menuFor = slot?.id ?? null;
     for (const s of this.#slots.values()) {
       if (s.hintPending) {
         s.hintPending = false;
@@ -1582,7 +1696,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (s.bubbleOptional) this.#hideBubble(s);
     }
     const items: ContextMenuAction[] = buildMenu(this.#menuContext(), slot);
-    rt.stage.openMenu(x, y, items, { theme: this.#theme(), via });
+    // 手指按着它打开的：菜单让开它的身子。鼠标右键照各家菜单的样子，就开在指针那儿
+    rt.stage.openMenu(x, y, items, { theme: this.#theme(), via, keepOff: held && slot ? this.#figureOf(slot) ?? undefined : undefined });
   }
 
   #menuContext(): MenuContext {
@@ -1675,8 +1790,28 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #notice(slot: Slot, key: 'memory.import.done' | 'memory.import.invalid' | 'memory.cleared' | 'skill.wait' | 'menu.skill.noTarget' | 'menu.skill.blocked'): void {
     const target = this.#slots.get(slot.id);
     if (!target) return;
-    const b = target.bounds;
-    this.showBubble(target, b ? b.x + b.width / 2 : target.state.x, b ? b.y : target.state.y, this.#i18n.t(key), undefined, 2500);
+    const { x, y } = this.#headOf(target);
+    this.showBubble(target, x, y, this.#i18n.t(key), undefined, 2500);
+  }
+
+  /**
+   * 内核自己说的话挂在哪：宠物报得出头在哪就用它（书签精灵头上还别着回形针，比碰撞框高一截；拿框的上沿弹出来，
+   * 下一帧跟到头上时猛地往上一跳，正好压着字的当场又收起），不然用框的上沿正中
+   */
+  #headOf(slot: Slot): { readonly x: number; readonly y: number } {
+    const pet = slot.pet;
+    const head = pet?.getBubbleAnchor ? this.#breaker.call(slot.id, 'getBubbleAnchor', () => pet.getBubbleAnchor?.() ?? null) : null;
+    if (head !== null && head !== FAULT) return head;
+    const b = slot.bounds;
+    return b ? { x: b.x + b.width / 2, y: b.y } : { x: slot.state.x, y: slot.state.y };
+  }
+
+  /** 菜单、选地方的提示要让开的整只宠物：碰撞框往上带到头顶（连头上别的回形针） */
+  #figureOf(slot: Slot): Rect2D | null {
+    const b = slot.bounds;
+    if (!b) return null;
+    const top = Math.min(b.y, this.#headOf(slot).y);
+    return { x: b.x, y: top, width: b.width, height: b.y + b.height - top };
   }
 
   #petName(slot: Slot): string {
@@ -1729,8 +1864,41 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const world = slot.world;
     if (!slot.live || !pet?.onDirectorCommand || !world) return false;
     slot.addressedAt = this.#frameNow;
+    slot.bubbleStale = true;
     const r = this.#breaker.call(slot.id, 'onDirectorCommand', () => pet.onDirectorCommand?.(cmd, world) ?? false);
     return r === true;
+  }
+
+  /** 这个把戏此刻在画面里能选哪些地方演；一个能选的都看不见就是空的 */
+  #pickable(slot: Slot, pet: PetModule, skillId: string): ReadonlyArray<PickCandidate> {
+    const rt = this.#rt;
+    if (!rt) return [];
+    const cands = this.#breaker.call(slot.id, 'getTargetCandidates', () => pet.getTargetCandidates?.(skillId) ?? []);
+    if (cands === FAULT) return [];
+    const snap = this.snapshot();
+    const withRects = cands.flatMap((c) => {
+      const p = snap.platforms.find((x) => x.id === c.id);
+      if (!p) return [];
+      const ok: true | { readonly reason: string } = c.ok === true ? true : { reason: (slot.meta && petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, c.ok.reasonKey)) ?? this.#i18n.t('menu.skill.blocked') };
+      return [{ id: c.id, rect: p.rect, ok, isFixed: p.isFixed }];
+    });
+    // 占了大半个窗口的框（整页外壳、一整段大版块）不给选：它把别的框都罩在里面，访客也没有空白处可点来取消。只剩它们时照给
+    const vis = rt.stage.viewport.visible;
+    const share = (r: Rect2D): number => {
+      const w = Math.min(r.x + r.width, vis.x + vis.width) - Math.max(r.x, vis.x);
+      const h = Math.min(r.y + r.height, vis.y + vis.height) - Math.max(r.y, vis.y);
+      return (Math.max(0, w) * Math.max(0, h)) / Math.max(1, vis.width * vis.height);
+    };
+    // 能选的一个都不在画面里（都在窗口上面、下面）：框一个也看不见，叫访客点哪儿都没有用，直说这里没有合适的，不替他滚网页
+    const seen = (c: { readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }): boolean => {
+      const { rect: r } = c;
+      const w = Math.min(r.x + r.width, vis.x + vis.width) - Math.max(r.x, vis.x);
+      const h = Math.min(r.y + r.height, vis.y + vis.height) - Math.max(r.y, vis.y);
+      return c.ok === true && w >= Math.min(r.width, PICK_MIN_SEEN_PX) && h >= Math.min(r.height, PICK_MIN_SEEN_PX);
+    };
+    if (!withRects.some(seen)) return [];
+    const handy = withRects.filter((c) => share(c.rect) <= PICK_MAX_SHARE);
+    return handy.some(seen) ? handy : withRects;
   }
 
   /** 技能点播调用链（蓝图 5.8 第二部分第 3 条）：候选 -> 舞台选目标 -> castSkill 指令 */
@@ -1747,35 +1915,19 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (target !== null || meta.userTargeting !== true) {
       return this.command(slot, { type: 'castSkill', skillId, targetId: target ?? undefined, origin: 'user' });
     }
-    const cands = this.#breaker.call(slot.id, 'getTargetCandidates', () => pet.getTargetCandidates?.(skillId) ?? []);
-    if (cands === FAULT) return false;
-    const snap = this.snapshot();
-    const withRects = cands.flatMap((c) => {
-      const p = snap.platforms.find((x) => x.id === c.id);
-      if (!p) return [];
-      const ok: true | { readonly reason: string } = c.ok === true ? true : { reason: (slot.meta && petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, c.ok.reasonKey)) ?? this.#i18n.t('menu.skill.blocked') };
-      return [{ id: c.id, rect: p.rect, ok, isFixed: p.isFixed }];
-    });
-    // 占了大半个窗口的框（整页外壳、一整段大版块）不给选：它把别的框都罩在里面，访客也没有空白处可点来取消。只剩它们时照给
-    const vis = rt.stage.viewport.visible;
-    const share = (r: Rect2D): number => {
-      const w = Math.min(r.x + r.width, vis.x + vis.width) - Math.max(r.x, vis.x);
-      const h = Math.min(r.y + r.height, vis.y + vis.height) - Math.max(r.y, vis.y);
-      return (Math.max(0, w) * Math.max(0, h)) / Math.max(1, vis.width * vis.height);
-    };
-    const handy = withRects.filter((c) => share(c.rect) <= PICK_MAX_SHARE);
-    const offered = handy.some((c) => c.ok === true && share(c.rect) > 0) ? handy : withRects;
-    if (!withRects.some((c) => c.ok === true)) {
+    const offered = this.#pickable(slot, pet, skillId);
+    if (offered.length === 0) {
       this.#notice(slot, 'menu.skill.noTarget');
       return false;
     }
     this.#pick?.abort();
     const ac = new AbortController();
     this.#pick = ac;
+    this.#pickFor = slot.id;
     const gen = slot.generation;
     let picked: EntityId | null;
     try {
-      picked = await rt.stage.pickTarget(offered, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: snap.viewport.theme });
+      picked = await rt.stage.pickTarget(offered, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: this.snapshot().viewport.theme, avoid: this.liveSlots().flatMap((s) => this.#figureOf(s) ?? []), again: () => (slot.pet === pet && slot.generation === gen ? this.#pickable(slot, pet, skillId) : []) });
     } catch (err) {
       this.#record({ level: 'warn', code: 'stage.pickTarget', detail: describeError(err) });
       picked = null;
@@ -1857,6 +2009,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           this.#breaker.call(slot.id, 'onResetMemory', () => pet.onResetMemory?.());
           slot.hintPending = false;
           slot.badge = false;
+          // 重新认识的那句招呼是访客刚要来的，不跟平日的闲话一起排队
+          slot.addressedAt = this.#frameNow;
         }
       }
     }
@@ -1897,8 +2051,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const h of [...slot.flushHandlers]) await this.#breaker.callAsync(slot.id, 'onFlush', () => h());
   }
 
+  /** 一起存，不排队：切走标签页时主权马上就没了，排在后面的那只会存不进去 */
   async #flushAll(): Promise<void> {
-    for (const slot of [...this.#slots.values()]) if (slot.live) await this.#flushSlot(slot);
+    await Promise.all([...this.#slots.values()].filter((s) => s.live).map((s) => this.#flushSlot(s)));
   }
 
   // ———————————————————— 诊断与状态 ————————————————————

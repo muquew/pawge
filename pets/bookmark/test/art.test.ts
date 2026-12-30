@@ -1,13 +1,14 @@
-import type { PuppetAdapter } from '@pawge/contracts';
+import type { PuppetAdapter, PuppetFrameInput } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
-import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
+import { createFakeSkillContext, createFakeWorld, createRecordingContext2D, createSnapshot, describePuppetConformance, frameInput, platform, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { FOLD_SEC, UNFOLD_SEC } from '../src/art/body.js';
 import { onCard, solve, type Figure } from '../src/art/figure.js';
 import { evalPose, POSE_NAMES, timing } from '../src/art/poses.js';
 import { ribbonPath } from '../src/art/ribbon.js';
-import { blendRig, mirrored, type Rig } from '../src/art/rig.js';
-import { BOOKMARK_CHARACTER, createBookmarkPuppet } from '../src/index.js';
+import { blendRig, mirrored, REST, type Rig } from '../src/art/rig.js';
+import { throughEdge } from '../src/art/slot.js';
+import { BOOKMARK_CHARACTER, createBookmarkPuppet, createBookmarkSkills } from '../src/index.js';
 
 const character = BOOKMARK_CHARACTER;
 
@@ -101,6 +102,26 @@ describe('书签精灵的躯体', () => {
     for (let i = 0; i < 60; i++) p.step(1 / 60, frameInput('idle'));
     expect(fly(0, -200, 1, Math.ceil(FOLD_SEC * 60) + 1).width).toBeCloseTo(level.width, 0);
     p.dispose();
+  });
+
+  it('纸飞机落下来贴着卡片滑的那一小段：机身放低挨着卡片，和停着时一样，不悬在上面几像素', () => {
+    // 机身最高处离卡片多高：落下来 0.12 秒以后，还在滑（vx）和已经停住的
+    const top = (vx: number): { flying: number; down: number } => {
+      const p = create();
+      p.mount(TEST_VIEWPORT);
+      const step = (pose: string, sec: number, over: Parameters<typeof frameInput>[1]): number => {
+        for (let i = 0; i < Math.round(sec * 60); i++) p.step(1 / 60, frameInput(pose, over));
+        return p.getBounds()?.height ?? 0;
+      };
+      step('x-plane', FOLD_SEC + 0.1, {});
+      const flying = step('x-plane', 0.5, { vx: 320, vy: 10, groundDistancePx: 40 });
+      const down = step('land', 0.12, { vx });
+      p.dispose();
+      return { flying, down };
+    };
+    const { flying, down } = top(220);
+    expect(down).toBeLessThan(flying - 4);
+    expect(Math.abs(down - top(0).down)).toBeLessThan(1);
   });
 
   it('能力声明合规，每个姿态（含回退）都画出非空包围盒', () => {
@@ -246,6 +267,364 @@ describe('动作：脚踩得住，手脚不脱节，转身不跳', () => {
       const other = mirrored(half);
       for (const k of ['x', 'lean', 'bend', 'nA', 'nB', 'fA', 'fB', 'nFx', 'fFx', 'nFy', 'fFy', 'clip'] as const) expect(half[k], `${pose} ${k}`).toBeCloseTo(other[k], 6);
       expect(half.yaw).toBeCloseTo(0, 6);
+    }
+  });
+});
+
+/** 一张画布上的书签精灵：脚在 FEET，一帧一帧走，看得到画出来的像素 */
+const FEET = { x: 160, y: 170 };
+const STAGE = { width: 320, height: 260 };
+
+interface Look {
+  /** 碰撞框的顶比脚底高多少 */
+  readonly tall: number;
+  /** 碰撞框的底比脚底低多少 */
+  readonly under: number;
+  /** 画出来的最高一行 */
+  readonly top: number;
+  /** 丝带的像素 */
+  readonly coral: number;
+  /** 脚底线以下的像素 */
+  readonly below: number;
+  /** 脚底线往上一截里，墨线往左、往右最远到哪 */
+  readonly left: number;
+  readonly right: number;
+}
+
+function studio(roomBelow = STAGE.height - FEET.y): { step: (pose: string, over?: Partial<PuppetFrameInput>, sec?: number) => void; look: () => Look } {
+  const canvas = document.createElement('canvas');
+  canvas.width = STAGE.width;
+  canvas.height = STAGE.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('2d');
+  const viewport = { ...TEST_VIEWPORT, visible: { x: 0, y: 0, width: STAGE.width, height: FEET.y + roomBelow } };
+  const p = create();
+  p.mount(viewport);
+  return {
+    step(pose, over = {}, sec = 1 / 60) {
+      for (let i = 0; i < Math.max(1, Math.round(sec * 60)); i++) p.step(1 / 60, frameInput(pose, { ...FEET, ...over }));
+    },
+    look() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, STAGE.width, STAGE.height);
+      p.render2D?.(ctx, viewport);
+      const px = ctx.getImageData(0, 0, STAGE.width, STAGE.height).data;
+      let top = STAGE.height;
+      let coral = 0;
+      let below = 0;
+      let left = 0;
+      let right = 0;
+      for (let i = 0; i < STAGE.width * STAGE.height; i++) {
+        const [r, g, b] = [px[i * 4] ?? 0, px[i * 4 + 1] ?? 0, px[i * 4 + 2] ?? 0];
+        if (r + g + b > 700) continue;
+        const y = Math.floor(i / STAGE.width);
+        top = Math.min(top, y);
+        if (r - b > 90) coral++;
+        if (r + g + b < 200 && y < FEET.y - 2 && y >= FEET.y - 32) {
+          left = Math.max(left, FEET.x - (i % STAGE.width));
+          right = Math.max(right, (i % STAGE.width) - FEET.x);
+        }
+        if (y > FEET.y + 1) below++;
+      }
+      const box = p.getBounds();
+      if (!box) throw new Error('没有包围盒');
+      return { tall: FEET.y - box.y, under: box.y + box.height - FEET.y, top, coral, below, left, right };
+    },
+  };
+}
+
+/** 先摆好 `from` 两秒半，再换成 `to`，之后每一帧长什么样 */
+function filmed(from: string, to: string, frames: number, over: (i: number) => Partial<PuppetFrameInput> = () => ({})): Look[] {
+  const s = studio();
+  s.step(from, {}, 2.5);
+  return Array.from({ length: frames }, (_, i) => {
+    s.step(to, over(i));
+    return s.look();
+  });
+}
+
+describe('卡片里和坐着的样子：起身、下去、被拎走，都是一个完整的身子', () => {
+  it('从卡片里出来、坐着躺着站起来，都要花一点时间；被戳、被拎、跳起来还是立刻', () => {
+    const up = (from: string, to: string, frame: number): number => {
+      const all = filmed(from, to, 60);
+      const [first, last] = [all[0]?.tall ?? 0, all.at(-1)?.tall ?? 0];
+      return ((all[frame]?.tall ?? 0) - first) / (last - first);
+    };
+    for (const [from, sec] of [['x-standInCard', 0.5], ['x-sleepInCard', 0.55], ['sit', 0.36], ['read', 0.38]] as const) {
+      expect(up(from, 'idle', 12), `${from} 0.2 秒`).toBeLessThan(0.8);
+      expect(up(from, 'idle', Math.ceil(sec * 60) + 2), `${from} 站好`).toBeGreaterThan(0.95);
+    }
+    const quick = filmed('x-standInCard', 'x-poked', 60);
+    expect(Math.abs((quick[13]?.tall ?? 0) - (quick[15]?.tall ?? 0))).toBeLessThan(3);
+    expect(quick[13]?.tall ?? 0).toBeGreaterThan((quick[0]?.tall ?? 0) + 20);
+  });
+
+  it('丝带跟着身子一起出来、一起进去，没有哪一帧突然多出一截', () => {
+    for (const [from, to] of [['x-standInCard', 'idle'], ['idle', 'x-standInCard'], ['x-sleepInCard', 'idle']] as const) {
+      const coral = filmed(from, to, 45).map((l) => l.coral);
+      const most = Math.max(...coral.slice(1).map((c, i) => Math.abs(c - (coral[i] ?? 0))));
+      expect(most, `${from} → ${to}`).toBeLessThan(60);
+    }
+  });
+
+  it('进卡片：扶在边上的手等身子沉下去才露出来，露着的时候旁边没有胳膊；出来时先撑着边，再伸手', () => {
+    for (const from of ['idle', 'x-adjustClip']) {
+      const all = filmed(from, 'x-standInCard', 60);
+      const full = all[0]?.tall ?? 0;
+      const settled = all.at(-1);
+      const paws = all.filter((l) => l.below > 25);
+      expect(paws.length, from).toBeGreaterThan(20);
+      // 手露出来的时候身子已经下去四分之一以上，两边也不比站定以后更宽：胳膊已经收进去了
+      for (const l of paws) {
+        expect(l.tall, from).toBeLessThan(full * 0.75);
+        expect(l.left, `${from} 左`).toBeLessThanOrEqual((settled?.left ?? 0) + 2);
+        expect(l.right, `${from} 右`).toBeLessThanOrEqual((settled?.right ?? 0) + 2);
+      }
+    }
+    const out = filmed('x-standInCard', 'idle', 45);
+    // 撑着边升上去不止一点，手才松开
+    expect(Math.max(...out.filter((l) => l.below > 25).map((l) => l.tall))).toBeGreaterThan((out[0]?.tall ?? 0) + 12);
+  });
+
+  it('手从卡片边上挪到别处（看书时指着字、扶回形针），半路上胳膊是平常那么长，不直挺挺地甩出去一大截', () => {
+    const at = (pose: string, t: number): Rig => evalPose(pose, { time: t, poseTime: t, gaze: { eyeX: 0, eyeY: 0 }, input: { gaitPhase: 0 } } as unknown as Parameters<typeof evalPose>[1]);
+    /** 肩膀到手心，两只手里没按着什么的那只（按着的可以抻长一点去够） */
+    const loose = (r: Rig): number[] => {
+      const f = solve(r);
+      return ([[f.nearArm, f.nearHand, r.nPut], [f.farArm, f.farHand, r.fPut]] as const).filter(([, , put]) => put < 0.4).map(([arm, hand]) => {
+        const [a, b] = [arm.line[0] ?? hand, arm.line.at(-1) ?? hand];
+        return Math.hypot(hand[0] - (a[0] + b[0]) / 2, hand[1] - (a[1] + b[1]) / 2);
+      });
+    };
+    const usual = Math.max(...loose(REST));
+    for (const [from, to] of [['x-sleepInCard', 'read'], ['x-standInCard', 'read'], ['x-standInCard', 'x-adjustClip'], ['read', 'x-standInCard']] as const) {
+      const between = Array.from({ length: 60 }, (_, i) => loose(throughEdge(at(from, 2), at(to, 0.5), (i + 0.5) / 60)));
+      expect(between.flat().length, `${from} → ${to}`).toBeGreaterThan(5);
+      expect(Math.max(...between.flat()), `${from} → ${to}`).toBeLessThan(usual * 1.15);
+    }
+  });
+
+  it('从卡片里被拎出来：第一帧起就是整个身子，不先往下掉，也没有手留在原地', () => {
+    for (const from of ['x-standInCard', 'x-sleepInCard']) {
+      const before = filmed(from, from, 1)[0];
+      // 手抓在头上，脚底那一点跟着弹簧往下走半个身高
+      const all = filmed(from, 'dragged', 16, (i) => ({ y: FEET.y + 36 * (1 - Math.exp(-(i + 1) / 3)), vy: 200, groundDistancePx: 0 }));
+      for (const [i, l] of all.entries()) expect(l.top, `${from} ${String(i)}`).toBeLessThanOrEqual((before?.top ?? 0) + 2);
+      // 卡片边往下马上就有身子，不是一条齐齐的切口加两只手
+      expect(all[1]?.below ?? 0, from).toBeGreaterThan(120);
+    }
+  });
+
+  it('窗口下沿上没有地方垂腿：坐着、看书、打盹都是坐在地上，脚踩着那条线；下面有地方就照旧垂着', () => {
+    for (const pose of ['sit', 'read', 'x-curlSleep']) {
+      const floor = studio(0);
+      const card = studio();
+      floor.step(pose, {}, 3);
+      card.step(pose, {}, 3);
+      const [a, b] = [floor.look(), card.look()];
+      expect(b.under, pose).toBeGreaterThan(5);
+      expect(a.under, pose).toBeLessThanOrEqual(1);
+      expect(a.below, pose).toBeLessThanOrEqual(12);
+      // 抬高的是腿那么长，不是站起来
+      expect(a.tall - b.tall, pose).toBeGreaterThan(4);
+      expect(a.tall, pose).toBeLessThan(character.heightPx * 0.92);
+    }
+    const floor = studio(0);
+    floor.step('idle', {}, 1);
+    expect(floor.look().tall).toBeGreaterThan(character.heightPx * 0.95);
+  });
+});
+
+describe('拿着家伙干活的时候眼睛看着它', () => {
+  interface Glance {
+    /** 眼珠往它朝着的方向偏多少、往下偏多少（-1..1） */
+    readonly ahead: number;
+    readonly down: number;
+    /** 第几帧 */
+    readonly at: number;
+  }
+
+  /** 两只眼珠画在哪儿：照实际画的那几个圆算 */
+  function glance(p: PuppetAdapter, at: number): Glance | null {
+    const rec = createRecordingContext2D();
+    p.render2D?.(rec.ctx, TEST_VIEWPORT);
+    const pupils = rec.calls.filter((c) => c.method === 'ellipse' && c.args[2] === c.args[3] && Number(c.args[2]) > 8 && (c.args[0] !== 0 || c.args[1] !== 0));
+    if (pupils.length !== 2) return null;
+    const mean = (i: number): number => pupils.reduce((sum, c) => sum + Number(c.args[i]), 0) / 2;
+    return { ahead: mean(0) / 13, down: (-3 - mean(1)) / 11, at };
+  }
+
+  /** 真的演一遍：字在 `words` 那儿，它站在 y = 400 的一条线上。返回动手那几秒里每一帧的眼神 */
+  async function perform(id: string, words: { x: number; y: number; width: number; height: number }, from?: number, facing: -1 | 1 = 1): Promise<Glance[]> {
+    const target = platform('words', words, { semantic: 'text' });
+    const line = platform('line', { x: 300, y: 400, width: 600, height: 2 }, { semantic: 'media' });
+    const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [target, line] }) });
+    Object.assign(fw.world.domSandbox, { textLines: () => [{ x: words.x, y: words.y, width: words.width, height: 24 }] });
+    const s = createBookmarkSkills().find((x) => x.meta.id === id);
+    if (!s) throw new Error(id);
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target.id, origin: 'user' });
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const loco = fc.ctx.locomotion;
+    const go = loco.navigateToPlatform.bind(loco);
+    const state = loco.getState.bind(loco);
+    go(line.id);
+    if (from !== undefined) loco.moveToPoint(from);
+    // 够不着，只能站在线上演
+    Object.assign(loco, { navigateToPlatform: (...args: Parameters<typeof go>) => args[0] === line.id && go(...args), moveToPoint: () => false, getState: () => ({ ...state(), facing }) });
+    const st = { done: false };
+    const run = s.execute({ ...fc.ctx, puppet: p }).finally(() => {
+      st.done = true;
+    });
+    const canvas = document.createElement('canvas').getContext('2d');
+    if (!canvas) throw new Error('2d');
+    const seen: Glance[] = [];
+    for (let i = 0; i < 1800 && !st.done; i++) {
+      await fc.pump(1 / 60);
+      const { x, y } = loco.getState();
+      const pose = fc.poses.at(-1) ?? { pose: 'idle', expression: undefined };
+      p.step(1 / 60, frameInput(pose.pose, { x, y, facing, expression: pose.expression ?? 'neutral', blinkMode: 'slow' }));
+      for (const l of fc.liveLayers) l.renderForegroundProps?.(canvas, fw.world.getSnapshot(), TEST_VIEWPORT);
+      if (fc.stages.at(-1) !== 'sustain' || pose.pose !== 'x-lead') continue;
+      const g = glance(p, i);
+      if (g) seen.push(g);
+    }
+    await run;
+    p.dispose();
+    return seen;
+  }
+
+  const middle = (all: ReadonlyArray<Glance>): Glance => all[Math.floor(all.length / 2)] ?? { ahead: 0, down: 0, at: 0 };
+
+  it.each(['stamp', 'highlight', 'magnifier'])('%s：字在脚下就往下看，在头上就往上看，一点点转过去', async (id) => {
+    const below = await perform(id, { x: 500, y: 470, width: 160, height: 24 });
+    expect(below.length).toBeGreaterThan(20);
+    expect(middle(below).down).toBeGreaterThan(0.35);
+    const above = await perform(id, { x: 500, y: 180, width: 160, height: 24 });
+    expect(middle(above).down).toBeLessThan(-0.35);
+    for (const all of [below, above]) {
+      // 眨着眼的那几帧看不见眼珠，不算
+      const steps = all.slice(1).map((g, i) => (g.at - (all[i]?.at ?? 0) > 1 ? 0 : Math.hypot(g.ahead - (all[i]?.ahead ?? 0), g.down - (all[i]?.down ?? 0))));
+      expect(Math.max(...steps)).toBeLessThan(0.2);
+    }
+  });
+
+  it('划一长行：笔从一头划到另一头，眼睛跟着从一边看到另一边，朝哪边站都一样', async () => {
+    for (const facing of [1, -1] as const) {
+      const all = await perform('highlight', { x: 340, y: 470, width: 520, height: 24 }, 600, facing);
+      const side = all.map((g) => g.ahead * facing);
+      expect(Math.min(...side), String(facing)).toBeLessThan(-0.5);
+      expect(Math.max(...side), String(facing)).toBeGreaterThan(0.5);
+      expect(side.indexOf(Math.min(...side))).toBeLessThan(side.lastIndexOf(Math.max(...side)));
+    }
+  });
+});
+
+describe('用力扔出去：翻着跟头，脚先着地', () => {
+  const G = 1800;
+  const STEP = 1 / 60;
+  const mod = (deg: number): number => deg - 360 * Math.round(deg / 360);
+
+  /** 翻到第几度了：照画的时候真转的那一下算 */
+  function spin(p: PuppetAdapter): number {
+    const rec = createRecordingContext2D();
+    p.render2D?.(rec.ctx, TEST_VIEWPORT);
+    const i = rec.calls.findIndex((c, k) => c.method === 'rotate' && rec.calls[k - 1]?.method === 'translate' && rec.calls[k - 1]?.args[1] === 320);
+    return i < 0 ? 0 : (-Number(rec.calls[i]?.args[0]) * 180) / Math.PI;
+  }
+
+  interface Throw {
+    /** 松手时离地多高，往下、往旁边多快 */
+    readonly height: number;
+    readonly down: number;
+    readonly across: number;
+    /** 身子知不知道什么时候落地：'told' 说准了，'below' 只知道脚下有多高，'wrong' 以为离地还远 */
+    readonly ground?: 'told' | 'below' | 'wrong';
+    /** 飞到第几秒被接住 */
+    readonly caught?: number;
+  }
+
+  /** 拎着、扔出去、落地（或者半空被接住）：每一帧翻到第几度、是什么姿态、身子有没有陷到地底下 */
+  function thrown({ height, down, across, ground = 'told', caught }: Throw): { spin: number; pose: string; under: number }[] {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const facing = across < 0 ? -1 : 1;
+    const at = (t: number): number => 600 - height + down * t + (G / 2) * t * t;
+    const took = (Math.sqrt(down * down + 2 * G * height) - down) / G;
+    const out: { spin: number; pose: string; under: number }[] = [];
+    const see = (pose: string, over: Partial<PuppetFrameInput>): void => {
+      p.step(STEP, frameInput(pose, { facing, ...over }));
+      const b = p.getBounds();
+      out.push({ spin: spin(p), pose, under: b ? b.y + b.height - 600 : 0 });
+    };
+    for (let i = 0; i < 40; i++) p.step(STEP, frameInput('dragged', { y: at(0), facing, groundDistancePx: height }));
+    let t = STEP;
+    for (; t < Math.min(took, caught ?? Infinity); t += STEP) {
+      const far = 600 - at(t);
+      see('thrown', { y: at(t), vx: across, vy: down + G * t, groundDistancePx: ground === 'wrong' ? 4000 : far, ...(ground === 'told' ? { landsInSec: took - t } : {}) });
+    }
+    for (let i = 0; i < 30; i++) {
+      if (caught !== undefined) see('dragged', { y: at(caught), groundDistancePx: 600 - at(caught) });
+      else see(i * STEP < 0.18 ? 'land' : 'dizzy', { y: 600 });
+    }
+    p.dispose();
+    return out;
+  }
+
+  const THROWS: ReadonlyArray<Throw> = [
+    { height: 60, down: -500, across: 2000 },
+    { height: 60, down: -500, across: -2000 },
+    { height: 40, down: -200, across: 1500 },
+    { height: 200, down: 0, across: -1500 },
+    { height: 300, down: -900, across: 1500 },
+    { height: 20, down: 100, across: -1800 },
+    { height: 120, down: -300, across: 2000, ground: 'below' },
+  ];
+
+  it('高的低的、往左往右，落地那一刻都站得直；越翻越慢，不突然转快', () => {
+    for (const how of THROWS) {
+      const all = thrown(how);
+      const name = JSON.stringify(how);
+      const flown = all.filter((f) => f.pose === 'thrown');
+      const down = all.find((f) => f.pose === 'land');
+      expect(Math.abs(mod(flown.at(-1)?.spin ?? 180)), name).toBeLessThan(12);
+      expect(Math.abs(mod(down?.spin ?? 180)), name).toBeLessThan(12);
+      const rate = all.slice(1).map((f, i) => mod(f.spin - (all[i]?.spin ?? 0)));
+      // 一帧最多转二十来度，一帧比一帧快慢也差不多
+      expect(Math.max(...rate.map(Math.abs)), name).toBeLessThan(24);
+      expect(Math.max(...rate.slice(1).map((r, i) => Math.abs(r - (rate[i] ?? 0)))), name).toBeLessThan(5);
+    }
+  });
+
+  it('飞得够久的真翻了跟头，不是直直地掉下来', () => {
+    for (const how of THROWS.filter((h) => h.height + Math.max(0, -h.down) / 6 > 100)) {
+      const all = thrown(how).filter((f) => f.pose === 'thrown');
+      expect(all.some((f) => Math.abs(mod(f.spin)) > 150), JSON.stringify(how)).toBe(true);
+    }
+  });
+
+  it('没料到这儿有台面、头朝下落了地：顺着劲滚起来，不是一两帧里站直，也不从地底下转过去', () => {
+    let rolled = 0;
+    for (const height of [30, 45, 60, 80, 100, 130, 160]) {
+      const all = thrown({ height, down: -200, across: 2000, ground: 'wrong' });
+      const landed = all.filter((f) => f.pose !== 'thrown');
+      const start = Math.abs(mod(landed[0]?.spin ?? 0));
+      if (start > 60) rolled++;
+      const rate = landed.slice(1).map((f, i) => Math.abs(mod(f.spin - (landed[i]?.spin ?? 0))));
+      expect(Math.max(...rate), String(height)).toBeLessThan(30);
+      expect(Math.abs(mod(landed[20]?.spin ?? 180)), String(height)).toBeLessThan(5);
+      for (const f of landed.slice(4)) expect(f.under, String(height)).toBeLessThan(3);
+    }
+    expect(rolled).toBeGreaterThan(1);
+  });
+
+  it('翻到一半被接住：接着转完，挂在手里', () => {
+    for (const caught of [0.12, 0.2, 0.28, 0.36, 0.44]) {
+      const all = thrown({ height: 60, down: -500, across: 2000, caught });
+      const held = all.filter((f) => f.pose === 'dragged');
+      const rate = held.slice(1).map((f, i) => Math.abs(mod(f.spin - (held[i]?.spin ?? 0))));
+      expect(Math.max(...rate), String(caught)).toBeLessThan(26);
+      expect(Math.abs(mod(held.at(-1)?.spin ?? 180)), String(caught)).toBeLessThan(25);
     }
   });
 });

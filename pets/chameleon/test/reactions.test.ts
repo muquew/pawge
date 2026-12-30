@@ -1,7 +1,8 @@
 import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { decodePixelFrame } from '@pawge/kit-render-2d';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { CHAMELEON_CLIPS, chameleonPixelPack, chameleonWalkPulse, createChameleonSkills, createChameleonStyle, TRIGGERED } from '../src/index.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_CLIPS, chameleonPixelPack, chameleonWalkPulse, createChameleonSkills, createChameleonStyle, TRIGGERED } from '../src/index.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -155,18 +156,44 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
 });
 
 describe('像素变色龙的身体', () => {
-  it('摇摆步：迈一步快、晃两下慢', () => {
-    const fast = chameleonWalkPulse(0.1);
-    const slow = chameleonWalkPulse(0.35);
-    expect(fast).toBeGreaterThan(1.2);
-    expect(slow).toBeLessThan(0.6);
-    for (let p = 0; p < 1; p += 0.01) expect(chameleonWalkPulse(p)).toBeGreaterThan(0);
-    // the gait advances with distance, so the pace over a stride is the harmonic mean: it must not crawl
-    let time = 0;
-    const n = 1000;
-    for (let i = 0; i < n; i++) time += 1 / n / chameleonWalkPulse((i + 0.5) / n);
-    expect(1 / time).toBeGreaterThan(0.7);
-    expect(Math.max(...Array.from({ length: n }, (_, i) => chameleonWalkPulse(i / n))) * 95).toBeLessThan(150);
+  it('摇摆步：腾空那几帧快，脚着地那几帧慢，几乎不往前挪，不在地上滑着走', () => {
+    const pack = chameleonPixelPack();
+    const stridePx = CHAMELEON_CHARACTER.heightPx * 0.6;
+    for (const name of ['walk', 'carry']) {
+      const clip = pack.clips[name];
+      if (!clip) throw new Error(name);
+      const d = clip.durationMs;
+      const ms = clip.frames.map((_, k) => (typeof d === 'number' ? d : (d[k] ?? 0)));
+      const total = ms.reduce((a, b) => a + b, 0);
+      let [travelled, time, onFeet, resting, bothDown] = [0, 0, 0, 0, 0];
+      clip.frames.forEach((f, k) => {
+        const px = decodePixelFrame(pack.frames[f] ?? '', pack.width, pack.height, pack.bitsPerPixel);
+        // feet touching the ground: separate runs of ink in the row the ground is right under
+        const row = Array.from(px.slice((pack.anchor.y - 1) * pack.width, pack.anchor.y * pack.width), (c) => c !== 0);
+        const feet = row.filter((ink, x) => ink && row[x - 1] !== true).length;
+        // the clip goes by distance: how long the frame is up depends on the pace over its share of the stride
+        const share = (ms[k] ?? 0) / total;
+        let sec = 0;
+        for (let i = 0; i < 100; i++) sec += ((share / 100) * stridePx) / (95 * chameleonWalkPulse(travelled + ((i + 0.5) / 100) * share));
+        travelled += share;
+        time += sec;
+        if (feet > 0) [onFeet, resting] = [onFeet + share * stridePx, resting + sec];
+        if (feet > 1) bothDown += share * stridePx;
+      });
+      expect(onFeet, name).toBeLessThan(9);
+      expect(bothDown, name).toBeLessThan(3.5);
+      // it does rest on them, about as long as it is in the air
+      expect(resting / time, name).toBeGreaterThan(0.4);
+      expect(resting / time, name).toBeLessThan(0.6);
+      // over a stride it must not crawl
+      expect(stridePx / time / 95, name).toBeGreaterThan(0.8);
+    }
+    const pulse = Array.from({ length: 1000 }, (_, i) => chameleonWalkPulse(i / 1000));
+    expect(Math.min(...pulse)).toBeGreaterThan(0.15);
+    // one quick and one slow spell a cycle, with no jumps in the pace, and the peak still reads as a walk
+    expect(pulse.filter((v, i) => v > 1 && (pulse.at(i - 1) ?? 0) <= 1)).toHaveLength(1);
+    pulse.forEach((v, i) => expect(Math.abs(v - (pulse.at(i - 1) ?? 0))).toBeLessThan(0.02));
+    expect(Math.max(...pulse) * 95).toBeLessThan(150);
   });
 
   it('心情写在颜色上：开心、害羞、喜欢、困、不高兴、难过、吃惊都有颜色', () => {

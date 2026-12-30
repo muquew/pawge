@@ -33,6 +33,8 @@ export function composeChrome(option: PawgeOptions['chrome'], createDefault: () 
   // 气泡跟随只在气泡也由同一方渲染时才有意义：站长自绘气泡就用站长的 moveBubble（没给则气泡不跟随）
   const move = custom.showBubble ? custom.moveBubble?.bind(custom) : base?.moveBubble?.bind(base);
   const at = custom.showBubble ? custom.bubbleAt?.bind(custom) : base?.bubbleAt?.bind(base);
+  // 同理：菜单开没开着，只有画菜单的那一方知道
+  const open = custom.openContextMenu ? custom.menuOpen?.bind(custom) : base?.menuOpen?.bind(base);
   return {
     mount: pick('mount'),
     showBubble: pick('showBubble'),
@@ -41,6 +43,7 @@ export function composeChrome(option: PawgeOptions['chrome'], createDefault: () 
     ...(at ? { bubbleAt: at } : {}),
     openContextMenu: pick('openContextMenu'),
     closeContextMenu: pick('closeContextMenu'),
+    ...(open ? { menuOpen: open } : {}),
     dispose: pick('dispose'),
   };
 }

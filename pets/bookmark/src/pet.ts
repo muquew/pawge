@@ -2,7 +2,7 @@ import type { ModularPetConfig, PuppetAdapter, RenderPipeline } from '@pawge/con
 import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
-import { createBookmarkBody } from './art/body.js';
+import { createBookmarkBody, embody } from './art/body.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_PAINT_BOX, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
 import { BOOKMARK_POSE_SEC, createBookmarkMind, createBookmarkStyle } from './mind.js';
 import { createBookmarkSkills } from './skills.js';
@@ -11,7 +11,8 @@ const character = BOOKMARK_CHARACTER;
 
 /** The Bookmark Sprite has one look: a bending sheet of paper with jointed limbs, traced from its design sheets. */
 export function createBookmarkPuppet(_variantId?: string): PuppetAdapter {
-  return createProceduralVectorPuppet({ character, body: createBookmarkBody(), chainFactory: createVerletChain });
+  const body = createBookmarkBody();
+  return embody(createProceduralVectorPuppet({ character, body, chainFactory: createVerletChain }), body);
 }
 
 export function createBookmarkPipeline(_variantId?: string): RenderPipeline {

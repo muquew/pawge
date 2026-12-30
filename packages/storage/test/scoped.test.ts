@@ -111,7 +111,10 @@ for (const [label, make] of backends) {
           if (frozen) await new Promise<void>((r) => later.push(r));
           return env;
         },
-        put: (k, e, r) => backend.put(k, e, r),
+        put: async (k, e, r) => {
+          if (frozen) await new Promise<void>((go) => later.push(go));
+          return backend.put(k, e, r);
+        },
         delete: (k) => backend.delete(k),
         keys: (p) => backend.keys(p),
       };
@@ -138,6 +141,54 @@ for (const [label, make] of backends) {
       expect(await leave(() => other.clear())).toBeNull();
       expect(await leave(() => other.importBundle(bundle))).toEqual({ energy: 90 });
       expect(await leave(() => Promise.resolve())).toEqual({ energy: 2 });
+    });
+
+    it('没人动过时一趟就写得进去（离开网页时只来得及走一趟）；别处写过的照常重读、合并', async () => {
+      const backend = make();
+      const calls: string[] = [];
+      const counted: StorageBackend = {
+        kind: backend.kind,
+        get: (k) => (calls.push('get'), backend.get(k)),
+        put: (k, e, r) => (calls.push('put'), backend.put(k, e, r)),
+        delete: (k) => backend.delete(k),
+        keys: (p) => backend.keys(p),
+      };
+      const s = createStorage(counted).scoped('demo', 1, null);
+      await s.readState();
+      calls.length = 0;
+      await s.writeState({ energy: 1, visitCount: 5 });
+      await s.writeState({ energy: 2, visitCount: 6 });
+      expect(calls).toEqual(['put', 'put']);
+      const other = createStorage(backend).scoped('demo', 1, null);
+      await other.readState();
+      await other.writeState({ energy: 3, visitCount: 9 });
+      await s.writeState({ energy: 4, visitCount: 7 });
+      expect(await other.readState()).toEqual({ energy: 4, visitCount: 9 });
+    });
+
+    it('changedElsewhere：别处写过、清空过、导入过才算；自己写的、已经重读过的、读不懂的更高版本都不算', async () => {
+      const backend = make();
+      const here = createStorage(backend).scoped('demo', 1, null);
+      const there = createStorage(backend).scoped('demo', 1, null);
+      expect(await here.changedElsewhere?.()).toBe(false);
+      await here.readState();
+      await here.writeState({ energy: 1 });
+      expect(await here.changedElsewhere?.()).toBe(false);
+      await there.readState();
+      await there.writeState({ energy: 2 });
+      expect(await here.changedElsewhere?.()).toBe(true);
+      expect(await here.readState()).toEqual({ energy: 2 });
+      expect(await here.changedElsewhere?.()).toBe(false);
+      const bundle = await there.exportBundle();
+      await there.clear();
+      expect(await here.changedElsewhere?.()).toBe(true);
+      expect(await here.readState()).toBeNull();
+      expect(await there.importBundle(bundle)).toBe(true);
+      expect(await here.changedElsewhere?.()).toBe(true);
+      await here.readState();
+      const newer = createStorage(backend).scoped('demo', 2, (raw) => raw);
+      await newer.readState();
+      expect(await here.changedElsewhere?.()).toBe(false);
     });
 
     it('roaming 非主权页只读：canWriteState 为 false 时跳过写状态，条目照常', async () => {

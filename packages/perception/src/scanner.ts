@@ -62,6 +62,13 @@ interface Box {
   readonly height: number;
 }
 
+/**
+ * 同一行里中间空出这么宽（px）、又至少是行高的这么多倍：两头各是一块字（标题和行尾的 “#”、菜名和价钱），中间什么也没有。
+ * 比字间距、两端对齐撑开的空当宽得多；窄了宠物也站不进去
+ */
+const LINE_GAP_PX = 96;
+const LINE_GAP_ROWS = 3;
+
 /** 把一个个行盒并成一块字的范围，顺带分出第一行和最后一行 */
 class InkMeter {
   #x0 = Infinity;
@@ -80,6 +87,8 @@ class InkMeter {
   #lr = -Infinity;
   /** 分栏排版里从一栏接到下一栏的块：每一栏各量各的 */
   readonly #columns: ReadonlyArray<{ readonly left: number; readonly right: number; readonly meter: InkMeter }>;
+  /** 量到的一个个行盒（太多了就不再记）：看哪一行中间空着一大截 */
+  readonly #boxes: Box[] = [];
 
   constructor(columns: ReadonlyArray<Box> = []) {
     this.#columns = columns.map((c) => ({ left: c.left, right: c.right, meter: new InkMeter() }));
@@ -89,6 +98,7 @@ class InkMeter {
     if (q.width < 1 || q.height < 2) return;
     const mid = (q.left + q.right) / 2;
     this.#columns.find((c) => mid >= c.left && mid <= c.right)?.meter.add(q);
+    if (this.#boxes.length <= INK_MAX_NODES) this.#boxes.push(q);
     this.#x0 = Math.min(this.#x0, q.left);
     this.#x1 = Math.max(this.#x1, q.right);
     this.#y0 = Math.min(this.#y0, q.top);
@@ -125,10 +135,49 @@ class InkMeter {
   /** 量到的范围，相对元素框 r；什么也没量到返回 null */
   ink(r: DOMRect): Ink | null {
     if (!(this.#x1 > this.#x0) || !(this.#fr > this.#fl)) return null;
-    const runs = this.#columns.flatMap((c) => c.meter.ink(r) ?? []);
+    const columns = this.#columns.flatMap((c) => runsIn(c.meter.ink(r)));
+    const runs = columns.length > 1 ? columns : this.#apart().flatMap((m) => runsIn(m.ink(r)));
     return { ...(runs.length > 1 ? { runs } : {}), l: this.#x0 - r.x, t: this.#y0 - r.y, r: this.#x1 - r.x, b: this.#y1 - r.y, fl: this.#fl - r.x, fr: this.#fr - r.x, ll: this.#ll - r.x, lr: this.#lr - r.x, lt: this.#lt - r.y };
   }
+
+  /** 有哪一行中间空着一大截（LINE_GAP_PX）：那一行的几头各算一块，别的行挨着的还是一块。没有这样的行返回空 */
+  #apart(): InkMeter[] {
+    if (this.#boxes.length < 2 || this.#boxes.length > INK_MAX_NODES || this.#x1 - this.#x0 < LINE_GAP_PX) return [];
+    const rows: Array<{ bottom: number; height: number; readonly boxes: Box[] }> = [];
+    for (const q of [...this.#boxes].sort((a, b) => a.top - b.top)) {
+      const row = rows.at(-1);
+      if (row && q.top < row.bottom - Math.min(q.height, row.height) * 0.4) {
+        row.bottom = Math.max(row.bottom, q.bottom);
+        row.height = Math.max(row.height, q.height);
+        row.boxes.push(q);
+      } else rows.push({ bottom: q.bottom, height: q.height, boxes: [q] });
+    }
+    const out: InkMeter[] = [];
+    let block: InkMeter | null = null;
+    let split = false;
+    for (const { height, boxes } of rows) {
+      const pieces: Box[][] = [];
+      let right = -Infinity;
+      for (const q of boxes.sort((a, b) => a.left - b.left)) {
+        if (q.left - right >= Math.max(LINE_GAP_PX, height * LINE_GAP_ROWS)) pieces.push([]);
+        pieces.at(-1)?.push(q);
+        right = Math.max(right, q.right);
+      }
+      if (pieces.length > 1) {
+        split = true;
+        block = null;
+      }
+      for (const piece of pieces) {
+        if (!block || pieces.length > 1) out.push((block = new InkMeter()));
+        for (const q of piece) block.add(q);
+      }
+      if (pieces.length > 1) block = null;
+    }
+    return split ? out : [];
+  }
 }
+
+const runsIn = (ink: Ink | null): readonly Ink[] => (ink ? (ink.runs ?? [ink]) : []);
 
 /**
  * 分栏排版（column-count）里一段文字从这一栏底下接到下一栏顶上：它在每一栏占的框。合成一个大框的话，夹在栏里的卡片整张都落在
@@ -375,7 +424,7 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
     if (nodes > INK_MAX_NODES) meter.add(range.getBoundingClientRect());
     else meter.range(range);
     const ink = meter.ink(r);
-    if (ink) runs.push(...(ink.runs ?? [ink]));
+    if (ink) runs.push(...runsIn(ink));
     from = to = null;
     nodes = 0;
   };
@@ -399,7 +448,7 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
       }
       const inner = depth < RUNS_MAX_DEPTH ? runsOf(c as Element, r, isInline, depth + 1) : null;
       const ink = INK_MEDIA.has(c.nodeName.toUpperCase()) ? mediaInk(c as Element, r) : inner ?? inkOf(c as Element, r) ?? (hasOwnText(c as Element, true) ? outlineOf(c as Element, r) : null);
-      if (ink) runs.push(...(ink.runs ?? [ink]));
+      if (ink) runs.push(...runsIn(ink));
       continue;
     }
     from ??= c;
@@ -1042,6 +1091,10 @@ export class Scanner {
     else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = smallInk(el, r);
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    // 一段字里的图标按钮（安装命令后面的复制钮）：那段字只量了字，按钮没人记，身子就挡在它前面
+    else if (ctx.inText === true && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'BUTTON' || boxed) && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    // 一段字里带底色、描边的按钮（<p> 里并排放着的“安装”“看文档”）：字外面那圈底色也是按钮，身子、气泡只让开字就压在按钮边上
+    else if (ctx.inText === true && !inline && boxed && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (!isPlatformCandidate || duplicate) && r.height <= BARE_TEXT_MAX_HEIGHT && el.matches(CONTROLS)) bare = [wholeBox(r)];
     // 链接、按钮里和字并排的小标志、小图标（“图标 + 站名”的标志链接）：字由旁边那个元素自己记，图也不能挡
     else if ((!isPlatformCandidate || duplicate) && !counted && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'IMG' || tag === 'SVG') && Math.min(r.width, r.height) >= ICON_MIN_PX && r.height <= ICON_MAX_PX && el.closest(CONTROLS) !== null) bare = [wholeBox(r)];
     // 自己没有字、字全是样式表写上去的小标签（“新”、“deprecated”）

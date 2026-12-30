@@ -43,8 +43,8 @@ const CLIP_VERBS: ReadonlySet<InteractionVerb> = new Set(['fold']);
 export function verbCapOn(verb: InteractionVerb, platform: Platform): EffectTier {
   const caps = platform.domCapabilities;
   const need = VERB_TIER[verb];
-  // 放大镜不裁真实元素：读得了整块（镜片里画放大的复绘）才有代理档，不然只有覆盖层的镜框
-  if (verb === 'lens') return caps.liftRegion !== null ? 'proxy' : 'overlay';
+  // 放大镜不裁真实元素：读得了整块、至少读得了里面的字（镜片里画放大的复绘）才有代理档，不然只有覆盖层的镜框
+  if (verb === 'lens') return caps.liftRegion !== null || caps.magnify === true ? 'proxy' : 'overlay';
   if (need === 'proxy') {
     if (verb === 'pluck' ? caps.canLiftGlyph : caps.liftRegion !== null) return 'proxy';
     return caps.canComposite ? 'composite' : 'overlay';

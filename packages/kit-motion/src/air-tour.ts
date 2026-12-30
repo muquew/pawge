@@ -20,6 +20,8 @@ export interface AirTourSpec {
   readonly sec: number;
   /** 只朝这一边起飞；不给就两边都试，朝着目标的优先 */
   readonly dir?: -1 | 1 | undefined;
+  /** 朝 home 那边落下来时，离落点多远先挨着台面，剩下的贴着台面滑过去（定位器管）；不给就落在落点上 */
+  readonly skid?: ((home: -1 | 1) => number) | undefined;
 }
 
 export interface AirTourPoint {
@@ -36,17 +38,35 @@ export interface AirTour {
   at(t: number): AirTourPoint;
 }
 
-/** 离身子边多远才不碰窗口侧边（× 身高）：纸飞机比站着的身子宽 */
-const SIDE_ROOM = 0.95;
-/** 头顶要空出多少（× 身高） */
-const TOP_ROOM = 0.95;
+/** 起飞、转圈、下滑各要多大地方（× 身高） */
+interface Room {
+  /** 离身子边多远才不碰窗口侧边：纸飞机比站着的身子宽 */
+  readonly side: number;
+  /** 头顶要空出多少 */
+  readonly top: number;
+  /** 兜圈比台面至少高这么多，不然没有往下滑的余地 */
+  readonly over: number;
+  /** 爬升时横着至少飞这么远 */
+  readonly run: number;
+  /** 水平圈的半径最小多少，先按多大排 */
+  readonly radius: number;
+  readonly firstRadius: number;
+  /** 下滑时横着至少飞这么远 */
+  readonly glide: number;
+  /** 起飞那一程爬不到该有的高度时，剩下的转圈时接着爬（盘旋着上去）：横着的速度至少是往上爬的这么多倍 */
+  readonly spiral?: number;
+}
+const ROOMY: Room = { side: 0.95, top: 0.95, over: 0.75, run: 1.4, radius: 1.2, firstRadius: 2.4, glide: 2 };
+/**
+ * 上面那样排不出、目标横着又不到这么多个身高远时（手机那么窄的窗口）：圈小一点，跑道短一点，转到两头时贴得离窗口边近一点（那会儿飞机正对着人，看上去很窄）；
+ * 目标几乎就在头顶上，也是绕着圈上去，不像坐电梯
+ */
+const TIGHT_FAR = 6;
+const TIGHT: Room = { side: 0.6, top: 0.86, over: 0.45, run: 1.1, radius: 0.9, firstRadius: 1.2, glide: 1.5, spiral: 2 };
 /** 兜圈比台面高多少（× 身高）：高的好看；窗口窄的时候低一些，起飞、落下要的跑道才短 */
 const CRUISE_OVER = [1.5, 1.05] as const;
-/** 至少高这么多（× 身高），不然没有往下滑的余地 */
-const CRUISE_OVER_MIN = 0.75;
 /** 水平圈看上去有多扁；目标台面上面空得不多时压得更扁，照样兜得开 */
 const FLATNESS = 0.16;
-const RADIUS_MIN = 1.2;
 const RADIUS_MAX = 5;
 /** 转得最快多少（弧度/秒）：圈小就飞慢些，不打转 */
 const TURN_MAX = 2.3;
@@ -96,10 +116,16 @@ interface Route {
 
 /** 排一条航线；空不出来（卡片贴着顶、窗口太窄）时返回 null，直接滑过去就好 */
 export function planAirTour(o: AirTourSpec): AirTour | null {
+  // 离得远的，直接滑过去就很好看，不为了兜圈去挤
+  const best = bestRoute(o, ROOMY) ?? (Math.abs(o.goalX - o.x) < TIGHT_FAR * o.h ? bestRoute(o, TIGHT) : null);
+  return best ? fly(o, best) : null;
+}
+
+function bestRoute(o: AirTourSpec, room: Room): Route | null {
   const { h } = o;
-  const left = o.within.left + SIDE_ROOM * h;
-  const right = o.within.right - SIDE_ROOM * h;
-  const roof = o.within.top + TOP_ROOM * h;
+  const left = o.within.left + room.side * h;
+  const right = o.within.right - room.side * h;
+  const roof = o.within.top + room.top * h;
   const toward = o.goalX < o.x ? -1 : 1;
   let best: Route | null = null;
   let bestCost = Infinity;
@@ -112,7 +138,7 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
             for (const pace of PACES) {
               if (loop && pace > LOOP_PACE_MAX) continue;
               for (const climbRun of CLIMB_RUNS) {
-                const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, climbRun, speed: o.speed * pace, left, right, roof });
+                const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, climbRun, speed: o.speed * pace, left, right, roof, least: room });
                 if (!r) continue;
                 const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
                 if (sec > o.sec * SEC_MAX) continue;
@@ -129,21 +155,24 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
       }
     }
   }
-  return best ? fly(o, best) : null;
+  return best;
 }
 
 function route(
   o: AirTourSpec,
-  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly climbRun: number; readonly speed: number; readonly left: number; readonly right: number; readonly roof: number },
+  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly climbRun: number; readonly speed: number; readonly left: number; readonly right: number; readonly roof: number; readonly least: Room },
 ): Route | null {
   const { h } = o;
+  const { least } = c;
   // 半圈收尾时已经掉了头，落点在身后那一边
   const back = c.turns % 1 !== 0;
-  const ahead = c.dir * (o.goalX - o.x);
+  const home = back ? (c.dir === 1 ? -1 : 1) : c.dir;
+  const goalX = o.goalX - home * (o.skid?.(home) ?? 0);
+  const ahead = c.dir * (goalX - o.x);
   /** 台面上面这么高的地方够兜圈用 */
-  const headroom = o.goalY - CRUISE_OVER_MIN * h - c.roof;
+  const headroom = o.goalY - least.over * h - c.roof;
   if (headroom < 0) return null;
-  let rx = 2.4 * h;
+  let rx = least.firstRadius * h;
   let v = c.speed;
   let out: Route | null = null;
   // 半径、速度、落差互相牵着：来回几遍就稳了
@@ -151,24 +180,27 @@ function route(
     const ry = Math.min(rx * FLATNESS, headroom / 2);
     const over = Math.max(c.loop ? 2 * LOOP_RADIUS * h : 0, 2 * ry);
     const leaveY = Math.max(o.goalY - c.cruise * h, c.roof + 2 * ry);
-    const joinY = Math.max(Math.min(o.y - 0.8 * c.cruise * h, leaveY), c.roof + over);
+    let joinY = Math.max(Math.min(o.y - 0.8 * c.cruise * h, leaveY), c.roof + over);
     if (joinY > leaveY + 1) return null;
     const fall = o.goalY - leaveY + (back ? 2 * ry : 0);
-    const runMin = Math.max(1.4 * h, c.climbRun * Math.abs(joinY - o.y));
+    const runMin = Math.max(least.run * h, least.spiral === undefined ? c.climbRun * Math.abs(joinY - o.y) : 0);
     // 飞得快就滑得长：放平、压下去都不突然
-    const glideMin = (Math.max(2 * h, 1.5 * fall) * c.speed) / o.speed;
+    const glideMin = (Math.max(least.glide * h, 1.5 * fall) * c.speed) / o.speed;
     const glide = back ? Math.max(glideMin * c.reach, runMin - ahead) : glideMin * c.reach;
-    const cx = back ? o.goalX + c.dir * glide : o.goalX - c.dir * glide;
+    const cx = goalX - home * glide;
     const run = c.dir * (cx - o.x);
     if (run < runMin - 0.5) return null;
+    if (least.spiral !== undefined) joinY = Math.max(joinY, o.y - run / c.climbRun);
     const room = Math.min(cx - c.left, c.right - cx, RADIUS_MAX * h);
-    if (room < RADIUS_MIN * h) return null;
+    if (room < least.radius * h) return null;
     const climbSec = Math.max(0.45, (1.05 * Math.hypot(run, joinY - o.y)) / v);
     const loopSec = c.loop ? (TAU * LOOP_RADIUS * h) / v : 0;
     const spare = o.sec - climbSec - loopSec - glide / v;
-    rx = clamp((spare * v) / (TAU * c.turns), RADIUS_MIN * h, room);
+    rx = clamp((spare * v) / (TAU * c.turns), least.radius * h, room);
     v = Math.min(c.speed, TURN_MAX * rx);
     out = { dir: c.dir, turns: c.turns, loop: c.loop, cx, joinY, leaveY, rx, ry: Math.min(rx * FLATNESS, ry), v, climbSec, loopSec: c.loop ? (TAU * LOOP_RADIUS * h) / v : 0, turnSec: (TAU * c.turns * rx) / v, glideSec: glide / v, touch: 1 - Math.min(TOUCH_LEFT, (LEFT_OVER * h) / glide) };
+    // 盘旋着上去：往上爬得比横着飞还快就成了垂直升降
+    if (joinY - leaveY > 1 && (1.5 * (joinY - leaveY) * (least.spiral ?? 0)) / out.turnSec > v) return null;
   }
   return out;
 }
@@ -201,11 +233,15 @@ export function planLanding(o: {
   readonly speed: number;
   /** 挨着台面时往下的速度 */
   readonly touchdown: number;
+  /** 同 AirTourSpec.skid */
+  readonly skid?: ((home: -1 | 1) => number) | undefined;
   /** 已经在往下落了，还剩这么久：接着落完，不从头再来一程（卡片一直在动时，每一帧都重来就永远落不下） */
   readonly remaining?: number;
 }): AirTour {
-  const dx = o.goalX - o.x;
-  const home: -1 | 1 = Math.abs(dx) > 0.5 * o.h ? (dx < 0 ? -1 : 1) : o.vx < 0 ? -1 : 1;
+  const far = o.goalX - o.x;
+  const home: -1 | 1 = Math.abs(far) > 0.5 * o.h ? (far < 0 ? -1 : 1) : o.vx < 0 ? -1 : 1;
+  // 留一小段贴着台面滑；已经离得这么近了就不往回折
+  const dx = far - home * Math.min(o.skid?.(home) ?? 0, Math.max(0, far * home));
   const leg = (sec: number) => {
     // 先收着点，不然短短一程会甩出去再拐回来
     const cap = (Math.abs(dx) + o.h) / sec;
@@ -213,7 +249,7 @@ export function planLanding(o: {
     const vx0 = clamp(o.vx, Math.max(-cap, (-5 * Math.max(0, o.x - o.left)) / sec), Math.min(cap, (5 * Math.max(0, o.right - o.x)) / sec));
     const vy0 = clamp(o.vy, -o.h / sec, o.speed);
     const vx1 = home * Math.min(0.6 * o.speed, cap);
-    return (t: number) => [hermite(t, sec, o.x, vx0, o.goalX, vx1), hermite(t, sec, o.y, vy0, o.goalY - 1, o.touchdown)] as const;
+    return (t: number) => [hermite(t, sec, o.x, vx0, o.x + dx, vx1), hermite(t, sec, o.y, vy0, o.goalY - 1, o.touchdown)] as const;
   };
   const way = Math.hypot(dx, o.goalY - o.y);
   let sec = o.remaining === undefined ? Math.max(0.8, (1.1 * way) / o.speed) : Math.max(o.remaining, way / (LANDING_RUSH * o.speed));

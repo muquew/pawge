@@ -46,6 +46,11 @@ export interface PixelMoodTint {
   /** #rrggbb */
   readonly color: string;
   readonly strength: number;
+  /**
+   * 熟睡时（片段的 eyes 是 baked）这份心情叠上去的程度（0 – 1）：身子已经随了床的颜色，也照样淡淡地泛上来一层，
+   * 睡着被摸才看得出它知道。缺省时睡着不显
+   */
+  readonly asleep?: number | undefined;
 }
 
 /**
@@ -198,6 +203,7 @@ export function validatePixelPack(raw: unknown): string[] {
         const o = (raw ?? {}) as Record<string, unknown>;
         if (typeof o['color'] !== 'string' || !/^#[0-9a-f]{6}$/i.test(o['color'])) p.push(`moodTints.${e} 的 color 必须是 #rrggbb`);
         if (!finite(o['strength']) || o['strength'] < 0 || o['strength'] > 1) p.push(`moodTints.${e} 的 strength 必须在 [0, 1]`);
+        if (o['asleep'] !== undefined && (!finite(o['asleep']) || o['asleep'] < 0 || o['asleep'] > 1)) p.push(`moodTints.${e} 的 asleep 必须在 [0, 1]`);
       }
   }
   if (r['clips'] && typeof r['clips'] === 'object')

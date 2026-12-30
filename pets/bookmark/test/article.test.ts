@@ -268,6 +268,50 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     expect(answered).toBeGreaterThanOrEqual(soon - 1);
   }, SLOW_MS);
 
+  /** A small card up on the right it sits on, a line of words under that, and the big sheet being read */
+  const apart = (wordsX: number): SimPage => new SimPage({ width: 1440, height: 900, blocks: {
+    small: { rect: { x: 900, y: 330, width: 240, height: 90 }, over: { semantic: 'media', material: 'media', framed: true } },
+    words: { rect: { x: wordsX, y: 470, width: (wordsX > 100 ? 1180 : 1380) - wordsX, height: 60 }, over: { semantic: 'heading', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines: [{ x: wordsX, y: 470, width: (wordsX > 100 ? 1180 : 1380) - wordsX, height: 60 }] } },
+    sheet: { rect: { x: 60, y: 620, width: 1320, height: 240 }, over: { semantic: 'text', material: 'paper', framed: true } },
+  } });
+
+  it.each([
+    ['隔着一行字的，过去折', 640, 'fold'],
+    ['上沿一整条都压着字、上不去的，原地转过去说一句', 60, 'say'],
+  ] as const)('离开又回来，记着的那张卡片%s：不走两步空站着', async (_what, wordsX, how) => {
+    for (let seed = 1; seed <= 4; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: apart(wordsX), pets: [createBookmark] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(25);
+          pet.command({ type: 'goToPoint', x: 1000, y: 330 });
+          await st.run(6);
+          expect(pet.now().anchor, `第 ${String(seed)} 回`).toBe('e:small');
+          st.page.signals = { pageVisible: false };
+          await st.run(18);
+          st.page.signals = {};
+          const t = st.timeSec();
+          await st.run(14);
+          const seen = pet.frames.filter((f) => f.t > t);
+          const stages = seen.filter((f) => f.skill === 'fold-corner').map((f) => f.skillStage).filter((x, i, a) => x !== a[i - 1]);
+          const at = `第 ${String(seed)} 回：${stages.join()}`;
+          expect(seen.map((f) => f.said).filter(Boolean), at).toContain('skill.fold-corner.return');
+          if (how === 'fold') {
+            expect(stages.at(-1), at).toBe('resolve');
+            expect(seen.filter((f) => f.skillStage === 'sustain').every((f) => f.anchor === 'e:sheet' && f.x > 1290), at).toBe(true);
+          } else {
+            expect(stages, at).toEqual(['windup']);
+            // 顶多转个身
+            expect(Math.max(...seen.map((f) => Math.abs(f.x - (seen[0]?.x ?? 0)))), at).toBeLessThan(20);
+          }
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+  }, SLOW_MS);
+
   it.each([0.75, 2])('站长把它放成 %s 倍大：照这个个头算哪儿站得下、够得着，出发的一样多半做得成', async (scale) => {
     const got: string[] = [];
     for (let seed = 1; seed <= 3; seed++) {

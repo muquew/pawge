@@ -422,6 +422,8 @@ export class LifeMind implements MindAdapter {
   #stirred = false;
   /** 上一回身子说要挪是什么时候（#t） */
   #stirAt = -Infinity;
+  /** 上一次站着四下张望是什么时候 */
+  #lookedAt = -Infinity;
   /** 上一次脚还没沾地的时刻 */
   #airborneAt = -Infinity;
   /** 最近几回被网页折腾是什么时候 */
@@ -949,6 +951,7 @@ export class LifeMind implements MindAdapter {
     this.#cooling = (this.#cooling || wasCross) && !this.#cross && this.#stimuli.annoyance > COOLED;
     this.#glow = this.#stimuli.warmth > (this.#glow ? GLOW_OUT : GLOW_IN);
     this.#held = loco.stance === 'dragged';
+    if (this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'look') this.#lookedAt = this.#t;
     if (loco.stance !== 'grounded') this.#airborneAt = this.#t;
     if (this.#held && Math.hypot(loco.vx, loco.vy) > SHAKEN_SPEED) this.#shakenAt = this.#t;
     if (this.#owed > 0 && !this.#recovering()) this.#owed = 0;
@@ -1073,7 +1076,11 @@ export class LifeMind implements MindAdapter {
       this.#dropNext();
     }
     const at = loco.stirring ?? null;
-    if (at === null) return;
+    if (at === null) {
+      // 身子已经动身了、或者不走了：还排着队没看的那一眼不看了，不挪完了才回头看要挪去哪
+      this.#pending = this.#pending.filter((p) => p.id !== 'notice');
+      return;
+    }
     this.#stirAt = this.#t;
     if (!this.#stirred && !this.#asleep && this.#landing === null && this.#performing !== true && !this.#pending.some((p) => p.id === 'notice')) {
       const seat = this.#seat?.cur.decision;
@@ -1240,7 +1247,10 @@ export class LifeMind implements MindAdapter {
   /** 气刚消还闷着、心里还暖着：歇着的时候脸上都留着，不换个姿势就换了心情。打盹、伸懒腰、对人作反应的有自己的脸 */
   #lingers(): boolean {
     const cur = this.#current;
-    return (this.#cooling || this.#glow) && !this.#asleep && !isNap(cur) && (cur === null || (!REACTION_IDS.has(cur.id) && !SOCIAL_IDS.has(cur.id)));
+    if ((!this.#cooling && !this.#glow) || this.#asleep || isNap(cur)) return false;
+    if (cur === null || (!REACTION_IDS.has(cur.id) && !SOCIAL_IDS.has(cur.id))) return true;
+    // 气已经让人摸消了，手上这一下（瞪着人、气呼呼地收拾）自己还带着生气的脸：脸跟着松下来，不又板起来一回
+    return cur.decision.type === 'pose' && cur.decision.expression === this.#crossFace();
   }
 
   /** 生气的脸；怕生的不恼，是害羞 */
@@ -1904,6 +1914,7 @@ export class LifeMind implements MindAdapter {
       wakeProtected: this.#wakeProtect > 0,
       cross: this.#cross,
       seated: this.#seat?.cur.decision.type === 'pose' ? this.#seat.cur.decision.pose : null,
+      sinceLook: this.#t - this.#lookedAt,
       explore: this.#explore,
       random: this.#random,
       bodyRect,

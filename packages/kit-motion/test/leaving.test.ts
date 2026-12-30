@@ -11,6 +11,7 @@ function official(seed = 1): MotionLocomotion {
 }
 
 type Frame = LocomotionSnapshot & { readonly t: number };
+type Platform = PageSnapshot['platforms'][number];
 type At<T> = T | ((t: number) => T);
 const at = <T>(v: At<T>, t: number): T => (typeof v === 'function' ? (v as (t: number) => T)(t) : v);
 
@@ -40,6 +41,20 @@ function putAt(l: MotionLocomotion, snap: PageSnapshot, x: number, y: number): v
   l.beginDrag(x, y);
   for (let i = 0; i < 24; i++) {
     l.moveDrag(x, y, 0, 0);
+    l.step(1 / 60, snap, [], vp);
+  }
+  l.releaseDrag(0, 0);
+}
+
+/** 从别处拎起来，送到 (x, y) 轻轻放下 */
+function carryTo(l: MotionLocomotion, snap: PageSnapshot, x: number, y: number): void {
+  const vp = viewportFor(snap);
+  l.spawn(snap, [], vp);
+  runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+  l.beginDrag(x + 120, y - 300);
+  for (let i = 0; i <= 40; i++) {
+    const u = Math.min(1, i / 24);
+    l.moveDrag(x + 120 * (1 - u), y - 300 * (1 - u), 0, 0);
     l.step(1 / 60, snap, [], vp);
   }
   l.releaseDrag(0, 0);
@@ -129,22 +144,66 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     expect(Math.abs((seen.at(-1)?.x ?? 0) - mate.x)).toBeGreaterThan(50);
   });
 
-  it('弹出一个菜单盖住脚下这一截：不从卡片前面掉下去，看一眼，沿着卡片走开', () => {
-    const l = official();
-    const boxed = { ...calm, occluders: [{ id: entityId('card'), scrollParentId: null, rect: card.rect, borderRadius: 8, zOrder: 3, alwaysFront: false }] };
-    standing(l, boxed, 'card', 600);
-    const menu = { x: 500, y: 300, width: 220, height: 160 };
-    const covered: PageSnapshot = {
+  const boxed = { ...calm, occluders: [{ id: entityId('card'), scrollParentId: null, rect: card.rect, borderRadius: 8, zOrder: 3, alwaysFront: false }] };
+  const menuOver = (x: number, width: number): PageSnapshot => {
+    const menu = { x, y: 300, width, height: 160 };
+    return {
       ...boxed,
-      platforms: [ground, { ...card, walkableSegments: [[200, 500], [720, 1000]] }, other, platform('menu', menu, { semantic: 'text' })],
+      platforms: [ground, { ...card, walkableSegments: ([[200, x], [x + width, 1000]] as Array<[number, number]>).filter(([a, b]) => b > a) }, other, platform('menu', menu, { semantic: 'text' })],
       occluders: [...boxed.occluders, { id: entityId('menu'), scrollParentId: null, rect: menu, borderRadius: 8, zOrder: 9, alwaysFront: false }],
     };
-    const seen = watch(l, covered, 6);
+  };
+
+  it('弹出一个菜单盖住脚下这一截：看一眼就让开，一秒内整个身子都在菜单外面，不从卡片前面掉下去', () => {
+    for (const [x, width] of [[500, 220], [420, 300], [560, 90]] as const) {
+      const l = official();
+      standing(l, boxed, 'card', 600);
+      const seen = watch(l, menuOver(x, width), 6);
+      expect(seen.filter((s) => s.disturbed)).toEqual([]);
+      expect(seen.every((s) => s.y <= 400.5), '没掉到卡片下面').toBe(true);
+      const go = seen[seen.findIndex(moves)]?.t ?? 0;
+      expect(go).toBeGreaterThan(0.25);
+      expect(seen.some((s) => s.stirring && s.t < go), '先看一眼').toBe(true);
+      const clear = seen.filter((s) => s.t > 1.05);
+      expect(clear.every((s) => s.x < x - 20 || s.x > x + width + 20), `菜单 ${String(width)} 宽`).toBe(true);
+      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+    }
+  });
+
+  it('菜单盖住了整张卡片：跳到别的台面上去，不站在选项前面', () => {
+    const l = official();
+    standing(l, boxed, 'card', 600);
+    const seen = watch(l, menuOver(210, 780), 6);
+    expect(seen[seen.findIndex(moves)]?.t).toBeLessThan(0.7);
+    expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('other') });
+  });
+
+  it('盖着脚下的菜单收起来了，上沿晚几帧才量回来：站着不掉', () => {
+    const l = official();
+    standing(l, boxed, 'card', 600);
+    const open = menuOver(500, 220);
+    // 刚弹开就收起来：菜单先没了，被它切掉的那一截还要过几帧才回来
+    const late: PageSnapshot = { ...open, platforms: open.platforms.filter((p) => p.id !== entityId('menu')), occluders: boxed.occluders };
+    const seen = watch(l, (t) => (t < 0.2 ? open : t < 0.4 ? late : boxed), 3);
     expect(seen.every((s) => s.stance === 'grounded' && s.anchorPlatformId === entityId('card'))).toBe(true);
     expect(seen.filter((s) => s.disturbed)).toEqual([]);
-    expect(seen[seen.findIndex(moves)]?.t).toBeGreaterThan(0.8);
-    const x = seen.at(-1)?.x ?? 600;
-    expect(x < 500 || x > 720).toBe(true);
+  });
+
+  it('脚下的按钮被网页拿走、下面的内容顶了上来（没在滚）：报一声脚下没了，不当成翻页', () => {
+    const btn = platform('btn', { x: 500, y: 340, width: 240, height: 40 }, { semantic: 'control' });
+    const rest = Array.from({ length: 4 }, (_, i) => platform(`p${String(i)}`, { x: 200, y: 440 + i * 80, width: 800, height: 60 }));
+    const before: PageSnapshot = { ...createSnapshot({ platforms: [ground, btn, ...rest] }), scrollY: 0 };
+    const after: PageSnapshot = { ...createSnapshot({ platforms: [ground, ...rest.map((p) => ({ ...p, rect: { ...p.rect, y: p.rect.y - 40 } }))] }), scrollY: 0 };
+    const l = official();
+    putAt(l, before, 620, 300);
+    expect(watch(l, before, 1).at(-1)?.anchorPlatformId).toBe(entityId('btn'));
+    expect(watch(l, after, 1).map((s) => s.disturbed).filter(Boolean)).toEqual(['groundGone']);
+
+    // 访客真的翻页翻走的照旧不吓一跳
+    const k = official();
+    putAt(k, before, 620, 300);
+    watch(k, before, 1);
+    expect(watch(k, { ...after, scrollY: 40 }, 1).filter((s) => s.disturbed)).toEqual([]);
   });
 
   it('同伴在旁边挥手、身子一下子宽了：坐着的不为这一下起身挪开', () => {
@@ -155,6 +214,17 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     const x = l.getState().x;
     const seen = watch(l, calm, 3, (t) => [peer(t < 2 ? 200 : 60)]);
     expect(Math.max(...seen.map((s) => Math.abs(s.x - x)))).toBeLessThan(1);
+  });
+
+  it('说好走一段路、真走得成的只剩几步（台面到了头、同伴挡着）：不起身白忙一下', () => {
+    const l = official();
+    standing(l, calm, 'card', 960);
+    expect(l.moveToPoint(1200, { least: 65 })).toBe(false);
+    expect(watch(l, calm, 1).every((s) => Math.abs(s.x - 960) < 1)).toBe(true);
+    expect(l.moveToPoint(700, { least: 65 })).toBe(true);
+    expect(watch(l, calm, 5).at(-1)?.x).toBeCloseTo(700, 0);
+    // 不说至少多远的，几步也走
+    expect(l.moveToPoint(720)).toBe(true);
   });
 
   it('站着起跳：先朝那边蹲一下，脚离地前身子是矮的', () => {
@@ -169,6 +239,76 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     const before = seen.slice(up - 10, up);
     expect(before.filter((s) => s.vx === 0).length).toBeGreaterThanOrEqual(8);
     expect(Math.min(...before.map((s) => s.squashStretch.sy))).toBeLessThan(0.95);
+  });
+});
+
+describe('MotionLocomotion：访客放在大标题上，落到下面那张卡片压着字的一截', () => {
+  const card = platform('card', { x: 60, y: 520, width: 1160, height: 200 });
+  const title = (width: number): Platform => platform('title', { x: 80, y: 440, width, height: 60 }, { semantic: 'heading', perch: 'never' });
+  const page = (width: number): PageSnapshot => createSnapshot({ platforms: [ground, card, title(width)] });
+  const landed = (seen: Frame[]): number => seen.findIndex((s) => s.stance === 'grounded');
+
+  it('旁边就有空地：先站两三秒，看一眼，再走过去；不落地就走', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const l = official(seed);
+      carryTo(l, page(400), 420, 470);
+      const seen = watch(l, page(400), 14);
+      const down = landed(seen);
+      const go = seen.findIndex((s, i) => i > down && moves(s));
+      expect(seen[down]?.anchorPlatformId).toBe(entityId('card'));
+      expect((seen[go]?.t ?? 0) - (seen[down]?.t ?? 0), String(seed)).toBeGreaterThan(2.4);
+      expect(seen.slice(down, go).some((s) => s.stirring), String(seed)).toBe(true);
+      expect(seen.at(-1)?.x, String(seed)).toBeGreaterThan(480);
+    }
+  });
+
+  it('空地在卡片老远的另一头：待够了一口气走过去，不走到一半掉头跳去窗口底边', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const l = official(seed);
+      putAt(l, page(760), 300, 260);
+      const seen = watch(l, page(760), 45);
+      const down = landed(seen);
+      const go = seen.findIndex((s, i) => i > down && moves(s));
+      expect((seen[go]?.t ?? 0) - (seen[down]?.t ?? 0), String(seed)).toBeGreaterThan(10);
+      expect(seen.slice(down).every((s) => s.stance === 'grounded' && s.vx > -1), String(seed)).toBe(true);
+      expect(seen.at(-1)?.x, String(seed)).toBeGreaterThan(840);
+    }
+  });
+
+  it('要走开时同伴挡在路上：从它头上跳过去，还落在这张卡片上，不从卡片上穿下去', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const l = official(seed);
+      putAt(l, page(760), 300, 260);
+      const mate = { slotId: 'b', stance: 'grounded', x: 480, y: 520, facing: 1, anchorPlatformId: entityId('card'), bounds: { x: 450, y: 448, width: 60, height: 72 } } as unknown as PetPeerInfo;
+      const seen = watch(l, page(760), 45, [mate]);
+      expect(Math.max(...seen.map((s) => s.y)), String(seed)).toBeLessThan(521);
+      expect(seen.at(-1)?.x, String(seed)).toBeGreaterThan(840);
+    }
+  });
+
+  it('放在窗口底边上、旁边有字：照旧待够了再走，不站一下就挪', () => {
+    const low = createSnapshot({ platforms: [{ ...ground, walkableSegments: [[700, 1280]] }, platform('card', { x: 60, y: 200, width: 1160, height: 200 })], bareText: [{ x: 300, y: 760, width: 380, height: 20 }] });
+    for (let seed = 1; seed <= 6; seed++) {
+      const l = official(seed);
+      putAt(l, low, 640, 780);
+      const seen = watch(l, low, 7);
+      const down = landed(seen);
+      expect(seen[down]?.anchorPlatformId).toBe(entityId('ground'));
+      expect(seen.slice(down).filter(moves), String(seed)).toEqual([]);
+    }
+  });
+
+  it('卡片里面、离卡片上沿 24px 的按钮：放在按钮上就站在按钮上，不蹦到卡片顶上', () => {
+    const button = platform('button', { x: 300, y: 544, width: 160, height: 44 }, { semantic: 'control' });
+    const snap: PageSnapshot = createSnapshot({ platforms: [ground, card], ledges: [button] });
+    const l = official();
+    carryTo(l, snap, 380, 508);
+    expect(watch(l, snap, 1).at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('button'), y: 544 });
+    // 工具栏里紧贴着边的小按钮还算放在工具栏上
+    const tight: PageSnapshot = createSnapshot({ platforms: [ground, card], ledges: [{ ...button, rect: { ...button.rect, y: 526 } }] });
+    const k = official();
+    carryTo(k, tight, 380, 490);
+    expect(watch(k, tight, 1).at(-1)?.y).toBe(520);
   });
 });
 

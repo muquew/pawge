@@ -1067,8 +1067,9 @@ export class ModularPet implements PetModule {
         if (!seg) return false;
         const x = seg[0] + (seg[1] - seg[0]) * decision.offsetRatio;
         // 随便走走的，太近就不动身；为了什么事挪过去的（头顶的字挡着招呼，往旁边让一让），再近也去
-        if (priority === 3 && Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
-        return this.#loco.moveToPoint(x, { speed: decision.speed });
+        const least = this.#config.character.heightPx * (this.#world?.viewport.scale ?? 1) * WORTH_A_WALK;
+        if (priority === 3 && Math.abs(x - loco.x) < least) return false;
+        return this.#loco.moveToPoint(x, { speed: decision.speed, ...(priority === 3 ? { least } : {}) });
       }
       case 'peek':
         return this.#hideNear(decision.occluderId, snapshot, loco);

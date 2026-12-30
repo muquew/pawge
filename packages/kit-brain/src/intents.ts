@@ -27,6 +27,8 @@ export interface IntentContext {
   readonly cross?: boolean | undefined;
   /** 正坐着、读着、趴着：是哪个姿势。歇着的念头接着这个姿势来，不为张望一眼就站起来又坐下 */
   readonly seated?: string | null | undefined;
+  /** 离上一次站着四下张望过了多久（秒） */
+  readonly sinceLook?: number | undefined;
   readonly explore: ExploreMemory;
   readonly random: () => number;
   /** 宠物身体框（脚底中心原点） */
@@ -88,6 +90,8 @@ const NAP_SEC = 60;
 /** 坐一回、读一回多久再想别的（秒） */
 const SIT_SEC = 24;
 const OBSERVE_SEC = 22;
+/** 站着张望过，这么久（秒）以内不再站着张望一遍 */
+const LOOK_AGAIN_SEC = 30;
 /** 坐着、读着、趴着的姿势比这一步多摆一会儿（秒）：坐到有了下一个念头为止，不先站起来愣几秒再坐回去 */
 const SEATED_OVERLAP_SEC = 2;
 
@@ -287,8 +291,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
       const seated = ctx.seated != null && ctx.seated !== 'lie' ? ctx.seated : null;
-      if (!reading && seated === null) return { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 3 + ctx.random() * 2 };
-      // 坐着的坐着看，不为张望一眼站起来
+      if (!reading && seated === null && (ctx.sinceLook ?? Infinity) > LOOK_AGAIN_SEC) return { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 3 + ctx.random() * 2 };
+      // 坐着的坐着看，不为张望一眼站起来；刚张望过的坐下来看，不歪一下头、站直、又歪一下头，像个节拍器
       return { type: 'pose', pose: reading ? 'read' : (seated ?? 'sit'), expression: reading ? 'focused' : 'curious', gaze: null, durationSec: OBSERVE_SEC + SEATED_OVERLAP_SEC };
     },
     // 站着看两眼的看完就算（LifeMind STAND_ABOUT_SEC）；读书的、坐着的到有了下一个念头为止

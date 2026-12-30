@@ -257,6 +257,36 @@ describe('LifeMind：被扔以后', () => {
     expect(outs.findIndex((r) => r.expression === 'love') * DT).toBeGreaterThan(0.9);
   });
 
+  it('扔出去回来正瞪着人、气呼呼收拾着，这时候摸它：脸松下来就不再板回去，一直松到陶醉', () => {
+    const all: string[] = [];
+    for (let seed = 1; seed <= 6; seed++) {
+      for (const wait of [0.3, 0.8, 1.6, 2.4]) {
+        const m = thrown(seed);
+        run(m, 0.3, { ...AIR, flung: 'flying' });
+        run(m, 5, { ...AIR, x: 1700, flung: 'out', offscreenDurationSec: 1 });
+        run(m, 2, { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 });
+        run(m, 0.4, { ...AIR, x: 1200, flung: 'back' });
+        // 画出来的脸：大脑在反应的时候听大脑的，不然是手上这个姿势自己带的
+        let own = { face: null as string | null, left: 0 };
+        const shown: string[] = [];
+        const see = (outs: Out[]): void => {
+          for (const r of outs) {
+            own = r.decision ? (r.decision.type === 'pose' ? { face: r.decision.expression, left: r.decision.durationSec } : { face: null, left: 0 }) : { ...own, left: own.left - DT };
+            shown.push(r.reacting === true || own.left <= 0 ? r.expression : (own.face ?? r.expression));
+          }
+        };
+        see(run(m, wait));
+        shown.length = 0;
+        for (let i = 0; i < 10 / DT; i++) {
+          if (i % 2 === 0) touch(m, { type: 'pet', intensity: 1, x: 300, y: 760 });
+          see(run(m, DT));
+        }
+        all.push(shown.filter((e, i) => e !== shown[i - 1]).join());
+      }
+    }
+    expect(all.filter((faces) => (faces.match(/annoyed/g) ?? []).length > 1 || !faces.endsWith('love'))).toEqual([]);
+  });
+
   it('同伴摔晕了：吃一惊看过去，不笑着朝它挥手；坐着的接着坐', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = met(seed);
@@ -389,5 +419,14 @@ describe('LifeMind：扔出去、放下来', () => {
       expect(does(outs).filter((a) => a !== 'idle')).toEqual(['putDown']);
       expect(outs.find((r) => r.decision?.type === 'pose')?.decision).toMatchObject({ pose });
     }
+  });
+
+  it('正收拾着、没来得及看要挪去哪，身子就已经挪完了：不回头补看那一眼', () => {
+    const m = met(1, { gestures: TIDY });
+    run(m, 1);
+    fling(m, 0);
+    const outs = [...run(m, 1), ...run(m, 0.5, { ...LOCO, stirring: { x: 500, y: 760 } }), ...run(m, 1, WALK), ...run(m, 5, { ...LOCO, x: 420 })];
+    expect(does(outs)).toContain('putDown');
+    expect(does(outs)).not.toContain('notice');
   });
 });

@@ -134,7 +134,8 @@ export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
   /** opts.backwards：不转身，脸还朝着原来那边倒着走过去（盯着什么东西退开几步）；不支持的实现照常转身走 */
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined }): boolean;
+  /** least：真走得成的不到这么远（px）就不动身，返回 false（台面到了头、同伴挡着，说好的一段路可能只剩几步）。省略就多近都走 */
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined; readonly least?: number | undefined }): boolean;
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑，
    * 但 viaOffscreen 为 false（大脑自己闲逛）时总是走着去，再远也不跑。

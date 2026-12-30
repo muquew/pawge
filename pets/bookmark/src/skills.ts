@@ -78,17 +78,10 @@ function callIfAsked(ctx: SkillExecutionContext, key: string): void {
 /** How far along the page (x) it is to stand, up on this */
 type Along = (stand: Platform) => number;
 
-/**
- * Walk to the target: 'corner' goes up on it, to where its hands come down on its top right corner; 'below' walks to a
- * point under it (ratio across its width, or wherever that is for the stand it ends up on).
- */
-async function approach(ctx: SkillExecutionContext, how: 'corner'): Promise<void>;
-async function approach(ctx: SkillExecutionContext, how: 'below', to: number | Along, nearX?: number): Promise<void>;
-async function approach(ctx: SkillExecutionContext, how: 'corner' | 'below', to: number | Along = 0.5, nearX?: number): Promise<void> {
+/** Walk to a point under the target (ratio across its width, or wherever that is for the stand it ends up on) */
+async function approach(ctx: SkillExecutionContext, to: number | Along, nearX?: number): Promise<void> {
   const p = platformOf(ctx);
-  if (!p) return;
-  if (how === 'corner') await approachCorner(ctx, p);
-  else await approachBelow(ctx, p, typeof to === 'number' ? () => p.rect.x + p.rect.width * to : to, nearX);
+  if (p) await approachBelow(ctx, p, typeof to === 'number' ? () => p.rect.x + p.rect.width * to : to, nearX);
 }
 
 /** Up on a sheet its hands reach down to the corner from this far along it (body heights), clear of the part that folds */
@@ -112,8 +105,11 @@ function cornerStands(snap: PageSnapshot, p: Platform, h: number): StandChoice[]
   return [...beside.filter((c) => far(c) <= h * REACH_SIDE).sort((a, b) => far(a) - far(b)), up];
 }
 
-/** To the corner of a sheet, and round to face it: straight there, in as few steps as it takes */
-async function approachCorner(ctx: SkillExecutionContext, p: Platform): Promise<void> {
+/** Standing at (x, y), up on the sheet or beside it, its hands reach the corner */
+const atCorner = (r: Rect2D, x: number, y: number, h: number): boolean => Math.hypot(r.x + r.width - x, r.y - y) <= Math.max(h * REACH_SIDE, r.x + r.width - cornerX(r, h) + 2);
+
+/** To the corner of a sheet, and round to face it: straight there, in as few steps as it takes. `leap`: see goToStand */
+async function approachCorner(ctx: SkillExecutionContext, p: Platform, leap: boolean): Promise<void> {
   const loco = ctx.locomotion;
   const sc = ctx.world.viewport.scale;
   const h = BOOKMARK_CHARACTER.heightPx * sc;
@@ -128,13 +124,22 @@ async function approachCorner(ctx: SkillExecutionContext, p: Platform): Promise<
   }
   // coming back along the top from the end of it, it goes a step past the spot, to turn round there
   const past = on && from > 0 ? step : 0;
-  const there = await goToStand(ctx, cornerStands(ctx.world.getSnapshot(), p, h).map((c) => ({ id: c.id, x: (c.x ?? 0) - past })), 10);
+  // on its own it covers no words: a stand is no good if that keeps it out of reach of the corner. Better to know before it sets out
+  const clear = ctx.origin === 'auto' ? (loco.clearGround?.() ?? null) : null;
+  const stands = cornerStands(ctx.world.getSnapshot(), p, h).filter((c) => {
+    const q = clear?.platforms.find((o) => o.id === c.id);
+    return clear === null || (q !== undefined && q.walkableSegments.some(([a, b]) => atCorner(p.rect, clamp(c.x ?? 0, a, b), q.rect.y, h)));
+  });
+  const there = await goToStand(ctx, stands.map((c) => ({ id: c.id, x: (c.x ?? 0) - past })), 10, ctx.origin === 'user', leap);
   if (aborted(ctx)) return;
   const { rect } = platformOf(ctx) ?? p;
   const spot = cornerX(rect, h);
   if (!there) {
-    // on its own it covers no words, and there may be no way up without: along to the corner on what it stands on, near enough or not
-    if (ctx.origin === 'auto' && loco.moveToPoint(spot)) await ctx.waitUntilArrived(6);
+    // on its own it covers no words, and there may be no way up without: along to the corner on what it stands on, if that
+    // brings it near enough. A few steps to the end of some other card, to stand there and do nothing, are worse than none
+    const { x, y, anchorPlatformId } = loco.getState();
+    const ends = (platformOf(ctx, anchorPlatformId)?.walkableSegments ?? []).filter(([a, b]) => x >= a - 1 && x <= b + 1).map(([a, b]) => clamp(spot, a, b));
+    if (ctx.origin === 'auto' && ends.some((at) => atCorner(rect, at, y, h)) && loco.moveToPoint(spot)) await ctx.waitUntilArrived(6);
     return;
   }
   // some words over the top edge stopped it far short of the corner: asked for, it goes on past them, not folding it from there
@@ -392,6 +397,9 @@ function planHere(ctx: SkillExecutionContext, spotAt: (x: number) => number, job
   return null;
 }
 
+/** The words have moved on by the time it gets there: it goes after them this far (body heights), and leaves them be if they are further */
+const STEP_AFTER = 2.5;
+
 /**
  * Of its own accord: walks up to where it can do its trick without its ribbon crossing anything (`spotAt`: how far along
  * the thing it works on is, for someone standing at x). If the reader has scrolled on by the time it gets there, it goes
@@ -404,6 +412,8 @@ async function walkUpToWork(ctx: SkillExecutionContext, spotAt: (x: number) => n
     const snap = ctx.world.getSnapshot();
     const at = workPlace(snap, loco.clearGround?.() ?? snap, loco.getState(), h, spotAt, jobAt, stay);
     if (!at) return null;
+    // the page moved while it was on its way: a step or two further it goes, not all the way back across the page again
+    if (go > 0 && (!at.here || Math.abs(at.x - loco.getState().x) > h * STEP_AFTER)) return null;
     if (!at.here) {
       const r = platformOf(ctx, at.id)?.rect;
       if (!r || at.id === null || !(await goToStand(ctx, [{ id: at.id, x: at.x, anchorRatio: (at.x - r.x) / Math.max(1, r.width) }], 10))) return null;
@@ -764,7 +774,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         } else {
           // the big round one in the corner of a box without words: it stands beside that, not right in front of it
           const aside = spot && words?.lines.length === 0 ? spot.radius + tallIn(ctx.locomotion.getState()) * BOOKMARK_PAINT_BOX.halfWidth : 0;
-          await approach(ctx, 'below', p0 && spot ? clamp((spot.at.x - aside - p0.rect.x) / Math.max(1, p0.rect.width), 0.05, 0.95) : 0.9, sealX);
+          await approach(ctx, p0 && spot ? clamp((spot.at.x - aside - p0.rect.x) / Math.max(1, p0.rect.width), 0.05, 0.95) : 0.9, sealX);
         }
         if (stopped()) return;
         // where it got to: the seal slides along the blank after the last word towards it (the floor under the words
@@ -906,9 +916,23 @@ const HEAD_CUT_PX = 3;
 /** On the card, or within arm's length of its corner */
 function byCorner(ctx: SkillExecutionContext): boolean {
   const s = ctx.locomotion.getState();
-  if (s.anchorPlatformId === ctx.targetPlatformId) return true;
+  // asked for, it does it from wherever on the card it could get to
+  if (ctx.origin === 'user' && s.anchorPlatformId === ctx.targetPlatformId) return true;
   const r = platformOf(ctx)?.rect;
-  return r !== undefined && inSight(ctx) && Math.hypot(r.x + r.width - s.x, r.y - s.y) <= BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale * REACH_SIDE;
+  return r !== undefined && inSight(ctx) && atCorner(r, s.x, s.y, tallIn(s));
+}
+
+/** No way up to the card it kept the place on: it turns to it and says so from where it is, rather than walk off and stand about */
+async function pointOut(ctx: SkillExecutionContext): Promise<void> {
+  const r = platformOf(ctx)?.rect;
+  const { visible: vis } = ctx.world.viewport;
+  if (!r || !inSight(ctx) || r.y + r.height <= vis.y || r.y >= vis.y + vis.height) return;
+  ctx.setStage('windup');
+  await faceTo(ctx, r.x + r.width / 2 - ctx.locomotion.getState().x);
+  if (aborted(ctx)) return;
+  call(ctx, 'skill.fold-corner.return');
+  ctx.setPoseAndExpr('look', 'happy');
+  await ctx.waitSeconds(1.8);
 }
 
 /** Dog-ear: folds down the corner of the card you were reading; when you come back, smooths it out for you. */
@@ -940,9 +964,14 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approach(ctx, 'corner');
+        const sheet = platformOf(ctx);
+        if (sheet) await approachCorner(ctx, sheet, welcomeBack || ctx.origin === 'user');
+        if (stopped()) return;
         // it never got there (scrolled away while it was on its way): no folding thin air from another card
-        if (stopped() || !byCorner(ctx)) return;
+        if (!byCorner(ctx)) {
+          if (welcomeBack) await pointOut(ctx);
+          return;
+        }
         ctx.setStage('windup');
         call(ctx, welcomeBack ? 'skill.fold-corner.return' : 'skill.fold-corner.call');
         ctx.setPoseAndExpr('x-adjustClip', welcomeBack ? 'happy' : 'focused');
@@ -1421,7 +1450,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
           // its ribbon stretches: from where it stands, if it can sweep along a line from there, and otherwise straight to
           // where it can, once: it stands still to draw, as the ribbon comes from its raised hand
           if (!ribbonReach(ctx) || !drawsFrom(ctx, lineNear(ctx, p0))) {
-            await approach(ctx, 'below', (on) => drawingSpot(ctx, p0, on));
+            await approach(ctx, (on) => drawingSpot(ctx, p0, on));
             if (stopped()) return;
             if (!ribbonReach(ctx) && !(await fromAfar(ctx, middleOf(ctx, p0)))) return;
             if (stopped()) return;
@@ -1613,7 +1642,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         } else {
           const p0 = platformOf(ctx);
           if (!p0) return;
-          await approach(ctx, 'below', (on) => readingFrom(ctx, p0, on, lensRadius(p0.rect)));
+          await approach(ctx, (on) => readingFrom(ctx, p0, on, lensRadius(p0.rect)));
           if (stopped()) return;
           if (!reach(ctx) && !ribbonReach(ctx) && !(await fromAfar(ctx, middleOf(ctx, p0)))) return;
         }

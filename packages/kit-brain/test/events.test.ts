@@ -169,6 +169,19 @@ describe('LifeMind：前后接得上', () => {
     expect(slept).toBeGreaterThan(3);
   });
 
+  it('站着张望过一回，半分钟里不再站着张望一遍：不像节拍器一样歪头、站直、又歪头', () => {
+    let looks = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = met(seed, { personality: { studious: 0 }, builtinRoutines: false, disableIntents: ['restSit', 'sleep', 'visitInterestingElement', 'patrolPlatform', 'followPointer'] });
+      const at = run(m, 300).said.filter((s) => s.id === 'idleObserve' && poseOf(s) === 'look').map((s) => s.t);
+      looks += at.length;
+      at.forEach((t, i) => {
+        if (i > 0) expect(t - (at[i - 1] ?? 0), `种子 ${String(seed)}，${t.toFixed(1)} 秒`).toBeGreaterThan(30);
+      });
+    }
+    expect(looks).toBeGreaterThan(5);
+  });
+
   it('坐着张望：头转过去看，身子接着坐着', () => {
     let looked = 0;
     for (let seed = 1; seed <= 8; seed++) {

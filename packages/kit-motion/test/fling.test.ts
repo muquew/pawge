@@ -82,6 +82,38 @@ describe('MotionLocomotion：被用力扔出去', () => {
     expect(seen.slice(down + 40).every((s) => s.x === seen.at(-1)?.x)).toBe(true);
   });
 
+  describe('大标题铺满了左边三分之二，不压字的只剩右边一截', () => {
+    const title = platform('title', { x: 80, y: 440, width: 760, height: 60 }, { semantic: 'heading', perch: 'never' });
+    const titled = createSnapshot({ platforms: [ground, card, title] });
+    const front = (seen: LocomotionSnapshot[]): LocomotionSnapshot | undefined => seen.filter((s) => s.flung === 'peeking').at(-1);
+
+    it('从左边扔出去的还从左边回来，不从屏幕另一头的底边冒出来；站一小会儿再自己挪开', () => {
+      for (let seed = 1; seed <= 6; seed++) {
+        const l = official(seed);
+        held(l, titled, 300, 300);
+        l.releaseDrag(-2000, -200);
+        const seen = watch(l, titled, 25);
+        expect(phases(seen), String(seed)).toEqual(['flying', 'out', 'peeking', 'back', null]);
+        expect(front(seen)?.x, String(seed)).toBeLessThan(40);
+        const down = seen.findIndex((s, i) => i > 0 && seen[i - 1]?.flung === 'back' && s.stance === 'grounded');
+        expect(seen[down]?.x, String(seed)).toBeLessThan(300);
+        // 落稳了先站一会儿，再走到不压字的地方去
+        expect(seen.slice(down, down + 120).every((s) => Math.abs(s.x - (seen[down]?.x ?? 0)) < 5), String(seed)).toBe(true);
+        expect(seen.at(-1)?.stance).toBe('grounded');
+        expect(seen.at(-1)?.x, String(seed)).toBeGreaterThan(840);
+      }
+    });
+
+    it('底下没东西接着、从底边掉出去的：就在掉出去的地方附近冒头', () => {
+      const l = official(2);
+      held(l, titled, 300, 700);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, titled, 8);
+      expect(Math.max(...seen.map((s) => Math.abs(s.x - 300)).slice(0, 4 * 60))).toBeLessThan(200);
+      expect(seen[4 * 60]).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+    });
+  });
+
   it('接连被扔出去：一回比一回在外面待得久', () => {
     const l = official(3);
     held(l, page, 900, 300);

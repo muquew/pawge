@@ -532,6 +532,18 @@ describe('createModularPet：照大脑的主意办', () => {
     expect(mind.refusals).toEqual([near]);
   });
 
+  it('叫它往窗口边外面走：走到身子到得了的最近处就停，不对着墙一直迈步', async () => {
+    for (const x of [-50, 1400]) {
+      const loco = new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+      const seen = await play(new ScriptMind([]), 30, { loco, each: (t) => {
+        if (t === 2) loco.moveToPoint(x);
+      } });
+      expect(seen.some((f) => f.t > 2 && Math.abs(f.vx) > 1), String(x)).toBe(true);
+      expect(seen.at(-1)?.vx, String(x)).toBe(0);
+      expect(loco.getState().inTransit, String(x)).toBe(false);
+    }
+  });
+
   it('背对着同伴挥手：先转过身来再挥，挥够原来那么久；就在头顶的不转', async () => {
     const x = createSnapshot().viewport.width;
     const wave = pose('wave', 1.6, { gaze: { x: 0, y: 700 } });

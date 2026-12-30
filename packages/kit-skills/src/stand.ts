@@ -47,8 +47,8 @@ function unreadStands(ctx: SkillExecutionContext, choices: ReadonlyArray<StandCh
  * scrolled away. `orOverContent: false` leaves out the second choice (to look again in a moment, say, when the page is
  * still being read). A visitor's choice that is only just coming on screen gets a moment to be read first: setting off
  * at once, it would fall past the box and give up. `'only'`: only the second choice (the first was tried before).
- * `leap`: it may take that flying leap after all. For what it does on its own, only when it is answering the visitor
- * there and then (they have just come back to the page), and staying where it is would read as not having noticed.
+ * `leap`: it may take that flying leap after all, and it runs. For what it does on its own, only when it is answering the
+ * visitor there and then (they have just come back to the page), and staying where it is would read as not having noticed.
  */
 export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean | 'only' = ctx.origin === 'user', leap: boolean = ctx.origin === 'user'): Promise<boolean> {
   const first = choices[0];
@@ -60,7 +60,7 @@ export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArr
   for (const overContent of orOverContent === 'only' ? [true] : orOverContent ? [false, true] : [false]) {
     for (const c of overContent ? buttonsLast(ctx, choices) : choices) {
       if (!inView(ctx, c.id)) continue;
-      if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, x: c.x, overContent, ...(ctx.origin === 'user' ? { speed: 'run' as const } : {}), ...(leap ? {} : { viaOffscreen: false }) })) continue;
+      if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, x: c.x, overContent, ...(leap ? { speed: 'run' as const } : { viaOffscreen: false }) })) continue;
       return arrive(ctx, c.id, maxWaitSec);
     }
   }

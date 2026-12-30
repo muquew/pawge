@@ -276,18 +276,19 @@ describe('普通文章（一栏正文，没有卡片）', () => {
   } });
 
   it.each([
-    ['隔着一行字的，过去折', 640, 'fold'],
-    ['上沿一整条都压着字、上不去的，原地转过去说一句', 60, 'say'],
-  ] as const)('离开又回来，记着的那张卡片%s：不走两步空站着', async (_what, wordsX, how) => {
+    ['隔着一行字的，过去折', 640, 'fold', 'small'],
+    ['就在它脚下的，走到角上折', 640, 'fold', 'sheet'],
+    ['上沿一整条都压着字、上不去的，原地转过去说一句', 60, 'say', 'small'],
+  ] as const)('离开又回来，记着的那张卡片%s：不走两步空站着', async (_what, wordsX, how, from) => {
     for (let seed = 1; seed <= 4; seed++) {
       await withSeededRandom(seed, async () => {
         const st = await createSimStage({ page: apart(wordsX), pets: [createBookmark] });
         try {
           const pet = st.pets[0] ?? expect.fail('no pet');
           await st.run(25);
-          pet.command({ type: 'goToPoint', x: 1000, y: 330 });
+          pet.command({ type: 'goToPoint', ...(from === 'small' ? { x: 1000, y: 330 } : { x: 300, y: 620 }) });
           await st.run(6);
-          expect(pet.now().anchor, `第 ${String(seed)} 回`).toBe('e:small');
+          expect(pet.now().anchor, `第 ${String(seed)} 回`).toBe(`e:${from}`);
           st.page.signals = { pageVisible: false };
           await st.run(18);
           st.page.signals = {};

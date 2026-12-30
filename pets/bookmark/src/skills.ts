@@ -130,7 +130,9 @@ async function approachCorner(ctx: SkillExecutionContext, p: Platform, leap: boo
     const q = clear?.platforms.find((o) => o.id === c.id);
     return clear === null || (q !== undefined && q.walkableSegments.some(([a, b]) => atCorner(p.rect, clamp(c.x ?? 0, a, b), q.rect.y, h)));
   });
-  const there = await goToStand(ctx, stands.map((c) => ({ id: c.id, x: (c.x ?? 0) - past })), 10, ctx.origin === 'user', leap);
+  // along the card it is on, it runs past whatever words there are on the way: where it ends up is clear of them
+  const passing = on && leap && ctx.origin === 'auto';
+  const there = await goToStand(ctx, stands.map((c) => ({ id: c.id, x: (c.x ?? 0) - past })), 10, passing ? 'only' : ctx.origin === 'user', leap);
   if (aborted(ctx)) return;
   const { rect } = platformOf(ctx) ?? p;
   const spot = cornerX(rect, h);
@@ -948,14 +950,20 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
     // (a box that has only just come on screen: whether there is room on it turns out in a moment)
     return cornerShows(snap, p, h) && (snap.signals.stillReading !== false || (p.perch !== 'never' && p.walkableSegments.length > 0) || cornerStands(snap, p, h).length > 1);
   };
+  // whoever has just come back finds it on the card they were reading as often as not: that one will do as well
+  const back = (): boolean => reader.returnedAt !== null && reader.now - reader.returnedAt <= RETURN_FRESH_MS;
+  const elsewhere = reactive(reader, ['fold'], isPaper, false, (snap, can) => (back() ? readingSpot(snap, (p) => isPaper(p) && can(p)) : null), { score: TRIGGERED_FIRST });
   return {
     meta: { id: 'fold-corner', nameKey: 'skill.fold-corner.name', cooldownSec: 45, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     answersEvent: true,
     verbs: ['fold', 'mark'],
-    scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap, can) => {
-      const back = reader.returnedAt;
-      return back !== null && reader.now - back <= RETURN_FRESH_MS ? readingSpot(snap, (p) => isPaper(p) && can(p)) : null;
-    }, { score: TRIGGERED_FIRST }),
+    scoreSuitability: (snap, loco) => {
+      const r = elsewhere(snap, loco);
+      if (r.score >= TRIGGERED || !back()) return r;
+      const here = readingSpot(snap, (p) => p.id === loco.anchorPlatformId && isPaper(p));
+      const own = asTarget(['fold', 'mark'], snap, loco, here?.id, true);
+      return own === null ? r : { targetId: own, score: TRIGGERED_FIRST };
+    },
     canTarget: (id, snap, picking) => only((p) => isPaper(p) && (picking === undefined || canReach(p, snap, tallIn(picking))), 'kit.target.material')(id, snap),
     async execute(ctx) {
       // Coming back to the tab: the corner it kept for you

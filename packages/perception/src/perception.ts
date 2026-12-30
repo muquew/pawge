@@ -9,7 +9,7 @@ import type {
   PerceptionStats,
   Rect2D,
 } from '@pawge/contracts';
-import { isRendered, themeOf } from './classify.js';
+import { isRendered, parentAcrossShadow, themeOf } from './classify.js';
 import {
   APP_DOMINANT_AREA,
   APP_MIN_PLATFORMS,
@@ -27,6 +27,7 @@ import {
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
   GROUND_MIN_SEGMENT_PX,
+  MAX_LEDGES,
   MIN_SEGMENT_PX,
   NESTED_TOP_SNAP_PX,
   MAX_STICKY_REMEASURE,
@@ -49,8 +50,8 @@ import {
 import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
+import { arcInset, clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Ledge, type Scroller } from './model.js';
+import { FOOT_SUFFIX, footOf, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -183,6 +184,7 @@ export class DomPerception implements PerceptionController {
   #edgesKnown = 0;
   /** 连着几片时间都让扫描用完了，没轮上核对 */
   #edgesWaited = 0;
+  #ledgesWaited = 0;
   #scrolledAt = -Infinity;
   #staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
   // 变更风暴
@@ -392,6 +394,16 @@ export class DomPerception implements PerceptionController {
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
     }
+    // 图片、视频刚载好：框的大小没变时没有别的信号会说，先前看它还是一块空白（只有 ledges 按它画没画满来认）
+    for (const type of ['load', 'loadeddata'] as const) {
+      doc.addEventListener(type, (e) => {
+        const ledge = e.target instanceof Element ? this.#byElement.get(e.target)?.ledge : null;
+        if (!ledge) return;
+        ledge.stale = true;
+        ledge.at = 0;
+        this.#idle.schedule();
+      }, { capture: true, passive: true, signal });
+    }
     // 视频全屏：窗口本来就占满屏幕时尺寸不变，网页里也没有东西变，不说一声就一直不知道，看不见的宠物还拦着播放按钮
     for (const type of ['fullscreenchange', 'webkitfullscreenchange'] as const) {
       doc.addEventListener(type, () => {
@@ -483,13 +495,16 @@ export class DomPerception implements PerceptionController {
   }
 
 
-  /** 主 landmark 容器大面积节点更替视为切页（蓝图 4.2 第 5 条），不读取任何 URL */
+  /** 主 landmark 容器大面积节点更替视为切页（蓝图 4.2 第 5 条），不读取任何 URL。地址刚算过这一次换页时不再多算，换上来的内容照样从头看 */
   #detectRouteSwap(target: Element, r: MutationRecord): void {
     const isMain = target.tagName === 'MAIN' || target.getAttribute('role') === 'main' || target === this.#win.document.body;
     if (!isMain) return;
     const changed = r.addedNodes.length + r.removedNodes.length;
     const removedMain = [...r.removedNodes].some((n) => n instanceof Element && (n.tagName === 'MAIN' || n.getAttribute('role') === 'main'));
-    if (removedMain || (target.tagName !== 'BODY' && changed >= Math.max(4, target.childElementCount))) this.#signals.markRoute();
+    if (removedMain || (target.tagName !== 'BODY' && changed >= Math.max(4, target.childElementCount))) {
+      this.#signals.noteSwap();
+      this.#readAnew();
+    }
   }
 
   #countStorm(n: number, now: number): void {
@@ -710,7 +725,7 @@ export class DomPerception implements PerceptionController {
     const fresh: Entity[] = [];
     for (const e of this.#entities.values()) if (e.edges === null) fresh.push(e);
     this.#edgesFresh = this.#probeEdges(freshBy, fresh, this.#hurrying() ? freshBy : startBy);
-    this.#edgesLeft = this.#edgesFresh || this.#probeEdges(edgesBy, this.#entities.values(), startBy);
+    this.#edgesLeft = this.#edgesFresh || this.#probeEdges(edgesBy, this.#entities.values(), startBy) || this.#probeLedges(edgesBy, startBy);
     this.#geomVersion++;
     this.#recordScan(this.#now() - t0);
     let pendingDirty = false;
@@ -782,7 +797,10 @@ export class DomPerception implements PerceptionController {
       this.#edgesKnown = this.#entities.size;
       this.#edgesNext = now + this.#edgesEvery;
       this.#lookAround = true; // 新挂上来的弹窗、提示条也在这时候找
-      for (const e of this.#entities.values()) e.edgesStale = true;
+      for (const e of this.#entities.values()) {
+        e.edgesStale = true;
+        if (e.ledge) e.ledge.stale = true;
+      }
     } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
     const vp = this.#viewportSize();
     let probe: EdgeProbe | null = null;
@@ -825,6 +843,53 @@ export class DomPerception implements PerceptionController {
     return false;
   }
 
+  /**
+   * 这会儿该核对、也核对得出的 ledge：上沿在画面里（横着也露出来了）。自己就是台面的要等台面那一份先核对完，
+   * 核对出一截看得见的就用不着这一份了
+   */
+  #ledgeDue(e: Entity, vp: { readonly width: number; readonly height: number }): boolean {
+    if (e.ledge?.stale !== true || !e.near || e.dirty || !this.#edgeOnScreen(e, vp.height) || this.#leases.isFrozen(e.id) || !onlyByHand(e)) return false;
+    const v = intersect(e.layout, clipOf(e.scrollParent));
+    return v.width > 0 && v.height > 0 && v.x < vp.width - MIN_SEGMENT_PX && v.x + v.width > MIN_SEGMENT_PX;
+  }
+
+  /**
+   * 核对只有访客放才站的上沿（Entity.ledge）：台面都核对完、这一片还有时间才轮到，取点、分片、隔多久再看都和台面一样。
+   * 一次都没核对过的先看：页面一直在变时每过一会儿全部要再看一遍，按登记的先后来就总也轮不到后面的。返回还有没有剩下的
+   */
+  #probeLedges(deadline: number, startBy: number): boolean {
+    const now = this.#now();
+    const scrolling = now < this.#scrolledAt + EDGE_SETTLE_MS;
+    const vp = this.#viewportSize();
+    let probe: EdgeProbe | null = null;
+    let modal: boolean | null = null;
+    let points = 0;
+    const late = (): boolean => ++points >= EDGE_SLICE_POINTS && this.#now() >= deadline;
+    const [fresh, known]: [Entity[], Entity[]] = [[], []];
+    for (const e of this.#entities.values()) if (this.#ledgeDue(e, vp)) (e.ledge?.edges ? known : fresh).push(e);
+    for (const e of [...fresh, ...known]) {
+      const ledge = e.ledge;
+      if (!ledge || (ledge.edges === null ? ledge.at > 0 && now - ledge.at < EDGE_RECHECK_MS : scrolling)) continue;
+      if (probe !== null ? points >= EDGE_SLICE_POINTS && this.#now() >= deadline : this.#now() >= startBy && ++this.#ledgesWaited <= EDGE_WAIT_SLICES) return true;
+      const el = e.ref.deref();
+      if (!el?.isConnected) continue;
+      probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
+      this.#ledgesWaited = 0;
+      const edges = probe.ledge(el, clipOf(e.scrollParent), vp, { foot: e.foot, boxed: ledge.boxed, pinned: isPinned(e) }, this.#crossing(e), ledge.progress, late);
+      if (edges === 'more') return true;
+      ledge.progress.seen.length = 0;
+      ledge.at = now;
+      // 正在动、滚动路上看不见的，过一会儿再来
+      if (!edges || (scrolling && edges.length === 0)) continue;
+      ledge.stale = false;
+      // 这会儿藏在吸顶页头、弹窗后面：照先前核对的算（和台面一样）
+      if (edges.length === 0 && ((modal ??= this.#modalNow()) || this.#underCovers(e))) continue;
+      ledge.edges = edges;
+      this.#geomVersion++;
+    }
+    return false;
+  }
+
   /** 总盖在前面的条（吸顶页头、底部标签栏、留白区）这会儿在哪儿 */
   #covers(): Array<Rect2D & { readonly of: Entity }> {
     const out: Array<Rect2D & { readonly of: Entity }> = [];
@@ -840,7 +905,7 @@ export class DomPerception implements PerceptionController {
   #underCovers(e: Entity): boolean {
     if (e.fixed || e.layout.width <= 0) return false;
     const on = intersect(e.layout, clipOf(e.scrollParent));
-    return uncovered([[on.x, on.x + on.width]], e.layout.y, this.#covers().filter((c) => c.of !== e)).length === 0;
+    return uncovered([[on.x, on.x + on.width]], e.layout.y, this.#covers().filter((c) => !isOwnBar(c.of, e))).length === 0;
   }
 
   /** 从这条边上横穿过去的别的块（盖在大版块下沿上的卡片）：露在这条边上的那一截中间在哪儿 */
@@ -848,7 +913,7 @@ export class DomPerception implements PerceptionController {
     const { x, y, width } = e.layout;
     const out: number[] = [];
     for (const q of this.#entities.values()) {
-      if (q === e || !q.near || q.layout.y >= y - 1 || q.layout.y + q.layout.height <= y + 1 || (q.platform !== null && q.platform.ink !== null)) continue;
+      if (q === e || !q.near || q.ledgeOnly || q.layout.y >= y - 1 || q.layout.y + q.layout.height <= y + 1 || (q.platform !== null && q.platform.ink !== null)) continue;
       const a = Math.max(x, q.layout.x);
       const b = Math.min(x + width, q.layout.x + q.layout.width);
       if (b - a >= CROSSING_MIN_PX && b - a < width - 1) out.push((a + b) / 2);
@@ -881,7 +946,9 @@ export class DomPerception implements PerceptionController {
       // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
       for (const [id, e] of this.#entities) {
         if (e.seenPass >= this.#scanner.pass || this.#leases.isFrozen(id)) continue;
-        this.#evict(e);
+        // 不再是台面、留白区了，上沿访客还看得见：只留下那一份
+        if (e.ledge && e.ledge.seenPass >= this.#scanner.pass) Object.assign(e, { platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, ledgeOnly: true, seenPass: this.#scanner.pass, dirty: true });
+        else this.#evict(e);
       }
       this.#refreshPageState();
     }
@@ -1121,10 +1188,14 @@ export class DomPerception implements PerceptionController {
     const feet = new Set<EntityId>();
     // 画面里还有没核对过边的台面：核对出来之前不让站
     let edgesPending = false;
+    // 只有访客放才站的上沿
+    const held: Held[] = [];
+    let ledgesPending = false;
     for (const e of this.#entities.values()) {
       if (!e.near) continue;
       const clip = clipOf(e.scrollParent);
       const visible = intersect(e.layout, clip);
+      let walkable = false;
       if (e.platform && visible.width > 0 && visible.height > 0) {
         const p = e.platform;
         // 纯文字块：台面就是字（见 PlatformInfo.ink）
@@ -1149,6 +1220,7 @@ export class DomPerception implements PerceptionController {
         // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
         const own = e.sticky && e.layout.y > vp.height / 2;
         if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, own ? covers.filter((c) => c.of !== e) : covers);
+        walkable = segs.length > 0;
         // 自己没画两侧的（只有顶上一道线的分节）没有墙：量到的是里面贴着边的卡片，那张卡片另有它自己的墙
         const walled = p.climbable && p.drawn?.sides !== false;
         const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };
@@ -1205,6 +1277,14 @@ export class DomPerception implements PerceptionController {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
       }
       if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: e.avoidCorner === null ? visible : cornerRect(visible, e.avoidCorner), reason: e.avoid });
+      if (!e.ledge) continue;
+      if (e.ledge.at === 0 && this.#ledgeDue(e, vp)) ledgesPending = true;
+      if (walkable || !e.ledge.edges || e.ledge.edges.length === 0 || visible.width <= 0 || visible.height <= 0 || !onlyByHand(e)) continue;
+      const top = walkableSegments(visible, e.layout, clip, 0, arcInset(e.ledge.borderRadius));
+      let segs = visibleSegments(top, e.ledge.edges, e.layout.x);
+      if (top.length > 0 && segs.length === 0) continue;
+      if (!e.fixed) segs = uncovered(segs, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)));
+      held.push({ e, ledge: e.ledge, rect: visible, segs });
     }
     // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
     for (const [i, p] of platforms.entries()) {
@@ -1216,6 +1296,7 @@ export class DomPerception implements PerceptionController {
       }
       if (segs !== p.walkableSegments) platforms[i] = { ...p, walkableSegments: segs };
     }
+    const ledges = this.#ledgesOf(held, platforms, vp.height);
     platforms.push({
       id: GROUND,
       scrollParentId: null,
@@ -1236,7 +1317,7 @@ export class DomPerception implements PerceptionController {
     });
     this.#staticAvoid = staticAvoid;
     this.#edgesPending = edgesPending;
-    if (edgesPending) this.#idle.schedule();
+    if (edgesPending || ledgesPending) this.#idle.schedule();
     const scrollContainers = [...this.#scrollers.values()].map((s) => ({ id: s.id, parentId: s.parent?.id ?? null, clipRect: s.clip, scrollLeft: s.scrollLeft, scrollTop: s.scrollTop }));
     return {
       frameId: this.#frameId,
@@ -1246,6 +1327,7 @@ export class DomPerception implements PerceptionController {
       viewport,
       scrollContainers,
       platforms,
+      ...(ledges.length > 0 ? { ledges } : {}),
       walls,
       occluders: occluders.sort((a, b) => a.zOrder - b.zOrder),
       avoidZones: this.#avoidZones(signals.activeMediaPlaying),
@@ -1255,6 +1337,51 @@ export class DomPerception implements PerceptionController {
     };
   }
 
+  /**
+   * 快照里的 ledges：离画面近的先给，最多 MAX_LEDGES 处。和台面、和别的 ledge 是同一道边的不重复给
+   * （外框里的输入框、按钮：外框的上沿已经能站）。上沿滑到吸顶页头后面、被外层裁掉的，和台面一样还留着、一截能站的都没有：
+   * 站在上面的宠物跟着一起滑进去，不当成脚下的东西没了
+   */
+  #ledgesOf(held: ReadonlyArray<Held>, platforms: ReadonlyArray<Platform>, height: number): Platform[] {
+    if (held.length === 0) return [];
+    const away = ({ rect }: Held): number => Math.max(0, rect.y - height, -rect.y);
+    const near = held.length > MAX_LEDGES ? new Set([...held].sort((a, b) => away(a) - away(b)).slice(0, MAX_LEDGES)) : null;
+    const kept = near ? held.filter((h) => near.has(h)) : held;
+    // 上沿看得见的台面（这会儿整条滑到页头后面的也算）
+    const solid = platforms.flatMap((p) => {
+      const e = this.#entities.get(p.id);
+      return e && (p.walkableSegments.length > 0 || (e.edges?.top.length ?? 0) > 0) ? [{ e, rect: p.rect, segs: p.walkableSegments }] : [];
+    });
+    return kept.flatMap((h, i) => {
+      // 两处 ledge 挨着：留宽的那一道；一样宽的留先登记的（外层）
+      const wider = kept.filter((q, j) => q.rect.width > h.rect.width || (q.rect.width === h.rect.width && j < i));
+      const same = [...solid, ...wider].filter((q) => q.e !== h.e && sameEdge(q, h));
+      let segs = h.segs;
+      for (const q of same) {
+        // 整条都在那一块里面的不剩零头：外框圆角让开的那几像素不是另一处能站的
+        if (spans(q.rect, h.rect)) return [];
+        for (const [a, b] of q.segs) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
+      }
+      if (segs.length === 0 && same.length > 0) return [];
+      const { semantic, material, materialSource, surfaceColor, borderRadius } = h.ledge;
+      return [{
+        id: h.e.id,
+        scrollParentId: h.e.scrollParent?.id ?? null,
+        rect: h.rect,
+        walkableSegments: segs,
+        semantic, material, materialSource, surfaceColor, borderRadius,
+        climbLeft: false,
+        climbRight: false,
+        framed: true,
+        ...(h.e.foot ? { drawn: { sides: false, bottom: false } } : {}),
+        isFixed: h.e.fixed,
+        perch: 'normal' as const,
+        effectOffset: null,
+        hostCue: null,
+        domCapabilities: NOTHING_TO_DO,
+      }];
+    });
+  }
 
   /** 焦点所在的输入类回避区：沿祖先链（穿透 Shadow 宿主）比对已登记实体，O(深度)，不读布局 */
   #focusedAvoidZone(): EntityId | null {
@@ -1312,6 +1439,54 @@ function sameEdges(a: VisibleEdges | null, b: VisibleEdges): boolean {
 /** 要核对边的：照元素框算的台面，躲在后面探头的遮挡物 */
 function hasEdges(e: Entity): boolean {
   return (e.platform !== null && e.platform.ink === null) || (e.occluder !== null && !e.occluder.alwaysFront);
+}
+
+/** 快照里的一处 ledge：是谁、看得见的框、上沿看得见的几段 */
+interface Held {
+  readonly e: Entity;
+  readonly ledge: Ledge;
+  readonly rect: Rect2D;
+  readonly segs: Platform['walkableSegments'];
+}
+
+/** ledge 上没有哪一样能拿来演 */
+const NOTHING_TO_DO: Platform['domCapabilities'] = Object.freeze({ canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null });
+
+/** 台面那一份给不出能站的地方：它不是台面、只是一段字，或者核对过、一截上沿也看不见 */
+function onlyByHand(e: Entity): boolean {
+  return e.platform === null || e.platform.ink !== null || e.edges?.top.length === 0;
+}
+
+/** 钉在窗口上，不跟着页面走 */
+function isPinned(e: Entity): boolean {
+  return e.fixed || e.sticky || e.stickyHost !== null;
+}
+
+/** 这根条就是它自己，或者是它自己的下沿：不算被这根条盖住 */
+function isOwnBar(bar: Entity, e: Entity): boolean {
+  return bar === e || (e.foot && bar === e.stickyHost);
+}
+
+/** 横着看 `q` 整个在 `p` 里面 */
+function spans(p: Rect2D, q: Rect2D): boolean {
+  return q.x >= p.x - 1 && q.x + q.width <= p.x + p.width + 1;
+}
+
+/** 上沿差这么点就是同一道边 */
+const SAME_EDGE_PX = 3;
+/** 套在里面的上沿离外层的不到这么远，也当成外层的（外框里的输入框、分段标签里的一格）。访客放得准，比 NESTED_TOP_SNAP_PX 窄 */
+const NESTED_LEDGE_PX = 8;
+
+/**
+ * ledge `q` 的上沿和 `p` 的是不是一回事：就在一条线上；或者 `q` 套在 `p` 里面、紧挨着它的上沿；
+ * `q` 是条的下沿时，紧接在下面的那一块的上沿也算。一个钉在窗口上、一个跟着页面滚的只是正好路过
+ */
+function sameEdge(p: Pick<Held, 'e' | 'rect'>, q: Pick<Held, 'e' | 'rect'>): boolean {
+  if (isPinned(p.e) !== isPinned(q.e)) return false;
+  const below = q.rect.y - p.rect.y;
+  if (Math.abs(below) < SAME_EDGE_PX) return true;
+  if (q.e.foot) return Math.abs(below) < NESTED_TOP_SNAP_PX;
+  return below > 0 && below < NESTED_LEDGE_PX && p.rect.y + p.rect.height > q.rect.y && spans(p.rect, q.rect);
 }
 
 /** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */

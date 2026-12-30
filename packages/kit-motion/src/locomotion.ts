@@ -2191,7 +2191,8 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 站着的、正往上落的那一样一直算台面。它自己挑地方、找路时一样也看不见，不会自己跑去站在输入框上
    */
   #withLedges(page: PageSnapshot): PageSnapshot {
-    const all = page.ledges;
+    // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算
+    const all = page.ledges?.filter((q) => !page.occluders.some((o) => o.alwaysFront && q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width));
     if (!all || all.length === 0) return page;
     const s = this.#cur;
     const to = this.#flight?.targetId ?? null;

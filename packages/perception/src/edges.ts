@@ -1,8 +1,8 @@
 import { STAGE_HOST_TAG } from '@pawge/vocab';
-import { borderRadius } from './classify.js';
+import { borderRadius, parentAcrossShadow } from './classify.js';
 import { colorDistance, over, parseColor, type RGBA } from './color.js';
 import { COLOR, gradientOf, splitTop, type Spot } from './gradient.js';
-import { cornerInset } from './model.js';
+import { arcInset, cornerInset } from './model.js';
 
 /**
  * 台面的边看不看得见。任何网站都有大量“有盒子、没有边”的元素：底色和周围一样的卡片和整段版块、`box-shadow` 全透明、
@@ -19,7 +19,12 @@ const VISIBLE_DISTANCE = 3;
 /** 代码框：里面是一行行等宽的字、四周留着空，底色浅一点（GitHub 那种 #f6f8fa）也看得出是个框 */
 const VISIBLE_CODE = 2.5;
 /** 细细一道线要比一大块底色差得多一些才看得见：白底上 1px 的 #f4f4f4 几乎没有，#eee 才算一道线 */
-const VISIBLE_LINE = 5;
+export const VISIBLE_LINE = 5;
+/**
+ * 访客亲手把宠物放上去的上沿（PageSnapshot.ledges）：宠物自己不去站，访客看得出那儿有一块才会放，
+ * 所以浅得多的也认（白底上的 #f6f8fa、#f8f9fa、#f9fafb）；再浅就真的看不出了
+ */
+export const VISIBLE_LEDGE = 1.8;
 /** 照片上面叠一层半透明的色块：照片本身花，差得多一些才分得出 */
 const VISIBLE_OVER_PICTURE = 6;
 /** 一团光淡到框边还剩一点点：那是光的余晕，不是一道边 */
@@ -418,17 +423,28 @@ function shapeColor(style: Style): RGBA | null {
   return c ? faded(c, Number.parseFloat(opacity) || 0) : null;
 }
 
-/** 图片按比例缩进框里（object-fit: contain 等）时真正画到的范围 */
+/** 图片、视频按比例缩进框里（object-fit: contain 等）时真正画到的范围。视频自己铺了底、还停在封面上的（封面多大读不到）按整个框 */
 function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } {
+  const tag = el.tagName.toUpperCase();
   const img = el as Partial<Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>>;
-  const nw = img.naturalWidth ?? 0;
-  const nh = img.naturalHeight ?? 0;
-  if (el.tagName.toUpperCase() !== 'IMG' || nw === 0 || nh === 0 || !['contain', 'scale-down', 'none'].includes(style.objectFit)) return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom };
+  const video = tag === 'VIDEO' && (parseColor(style.backgroundColor)?.[3] ?? 0) < 128 ? (el as HTMLVideoElement) : null;
+  const shown = video && (video.currentTime > 0 || !video.hasAttribute('poster')) ? video : null;
+  const nw = shown?.videoWidth ?? img.naturalWidth ?? 0;
+  const nh = shown?.videoHeight ?? img.naturalHeight ?? 0;
+  if ((tag !== 'IMG' && tag !== 'VIDEO') || nw === 0 || nh === 0 || !['contain', 'scale-down', 'none'].includes(style.objectFit)) return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom };
   let k = Math.min(r.width / nw, r.height / nh);
   if (style.objectFit !== 'contain') k = Math.min(1, k);
   const w = nw * k;
   const h = nh * k;
   return { x0: r.left + (r.width - w) / 2, x1: r.left + (r.width + w) / 2, y0: r.top + (r.height - h) / 2, y1: r.top + (r.height + h) / 2 };
+}
+
+/** 另一个页面，里面有什么从外面读不到 */
+export const EMBEDS: ReadonlySet<string> = new Set(['IFRAME', 'OBJECT', 'EMBED']);
+
+/** 视频这会儿画着东西：有封面、有控制条，或者已经载到能显示的一帧；都没有的是透明的一块空白 */
+function videoShows(el: HTMLVideoElement): boolean {
+  return el.hasAttribute('poster') || el.controls || el.readyState >= 2;
 }
 
 const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
@@ -541,8 +557,9 @@ export class EdgeProbe {
     const left = sides ? this.#sidePoints(style, r, 'Left', clip, vp) : [];
     const right = sides ? this.#sidePoints(style, r, 'Right', clip, vp) : [];
     const at = (x: number): ProbePoint => ({ side: 'Top', out: { x, y: r.top - OUTSIDE_GAP_PX }, inside: { x, y: inside }, line: { x, y: r.top + 0.5 } });
-    const seen = this.#ask(el, style, [...row.xs.map(at), ...left, ...right], [x0 - r.left, x1 - r.left, r.width, r.height, ...row.xs.map((x) => x - r.left)], progress, late);
-    if (seen === 'more' || !this.#cut(el, style, row.xs, seen, at, r.left, progress, late)) return 'more';
+    const test = (p: ProbePoint): boolean => this.#differs(el, style, p);
+    const seen = this.#ask(test, [...row.xs.map(at), ...left, ...right], [x0 - r.left, x1 - r.left, r.width, r.height, ...row.xs.map((x) => x - r.left)], progress, late);
+    if (seen === 'more' || !this.#cut(test, row.xs, seen, at, r.left, progress, late)) return 'more';
     const runs = runsOf(seen.slice(0, n), progress.cuts, painted.x0 - r.left, painted.x1 - r.left);
     const hits = row.own.filter((own, i) => own && seen[i]).length;
     // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
@@ -569,20 +586,73 @@ export class EdgeProbe {
     const { xs } = rowOf(x0, x1, crossing);
     const border = borderOf(style, 'Bottom')?.width ?? 0;
     const at = (x: number): ProbePoint => ({ side: 'Bottom', out: { x, y: r.bottom + OUTSIDE_GAP_PX }, inside: { x, y: r.bottom - border - INSIDE_GAP_PX }, line: { x, y: r.bottom - 0.5 } });
-    const seen = this.#ask(el, style, xs.map(at), [x0 - r.left, x1 - r.left, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
-    if (seen === 'more' || !this.#cut(el, style, xs, seen, at, r.left, progress, late)) return 'more';
+    const test = (p: ProbePoint): boolean => this.#differs(el, style, p);
+    const seen = this.#ask(test, xs.map(at), [x0 - r.left, x1 - r.left, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
+    if (seen === 'more' || !this.#cut(test, xs, seen, at, r.left, progress, late)) return 'more';
     return { top: runsOf(seen, progress.cuts, painted.x0 - r.left, painted.x1 - r.left), left: false, right: false };
+  }
+
+  /**
+   * 只有访客放才站的上沿（PageSnapshot.ledges）哪几段看得见，`foot` 是页头那样的条的下沿。比台面松：
+   * 颜色浅一点也认（VISIBLE_LEDGE），满幅的照片、视频不问和外面是不是一个颜色。
+   * 两种只问露没露在最上面：嵌进来的页面里画了什么读不到；钉在窗口上的（`pinned`：页头、角上的提示）
+   * 底下滚过什么颜色一直在变，扫描时已经看过它画了框，不能因为正好经过一块同色的就当它没了
+   */
+  ledge(
+    el: Element,
+    clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    vp: { readonly width: number; readonly height: number },
+    how: { readonly foot: boolean; readonly boxed: boolean; readonly pinned: boolean },
+    crossing: readonly number[],
+    progress: ProbeProgress,
+    late: () => boolean,
+  ): EdgeRuns | 'more' | null {
+    const r = this.#rect(el);
+    const style = this.#styleOf(el);
+    const [y, away] = how.foot ? [r.bottom, 1] : [r.top, -1];
+    const [near, far] = [y + away * OUTSIDE_GAP_PX, y - away * INSIDE_GAP_PX];
+    if (Math.min(near, far) < 0 || Math.max(near, far) >= vp.height) return null;
+    const tag = el.tagName.toUpperCase();
+    // 没画框的图、视频：四周透明的插图、还没载好的都看不出上沿
+    if (!how.boxed && ((tag === 'IMG' && !fullyPainted(el, style)) || (tag === 'VIDEO' && !videoShows(el as HTMLVideoElement)))) return [];
+    const painted = paintedBox(el, style, r);
+    if (how.foot ? r.bottom > clip.y + clip.height + 0.5 : painted.y0 - r.top > 3) return [];
+    const inset = arcInset(borderRadius(style, r.width, r.height));
+    const x0 = Math.max(painted.x0 + inset, clip.x, 0);
+    const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
+    if (x1 - x0 < 4) return [];
+    const { xs } = rowOf(x0, x1, crossing);
+    const border = borderOf(style, how.foot ? 'Bottom' : 'Top')?.width ?? 0;
+    const depth = Math.min(border + INSIDE_GAP_PX, Math.max(0.5, r.height - 0.5));
+    const at = (x: number): ProbePoint => ({ side: how.foot ? 'Bottom' : 'Top', out: { x, y: near }, inside: { x, y: y - away * depth }, line: { x, y: y - away * 0.5 } });
+    const trusted = EMBEDS.has(tag) || (how.pinned && this.#look(el)?.picture !== true);
+    const test = (p: ProbePoint): boolean => (trusted ? this.#onTop(el, p.inside.x, p.inside.y) : this.#differs(el, style, p, true));
+    const seen = this.#ask(test, xs.map(at), [x0 - r.left, x1 - r.left, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
+    if (seen === 'more' || !this.#cut(test, xs, seen, at, r.left, progress, late)) return 'more';
+    return runsOf(seen, progress.cuts, painted.x0 - r.left, painted.x1 - r.left);
+  }
+
+  /** 这一点上露在最外面的是它：盖在上面的只有透明的、淡淡的（整张卡片的链接、播放器的浮层） */
+  #onTop(el: Element, x: number, y: number): boolean {
+    for (const e of this.#stack(x, y, el)) {
+      let cur: Element | null = e;
+      while (cur && cur !== el) cur = parentAcrossShadow(cur);
+      if (cur) return this.#alpha(el, x, y) >= FAINT;
+      const look = this.#look(e);
+      if (!look) continue;
+      const r = this.#rect(e);
+      const solid = look.picture ? 255 : groundAt(look.ground, { x: x - r.left, y: y - r.top, width: r.width, height: r.height })[3];
+      if (solid * this.#alpha(e, x, y) >= 128) return false;
+    }
+    return false;
   }
 
   /**
    * 看得见的一截到哪儿为止：相邻两点答案不一样，就在中间对半问下去。只按取点的疏密算会差出大半个身子，
    * 宠物会沿着大版块的下沿走进盖住它的卡片里。量过的留着，下回只看一眼分界两边还对不对；时间用完返回 false
    */
-  #cut(el: Element, style: Style, xs: readonly number[], seen: readonly boolean[], at: (x: number) => ProbePoint, left: number, progress: ProbeProgress, late: () => boolean): boolean {
-    const ask = (x: number): boolean => {
-      const p = at(x + left);
-      return this.#differs(el, style, p.side, p.out, p.inside, p.line);
-    };
+  #cut(test: (p: ProbePoint) => boolean, xs: readonly number[], seen: readonly boolean[], at: (x: number) => ProbePoint, left: number, progress: ProbeProgress, late: () => boolean): boolean {
+    const ask = (x: number): boolean => test(at(x + left));
     for (let i = 0; i < xs.length - 1; i++) {
       if (seen[i] === seen[i + 1]) {
         progress.cuts.delete(i);
@@ -623,7 +693,7 @@ export class EdgeProbe {
   }
 
   /** 一点一点问过去，时间用完就停；`at` 只看相对元素自己的位置，整页滚动时接得上 */
-  #ask(el: Element, style: Style, points: ReadonlyArray<ProbePoint>, at: readonly number[], progress: ProbeProgress, late: () => boolean): readonly boolean[] | 'more' {
+  #ask(test: (p: ProbePoint) => boolean, points: ReadonlyArray<ProbePoint>, at: readonly number[], progress: ProbeProgress, late: () => boolean): readonly boolean[] | 'more' {
     const key = [...at, points.length].map(Math.round).join();
     if (progress.key !== key) {
       progress.key = key;
@@ -641,8 +711,7 @@ export class EdgeProbe {
         seen.push(known);
         continue;
       }
-      const p = points[i] as ProbePoint;
-      const now = this.#differs(el, style, p.side, p.out, p.inside, p.line);
+      const now = test(points[i] as ProbePoint);
       if (known !== undefined && now !== known) {
         progress.last = null;
         seen.length = 0;
@@ -670,8 +739,10 @@ export class EdgeProbe {
     });
   }
 
-  /** 紧挨着边的外面、边线上、里面三处颜色分得开吗 */
-  #differs(el: Element, style: Style, side: Side, out: { readonly x: number; readonly y: number }, inside: { readonly x: number; readonly y: number }, line: { readonly x: number; readonly y: number }): boolean {
+  /** 紧挨着边的外面、边线上、里面三处颜色分得开吗；`loose`：访客放上去才站的上沿，浅一点也认，满幅的照片不问颜色 */
+  #differs(el: Element, style: Style, { side, out, inside, line }: ProbePoint, loose = false): boolean {
+    const least = loose ? VISIBLE_LEDGE : VISIBLE_DISTANCE;
+    const own = loose ? VISIBLE_LEDGE : visibleFrom(el);
     const inStack = this.#stack(inside.x, inside.y, el);
     const outStack = this.#stack(out.x, out.y, null);
     // 这一点上根本没有它：圆角外、被裁掉了
@@ -687,24 +758,24 @@ export class EdgeProbe {
     const under = outStack[0];
     const bare = under === undefined || under.contains(el);
     const outside = bare ? over(faded(shadow.outer, o), a.color) : a.color;
-    if (bare && a.picture === null && colorDistance(over(faded(shadow.ring, o), a.color), a.color) >= visibleFrom(el)) return true;
+    if (bare && a.picture === null && colorDistance(over(faded(shadow.ring, o), a.color), a.color) >= own) return true;
     // 图片、内嵌页面画在自己的内阴影上面，内阴影看不见；整个框被别的东西（提示条、弹窗）盖着的也看不见
     const covered = b.picture === el || !el.contains(inStack[0] ?? el);
     const edge = over(faded(covered ? [0, 0, 0, 0] : shadow.inner, o), l.color);
     if (b.picture !== null && b.picture !== a.picture) {
       // 图片四周可能是透明的，照片的底可能和外面一个颜色：看它有没有描边、投影
-      if ((l.picture === null && colorDistance(edge, outside) >= VISIBLE_DISTANCE) || colorDistance(outside, a.color) >= VISIBLE_DISTANCE) return true;
+      if ((l.picture === null && colorDistance(edge, outside) >= least) || colorDistance(outside, a.color) >= least) return true;
       if (!fullyPainted(b.picture, this.#styleOf(b.picture))) return false;
-      if (a.picture !== null || !plain(a.color)) return true;
+      if (loose || a.picture !== null || !plain(a.color)) return true;
       // 照片就算和外面一个颜色，上面压着的那层半透明色块也分得开
       return colorDistance(this.#paint(inStack, inside.x, inside.y, a.color).color, a.color) >= VISIBLE_OVER_PICTURE || this.#lettered(b.picture, a.color);
     }
     if (b.picture === null && a.picture !== null) {
       // 白底照片底下紧接着一块白的说明栏：同样要看描边、投影
       const photo = a.picture.tagName.toUpperCase() === 'IMG' || a.picture.tagName.toUpperCase() === 'VIDEO';
-      return !photo || !plain(b.color) || colorDistance(outside, a.color) >= VISIBLE_DISTANCE || colorDistance(edge, b.color) >= VISIBLE_DISTANCE;
+      return !photo || !plain(b.color) || colorDistance(outside, a.color) >= least || colorDistance(edge, b.color) >= least;
     }
-    const need = b.picture !== null ? VISIBLE_OVER_PICTURE : this.#look(el)?.ground.glow === true ? VISIBLE_GLOW : visibleFrom(el);
+    const need = b.picture !== null ? VISIBLE_OVER_PICTURE : this.#look(el)?.ground.glow === true ? VISIBLE_GLOW : own;
     return colorDistance(b.color, outside) >= need || colorDistance(edge, outside) >= need || colorDistance(edge, b.color) >= need;
   }
 

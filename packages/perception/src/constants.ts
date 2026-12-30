@@ -127,3 +127,19 @@ export const FOOT_HEIGHT_PX = 1;
 export const SWEEP_WAIT_MS = 400;
 /** 滚动停下这么久才算停稳，再核对已经核对过的边 */
 export const EDGE_SETTLE_MS = 200;
+/**
+ * 只有访客放才站的上沿（PageSnapshot.ledges）：画了框的至少这么宽、这么高（“新”那样的角标、小头像、迷你按钮）；
+ * 更矮的是一道线（进度条、标题下的短线），要宽一点、颜色分明一点才算；嵌进来的页面再小就是统计用的，看不见
+ */
+export const LEDGE_MIN_WIDTH = 24;
+export const LEDGE_MIN_HEIGHT = 16;
+export const LEDGE_LINE_MIN_HEIGHT = 2;
+export const LEDGE_EMBED_MIN_PX = 48;
+/** 占了窗口这么大一片的输入区是整个编辑器，不是一个框 */
+export const LEDGE_EDITOR_MAX_AREA = 0.5;
+/** 快照里最多给这么多处，离画面近的先给；扫描时多记一倍，超出的只记画面里看得见的 */
+export const MAX_LEDGES = 80;
+/** 通栏的条、顶边离页面（窗口）顶不到这么高的条：宠物在它上沿站不直，能站的是它的下沿（页头） */
+export const BAR_HEADROOM_PX = 96;
+/** 换页的几个信号隔这么久以内算同一次：地址先变、内容过一会儿才换上来（反过来也一样） */
+export const ROUTE_MERGE_MS = 1500;

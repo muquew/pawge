@@ -105,6 +105,31 @@ export function visibleSegments(segs: ReadonlyArray<readonly [number, number]>, 
   return out;
 }
 
+/** 只有访客放才站的上沿长什么样（扫描时认出来的） */
+export interface LedgeLook {
+  readonly semantic: PlatformSemantic;
+  readonly material: PlatformMaterial;
+  readonly materialSource: 'inferred' | 'declared' | 'fallback';
+  readonly surfaceColor: readonly [number, number, number, number];
+  readonly borderRadius: number;
+  /** 自己画了框（底色、描边、投影）；没画的是图片、视频、嵌进来的页面，要看它这会儿画没画出东西来 */
+  readonly boxed: boolean;
+}
+
+/**
+ * 看得见上沿、宠物自己却不会去站的（PageSnapshot.ledges）：记在元素自己的 Entity 上，位置跟着它走；
+ * 看不看得见另外核对（EdgeProbe.ledge），不动台面那一份
+ */
+export interface Ledge extends LedgeLook {
+  /** 上沿哪几段看得见；null 表示还没核对过 */
+  edges: EdgeRuns | null;
+  stale: boolean;
+  /** 上一次核对的时刻，0 是一次都没轮到 */
+  at: number;
+  readonly progress: ProbeProgress;
+  readonly seenPass: number;
+}
+
 export interface OccluderInfo {
   readonly zOrder: number;
   readonly alwaysFront: boolean;
@@ -161,6 +186,9 @@ export interface Entity {
   chart: boolean;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
+  ledge: Ledge | null;
+  /** 只为 ledge 登记的：别的什么都不是，核对别的台面的边时也不管它 */
+  ledgeOnly: boolean;
   /** 只让开底角上的一块，不是整个框（看不见里面的透明大框）：哪一边的角 */
   avoidCorner: 'left' | 'right' | null;
   /** 上沿和两侧哪些看得见（进了画面才核对得出，见 edges.ts）；null 表示还没核对过 */
@@ -221,17 +249,21 @@ export function translateSubtree(s: Scroller, dx: number, dy: number): void {
   }
 }
 
-/** 圆角这一头不能站多宽：小圆角整个让开；大圆角（圆形头像、胶囊）让到弧线只比顶低 3px 的地方，再往外脚下就悬空了 */
-export function cornerInset(radius: number): number {
+/** 圆角这一头，弧线比顶边低过 3px 的那一截有多宽：再往外脚下就悬空了 */
+export function arcInset(radius: number): number {
   const drop = 3;
-  return Math.max(Math.min(radius, 12), radius - Math.sqrt(Math.max(0, 2 * drop * radius - drop * drop)));
+  return Math.max(0, radius - Math.sqrt(Math.max(0, 2 * drop * radius - drop * drop)));
+}
+
+/** 圆角这一头不能站多宽：小圆角整个让开；大圆角（圆形头像、胶囊）让到弧线只比顶低 3px 的地方 */
+export function cornerInset(radius: number): number {
+  return Math.max(Math.min(radius, 12), arcInset(radius));
 }
 
 /** 平台顶边与祖先裁剪求交后的可站立段；顶边被裁掉时为空（滚入遮罩后外露段即时归零） */
-export function walkableSegments(visible: Rect2D, layout: Rect2D, clip: Rect2D, radius: number): Array<readonly [number, number]> {
+export function walkableSegments(visible: Rect2D, layout: Rect2D, clip: Rect2D, radius: number, inset: number = cornerInset(radius)): Array<readonly [number, number]> {
   const top = layout.y;
   if (top < clip.y - 0.5 || top > clip.y + clip.height + 0.5 || visible.width <= 0) return [];
-  const inset = cornerInset(radius);
   const x0 = Math.max(layout.x + inset, clip.x);
   const x1 = Math.min(layout.x + layout.width - inset, clip.x + clip.width);
   return x1 - x0 >= MIN_SEGMENT_PX ? [[x0, x1]] : [];

@@ -197,4 +197,16 @@ describe('MotionLocomotion：访客放它上去才站得住的东西（ledges）
     expect(seen.some((s) => s.disturbed === 'groundGone')).toBe(true);
     expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
   });
+
+  it('页头的下沿：跟着页面走的那种站得住；总在最前的不站，身子会整个藏在它后面', () => {
+    const foot = platform('bar:foot', { x: 0, y: 200, width: 1280, height: 0 }, { drawn: { sides: false, bottom: false } });
+    const on = (alwaysFront: boolean): LocomotionSnapshot | undefined => {
+      const l = official();
+      const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, card], occluders: [{ id: entityId('bar'), scrollParentId: null, rect: { x: 0, y: 100, width: 1280, height: 100 }, borderRadius: 0, zOrder: 10, alwaysFront }] }), ledges: [foot] };
+      putAt(l, page, 600, 190);
+      return watch(l, page, 5).at(-1);
+    };
+    expect(on(false)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('bar:foot') });
+    expect(on(true)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+  });
 });

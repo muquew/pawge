@@ -117,6 +117,13 @@ export function avoidReasonOf(el: Element, sensitiveAncestor: boolean): AvoidRea
   return null;
 }
 
+/** 父元素；到了 Shadow 的根就接着往宿主走 */
+export function parentAcrossShadow(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
 export function isEditableTag(el: Element): boolean {
   return EDITABLE_TAGS.has(el.tagName) || (el instanceof HTMLElement && el.isContentEditable);
 }

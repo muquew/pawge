@@ -1,0 +1,317 @@
+import type { PageSnapshot } from '@pawge/contracts';
+import { privacyViolations } from '@pawge/testkit';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_LEDGES } from '../src/constants.js';
+import { $, cleanup, fixture, rectOf, rig, type Rig } from './helpers.js';
+
+let r: Rig | null = null;
+afterEach(() => {
+  r?.dispose();
+  r = null;
+  cleanup();
+});
+
+type Ledge = PageSnapshot['platforms'][number];
+
+const drawing = (draw: (g: CanvasRenderingContext2D) => void, type: string): string => {
+  const c = document.createElement('canvas');
+  c.width = 120;
+  c.height = 80;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('no 2d');
+  draw(g);
+  return c.toDataURL(type);
+};
+/** 一张照片：满幅，四边都有颜色 */
+const PHOTO = drawing((g) => {
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = `hsl(${String(i * 30)} 60% 50%)`;
+    g.fillRect(i * 10, 0, 10, 80);
+  }
+}, 'image/jpeg');
+/** 一张插图：当中一块颜色，四周透明 */
+const LOGO = drawing((g) => {
+  g.fillStyle = '#c2410c';
+  g.fillRect(40, 25, 40, 30);
+}, 'image/png');
+
+const CARD = 'width:200px;height:80px;background:#fff;border:1px solid #ccc;border-radius:8px';
+const ledge = (id: string, foot = false): Ledge | undefined => {
+  const of = r?.idOf($(`#${id}`));
+  return of === undefined ? undefined : r?.p.getSnapshot().ledges?.find((q) => q.id === (foot ? `${of}:foot` : of));
+};
+const platform = (id: string): Ledge | undefined => r?.platformOf($(`#${id}`));
+const width = (q: Ledge | undefined): number => (q?.walkableSegments ?? []).reduce((n, [a, b]) => n + b - a, 0);
+/** 一样样排在白页面上，隔开一点 */
+const shelf = (items: Record<string, string>): HTMLElement => fixture(`<div style="display:flex;flex-wrap:wrap;gap:22px;padding:20px;align-items:flex-start">${Object.values(items).map((html) => `<div>${html}</div>`).join('')}</div>`);
+
+/** 都没有任何标记；自己不会去站（不在 platforms 里，或者一截能站的都没有），访客放得上去 */
+const HOLDS: Record<string, string> = {
+  text: '<input id="text" style="width:150px;height:34px">',
+  search: '<input id="search" type="search" style="width:150px;height:36px;border:0;border-radius:18px;background:#eceef1">',
+  area: '<textarea id="area" style="width:150px;height:50px;border:1px solid #c8ccd1"></textarea>',
+  select: '<select id="select" style="width:110px;height:34px"><option>All</option></select>',
+  comment: '<div id="comment" contenteditable="true" style="width:150px;height:40px;border:1px solid #c8ccd1"></div>',
+  mini: '<button id="mini" style="width:44px;height:28px;border:0;background:#1f6feb;color:#fff">Go</button>',
+  icon: '<button id="icon" style="width:44px;height:44px;border:0;border-radius:50%;background:#1f6feb"><svg width="18" height="18"><circle cx="9" cy="9" r="7" stroke="#fff"/></svg></button>',
+  badge: '<span id="badge" style="display:inline-block;width:40px;height:20px;border-radius:10px;background:#cf222e;color:#fff;font-size:12px">New</span>',
+  dot: '<span id="dot" style="display:inline-block;width:24px;height:16px;border-radius:8px;background:#cf222e;color:#fff;font-size:11px">3</span>',
+  chip: '<span id="chip" style="padding:4px 14px;border-radius:14px;background:#d7dbe0;font-size:14px">Design</span>',
+  face: `<img id="face" src="${PHOTO}" style="display:block;width:40px;height:40px;border-radius:50%;object-fit:cover">`,
+  photo: `<img id="photo" src="${PHOTO}" style="display:block;width:120px;height:60px">`,
+  round: `<img id="round" src="${PHOTO}" style="display:block;width:80px;height:80px;border-radius:50%;object-fit:cover">`,
+  cover: `<div id="cover" style="width:120px;height:60px;background:url(${PHOTO}) center / cover"></div>`,
+  pale: '<div id="pale" style="width:120px;height:60px;border-radius:8px;background:#f6f8fa"></div>',
+  paler: '<div id="paler" style="width:120px;height:60px;border-radius:8px;background:#f8f9fa"></div>',
+  poster: `<video id="poster" poster="${PHOTO}" style="display:block;width:150px;height:84px"></video>`,
+  player: '<video id="player" controls style="display:block;width:150px;height:84px;background:#000"></video>',
+  frame: '<iframe id="frame" title="Map" srcdoc="<body>map" style="display:block;width:150px;height:84px;border:0"></iframe>',
+  bar: '<div id="bar" style="width:150px;height:8px;border-radius:4px;background:#d5d9de"><div style="width:40px;height:8px"></div></div>',
+  toast: '<div id="toast" style="position:fixed;left:16px;bottom:16px;width:150px;height:48px;border-radius:8px;background:#24292f;color:#fff">Saved</div>',
+  chat: '<button id="chat" style="position:fixed;right:16px;bottom:16px;width:56px;height:56px;border:0;border-radius:50%;background:#1f6feb">?</button>',
+};
+const CONTROLS = new Set(['text', 'search', 'area', 'select', 'comment', 'mini', 'icon', 'chat']);
+const MEDIA = new Set(['face', 'photo', 'round', 'cover', 'poster', 'player', 'frame']);
+
+describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
+  it('输入框、迷你按钮、小标签、照片、视频、嵌进来的页面、很浅的卡片、浮在角上的提示：都给，形状和台面一样，谁也不能拿它们表演', async () => {
+    shelf(HOLDS);
+    r = rig();
+    const ids = Object.keys(HOLDS);
+    const s = await r.until(() => ids.every((id) => (ledge(id)?.walkableSegments.length ?? 0) > 0), 8000).catch((err: unknown) => {
+      throw new Error(`没给：${ids.filter((id) => !ledge(id)).join('、')}`, { cause: err });
+    });
+    for (const id of ids) {
+      const q = ledge(id);
+      const box = rectOf($(`#${id}`));
+      expect(q, id).toMatchObject({ climbLeft: false, climbRight: false, framed: true, perch: 'normal', effectOffset: null, hostCue: null, isFixed: id === 'toast' || id === 'chat', domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null } });
+      if (CONTROLS.has(id)) expect(q, id).toMatchObject({ semantic: 'control', material: 'control' });
+      if (MEDIA.has(id)) expect(q, id).toMatchObject({ semantic: 'media', material: 'media' });
+      for (const k of ['x', 'y', 'width', 'height'] as const) expect(q?.rect[k], `${id}.${k}`).toBeCloseTo(box[k], 0);
+      for (const [a, b] of q?.walkableSegments ?? []) {
+        expect(b - a, id).toBeGreaterThanOrEqual(12);
+        expect(a, id).toBeGreaterThanOrEqual(box.x - 0.5);
+        expect(b, id).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      }
+      // 上沿大半都给：圆的只有当中平的一截
+      expect(width(q), id).toBeGreaterThan(box.width * ($(`#${id}`).style.borderRadius === '50%' ? 0.3 : 0.6));
+      // 自己照旧不去站
+      expect(platform(id)?.walkableSegments ?? [], id).toEqual([]);
+    }
+    // 原来该让开的照样让开
+    const reason = (id: string): string | undefined => s.avoidZones.find((z) => z.id === r?.idOf($(`#${id}`)))?.reason;
+    for (const id of ['text', 'search', 'area', 'select', 'comment']) expect(reason(id), id).toBe('input');
+    for (const id of ['toast', 'chat']) expect(reason(id), id).toBe('floatingWidget');
+    expect(privacyViolations(s)).toEqual([]);
+  });
+
+  it('只有字的、透明的、看不见的、敏感的、作者不让站的都不给；外框已经能站的，里面贴着上沿的输入框不重复给', async () => {
+    const not: Record<string, string> = {
+      para: '<p id="para" style="margin:0;width:150px">Some words</p>',
+      title: '<h2 id="title" style="margin:0;font-size:22px">Title</h2>',
+      link: '<a id="link" href="#x">A link</a>',
+      cancel: '<button id="cancel" style="width:90px;height:36px;border:0;background:none">Cancel</button>',
+      logo: `<img id="logo" src="${LOGO}" style="display:block;width:120px;height:80px">`,
+      bare: '<input id="bare" style="width:120px;height:30px;border:0;outline:0;background:none">',
+      password: '<input id="password" type="password" style="width:120px;height:30px">',
+      cc: '<input id="cc" autocomplete="cc-number" style="width:120px;height:30px">',
+      inner: '<div data-pawge-sensitive><input id="inner" style="width:120px;height:30px"></div>',
+      kept: '<div data-pawge-avoid style="width:140px;height:40px"><input id="kept" style="width:120px;height:30px"></div>',
+      keep: '<div id="keep" data-pawge-avoid style="width:140px;height:40px;background:#ddd"></div>',
+      never: `<div id="never" data-pawge-perch="never" style="width:44px;height:30px;background:#ccc"></div>`,
+      gone: '<div id="gone" style="width:44px;height:30px;background:#ccc;opacity:0"></div>',
+      hidden: '<div id="hidden" style="width:44px;height:30px;background:#ccc;visibility:hidden"></div>',
+      same: '<div id="same" style="width:120px;height:50px;background:#fff"></div>',
+      faint: '<div id="faint" style="width:120px;height:50px;background:#fcfcfc"></div>',
+      small: '<div id="small" style="width:18px;height:18px;background:#ccc"></div>',
+      check: '<input id="check" type="checkbox">',
+      empty: '<video id="empty" style="display:block;width:120px;height:60px"></video>',
+      pixel: '<iframe id="pixel" title="stat" style="width:1px;height:1px;border:0"></iframe>',
+      boxed: '<div id="shell" style="width:200px;height:40px;border:1px solid #c8ccd1;border-radius:20px;padding:0 20px"><input id="boxed" style="width:150px;height:38px;border:0;background:#eceef1"></div>',
+      clear: '<iframe id="clear" title="Chat" style="position:fixed;right:0;bottom:0;width:200px;height:200px;border:0"></iframe>',
+      control: '<span id="control" style="padding:4px 14px;background:#d7dbe0">ok</span>',
+    };
+    shelf(not);
+    r = rig();
+    await r.until(() => ledge('control') !== undefined && platform('shell')?.walkableSegments.length === 1, 8000);
+    await r.settle(800);
+    for (const id of Object.keys(not)) if (id !== 'control') expect(ledge(id), id).toBeUndefined();
+    const ids = r.p.getSnapshot().ledges?.map((q) => q.id) ?? [];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('占了大半个窗口的编辑器不给；一行高的评论框给', async () => {
+    fixture(`<div id="editor" contenteditable="true" style="margin:20px;height:${String(window.innerHeight * 0.7)}px;border:1px solid #999"></div><input id="field" style="margin:20px;width:200px;height:36px">`);
+    r = rig();
+    await r.until(() => ledge('field') !== undefined);
+    await r.settle(300);
+    expect(ledge('editor')).toBeUndefined();
+  });
+
+  it('同一张照片：白底上台面那一份一截能站的都没有，ledges 里是同一个 id；米黄底上台面自己能站，就不再给', async () => {
+    fixture(`<img id="white" src="${PHOTO}" style="display:block;margin:20px;width:200px;height:120px"><div style="background:#f3ead7;padding:20px"><img id="cream" src="${PHOTO}" style="display:block;width:200px;height:120px"></div>`);
+    r = rig();
+    await r.until(() => ledge('white') !== undefined && platform('cream')?.walkableSegments.length === 1);
+    expect(platform('white')).toMatchObject({ id: ledge('white')?.id, walkableSegments: [], perch: 'normal' });
+    expect(ledge('cream')).toBeUndefined();
+    const solid = new Set(r.p.getSnapshot().platforms.filter((p) => p.walkableSegments.length > 0).map((p) => p.id));
+    for (const q of r.p.getSnapshot().ledges ?? []) expect(solid.has(q.id)).toBe(false);
+  });
+
+  it('卡片里的小按钮、输入框：离卡片上沿有一点距离的照给，访客放得准', async () => {
+    fixture(`<div id="card" style="${CARD};margin:40px;padding:12px;box-sizing:border-box"><input id="field" style="width:100px;height:30px"> <button id="mini" style="width:40px;height:30px;border:0;background:#1f6feb;color:#fff">+</button></div>`);
+    r = rig();
+    await r.until(() => platform('card')?.walkableSegments.length === 1 && ledge('field') !== undefined && ledge('mini') !== undefined);
+    expect(ledge('mini')?.rect.y).toBeCloseTo(rectOf($('#mini')).y, 0);
+  });
+
+  it('没有变化的帧里还是同一份数组；页面一滚就跟着挪，不多量一次布局', async () => {
+    fixture(`<input id="field" style="display:block;margin:200px 40px 0;width:200px;height:36px"><button id="mini" style="display:block;margin:40px;width:44px;height:30px;border:0;background:#1f6feb"></button><div style="height:2000px"></div>`);
+    r = rig();
+    await r.until(() => ledge('field') !== undefined && ledge('mini') !== undefined);
+    await r.settle(2500); // 等空闲扫描歇下来
+    const a = r.p.beginFrame(performance.now());
+    const b = r.p.beginFrame(performance.now());
+    expect(b.platforms).toBe(a.platforms);
+    expect(b.ledges).toBe(a.ledges);
+    window.scrollTo(0, 120);
+    window.dispatchEvent(new Event('scroll'));
+    let read = 0;
+    const real = Element.prototype.getBoundingClientRect; // eslint-disable-line @typescript-eslint/unbound-method
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      read++;
+      return real.call(this);
+    };
+    let c: PageSnapshot;
+    try {
+      c = r.p.beginFrame(performance.now());
+    } finally {
+      Element.prototype.getBoundingClientRect = real;
+    }
+    expect(read).toBe(0);
+    expect(c.ledges).not.toBe(a.ledges);
+    for (const id of ['field', 'mini']) expect(c.ledges?.find((q) => q.id === r?.idOf($(`#${id}`)))?.rect.y, id).toBeCloseTo(rectOf($(`#${id}`)).y, 0);
+  });
+
+  it('弹出来的菜单盖住上沿就不给，盖住一半只给露着的一半；收起来又给', async () => {
+    fixture(`
+      <input id="field" style="position:absolute;left:40px;top:100px;width:200px;height:36px">
+      <iframe id="frame" title="Map" srcdoc="<body>map" style="position:absolute;left:40px;top:300px;width:200px;height:120px;border:0"></iframe>
+      <div id="menu" style="display:none;position:absolute;left:20px;top:60px;width:300px;height:300px;background:#fff;border:1px solid #ccc;z-index:3">menu</div>
+      <a href="#x" style="position:absolute;left:40px;top:300px;width:200px;height:120px;z-index:2" aria-label="map"></a>`);
+    r = rig();
+    const both = (): boolean => width(ledge('field')) > 190 && width(ledge('frame')) > 190;
+    await r.until(both);
+    $('#menu').style.display = 'block';
+    await r.until(() => ledge('field') === undefined && ledge('frame') === undefined);
+    $('#menu').style.width = '120px';
+    await r.until(() => Math.abs(width(ledge('field')) - 98) < 8 && Math.abs(width(ledge('frame')) - 98) < 8);
+    expect(ledge('field')?.walkableSegments[0]?.[0]).toBeGreaterThan(136);
+    $('#menu').style.display = 'none';
+    await r.until(both);
+  });
+
+  it('滑到吸顶页头后面：还在，只是一截能站的都没有；页头里的输入框、按钮不给（宠物画在页头后面，身子会被切掉）', async () => {
+    fixture(`
+      <header id="head" style="position:sticky;top:0;height:60px;background:#fff;border-bottom:1px solid #ccc;z-index:5"><input id="find" style="margin:12px;width:120px;height:30px"><button id="menu" style="width:36px;height:30px">M</button></header>
+      <input id="field" style="display:block;margin:300px 40px 0;width:200px;height:36px"><div style="height:2000px"></div>`);
+    r = rig();
+    await r.until(() => (ledge('field')?.walkableSegments.length ?? 0) === 1);
+    window.scrollTo(0, rectOf($('#field')).y - 30);
+    await r.until(() => ledge('field')?.walkableSegments.length === 0);
+    await r.settle(1500);
+    expect(ledge('field')).toMatchObject({ walkableSegments: [] });
+    expect(ledge('field')?.rect.y).toBeCloseTo(30, 0);
+    expect(ledge('find')).toBeUndefined();
+    expect(ledge('menu')).toBeUndefined();
+    window.scrollTo(0, 0);
+    await r.until(() => ledge('field')?.walkableSegments.length === 1);
+  });
+
+  it('页头的下沿：钉在窗口顶上的、吸顶的、不够高的通栏条都给一道线；和页面分不开的、不是条的不给；吸顶的跟着窗口走，底下经过同色的一块也不丢', async () => {
+    const page = (header: string): void => {
+      r?.dispose();
+      fixture(`${header}<div style="height:300px"></div><section id="dark" style="height:500px;background:#24292f"></section><div style="height:2000px"></div>`);
+      r = rig();
+    };
+    const line = (y: number, fixed: boolean): void => {
+      const q = ledge('head', true);
+      expect(q).toMatchObject({ isFixed: fixed, climbLeft: false, climbRight: false, framed: true, drawn: { sides: false, bottom: false } });
+      expect(q?.rect.y).toBeCloseTo(y, 0);
+      expect(q?.rect.height).toBeLessThanOrEqual(2);
+      expect(width(q)).toBeGreaterThan(window.innerWidth * 0.9);
+    };
+    const there = async (): Promise<unknown> => r?.until(() => width(ledge('head', true)) > 0);
+
+    page('<header id="head" style="position:fixed;left:0;right:0;top:0;height:64px;box-sizing:border-box;background:#fff;border-bottom:1px solid #d0d7de">Site</header>');
+    await there();
+    line(64, true);
+    window.scrollTo(0, 500);
+    await r?.settle(900);
+    line(64, true);
+
+    // 深色页头：滚到一整段一样深的底色上，那道边和背景分不开了，页头还在那儿
+    page('<header id="head" style="position:sticky;top:0;height:56px;background:#24292f;color:#fff">Site</header>');
+    await there();
+    line(56, false);
+    window.scrollTo(0, 420);
+    await r?.settle(900);
+    expect(rectOf($('#head')).y).toBe(0);
+    line(56, false);
+
+    page('<header id="head" style="height:64px;background:#24292f;color:#fff">Site</header>');
+    await there();
+    line(64, false);
+    expect(platform('head')).toBeDefined();
+    window.scrollTo(0, 30);
+    await r?.until(() => Math.abs((ledge('head', true)?.rect.y ?? 0) - 34) < 1);
+
+    // 自己画了下边线的静止页头本来就登记成台面
+    page('<header id="head" style="height:64px;border-bottom:1px solid #d0d7de">Site</header>');
+    await r?.until((s) => s.platforms.some((p) => p.id === `${String(r?.idOf($('#head')))}:foot` && p.walkableSegments.length > 0));
+    await r?.settle(300);
+    expect(ledge('head', true)).toBeUndefined();
+
+    page('<header id="head" style="position:sticky;top:0;height:64px;background:#fff">Site</header>');
+    await r?.settle(900);
+    expect(ledge('head', true)).toBeUndefined();
+
+    page(`<div style="height:120px"></div><div id="head" style="${CARD};margin:0 40px;width:auto"></div>`);
+    await r?.until(() => platform('head')?.walkableSegments.length === 1);
+    await r?.settle(300);
+    expect(ledge('head', true)).toBeUndefined();
+  });
+
+  it('照片载好以前不知道画没画满：载好了，框的大小没变也认得出', async () => {
+    fixture(`<img id="late" style="display:block;margin:40px;width:200px;height:120px;object-fit:cover"><input id="field" style="width:200px;height:36px">`);
+    r = rig();
+    await r.until(() => ledge('field') !== undefined);
+    await r.settle(300);
+    expect(ledge('late')).toBeUndefined();
+    ($('#late') as HTMLImageElement).src = PHOTO;
+    await r.until(() => width(ledge('late')) > 190);
+  });
+
+  it('卡片换成很浅的底色、去掉描边：不再当台面，访客还放得上去；整个去掉底色就都没有了', async () => {
+    fixture(`<div id="card" style="${CARD};margin:40px">card</div><div style="${CARD}"></div>`);
+    r = rig();
+    await r.until(() => platform('card')?.walkableSegments.length === 1);
+    expect(ledge('card')).toBeUndefined();
+    const id = platform('card')?.id;
+    Object.assign($('#card').style, { border: '0', background: '#f6f8fa' });
+    await r.until(() => ledge('card') !== undefined && platform('card') === undefined, 6000);
+    expect(ledge('card')?.id).toBe(id);
+    $('#card').style.background = 'none';
+    await r.until(() => ledge('card') === undefined, 6000);
+  });
+
+  it('密密麻麻几百个小标签：最多给 MAX_LEDGES 处，画面里的先给；机器慢也核对得完', async () => {
+    fixture(`<div style="display:flex;flex-wrap:wrap;gap:12px;padding:12px">${Array.from({ length: 700 }, () => '<b class="tag" style="width:44px;height:22px;background:#cbd5e1"></b>').join('')}</div>`);
+    r = rig(undefined, 3);
+    await r.until((s) => (s.ledges?.length ?? 0) >= MAX_LEDGES, 15000);
+    await r.settle(300);
+    const all = r.p.getSnapshot().ledges ?? [];
+    expect(all.length).toBe(MAX_LEDGES);
+    for (const q of all) expect(q.rect.y).toBeLessThan(window.innerHeight);
+  });
+});

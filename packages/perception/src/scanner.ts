@@ -10,6 +10,7 @@ import {
   isRendered,
   isScroller,
   materialOf,
+  parentAcrossShadow,
   semanticOf,
   surfaceColorOf,
   type StyleView,
@@ -17,6 +18,7 @@ import {
 import { over, type RGBA } from './color.js';
 import {
   ASKED_MAX_PX,
+  BAR_HEADROOM_PX,
   FLOATING_WIDGET_EDGE_PX,
   FLOATING_WIDGET_MAX_AREA,
   FOOT_HEIGHT_PX,
@@ -25,24 +27,29 @@ import {
   FRONT_OCCLUDER_MAX_AREA,
   ICON_MAX_PX,
   ICON_MIN_PX,
+  LEDGE_EDITOR_MAX_AREA,
+  LEDGE_EMBED_MIN_PX,
+  LEDGE_LINE_MIN_HEIGHT,
+  LEDGE_MIN_HEIGHT,
+  LEDGE_MIN_WIDTH,
   MARK_MAX_PX,
   MARK_MIN_PX,
   MAX_CANDIDATES,
+  MAX_LEDGES,
   MAX_ON_SCREEN_CANDIDATES,
   MIN_PLATFORM_HEIGHT,
   MIN_RULE_WIDTH,
   MIN_PLATFORM_WIDTH,
+  MIN_SEGMENT_PX,
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { drawnEdges, fullyPainted, newProgress, showsBox, underlined, underneath, visibleFrom, type Under } from './edges.js';
-import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
+import { drawnEdges, EMBEDS, fullyPainted, newProgress, showsBox, underlined, underneath, VISIBLE_LEDGE, VISIBLE_LINE, visibleFrom, type Under } from './edges.js';
+import { arcInset, recomputeClip, type Entity, type Ink, type LedgeLook, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
-/** 另一个页面，里面有什么从外面读不到 */
-const EMBEDS = new Set(['IFRAME', 'OBJECT', 'EMBED']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
@@ -730,12 +737,6 @@ function isRoot(el: Element): boolean {
   return el === el.ownerDocument.documentElement || el === el.ownerDocument.body;
 }
 
-export function parentAcrossShadow(el: Element): Element | null {
-  if (el.parentElement) return el.parentElement;
-  const root = el.getRootNode();
-  return root instanceof ShadowRoot ? root.host : null;
-}
-
 /**
  * 只读、可分片的深度优先扫描器（蓝图 4.1、4.2）：
  * 每片在截止时间前停下，下次从栈中续扫；一轮最多测量 600 个候选（之后只量画面里看得见的）；
@@ -755,6 +756,7 @@ export class Scanner {
   #pass = 0;
   #bareTextCount = 0;
   #markCount = 0;
+  #ledgeCount = 0;
   #pageBg: RGBA = [255, 255, 255, 255];
   readonly #styles = new WeakMap<Element, CSSStyleDeclaration>();
   /** 每个元素最近一次走到它是在哪一轮（整棵跳过的不算） */
@@ -798,7 +800,7 @@ export class Scanner {
     const doc = this.#win.document;
     this.#pass++;
     this.#measured = 0;
-    this.#bareTextCount = this.#markCount = 0;
+    this.#bareTextCount = this.#markCount = this.#ledgeCount = 0;
     this.#stack = [{ el: null, ctx: null, full: true }];
     this.#queued.clear();
     this.#fullDone = false;
@@ -810,7 +812,7 @@ export class Scanner {
   /** 只重扫某个子树（脏区），不开新的一轮。排在已经排着的后面，还没轮到的不重复排；first：插到最前，马上就扫 */
   enqueueSubtree(root: Element, first = false): void {
     if (!root.isConnected || this.#skipped(root) || (!first && this.#queued.has(root))) return;
-    if (this.#stack.length === 0) this.#bareTextCount = this.#markCount = 0;
+    if (this.#stack.length === 0) this.#bareTextCount = this.#markCount = this.#ledgeCount = 0;
     if (first) this.#stack.push({ el: root, ctx: null });
     else {
       this.#queued.add(root);
@@ -879,6 +881,7 @@ export class Scanner {
     if (!el?.isConnected) return;
     if (this.#w.leases.isFrozen(e.id)) return; // 租约期间冻结为签发前几何（4.4）
     const r = el.getBoundingClientRect();
+    if (e.ledge) e.ledge.stale = true;
     if (e.foot) {
       Object.assign(e.layout, footOf(r));
       e.dirty = false;
@@ -1119,6 +1122,7 @@ export class Scanner {
     let entity: Entity | null = null;
     if (avoid !== null || floating || corner !== null || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare.length > 0) {
       entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
+      entity.ledgeOnly = false;
       const was = entity.avoid;
       entity.avoid = floating || corner !== null ? 'floatingWidget' : avoid;
       entity.avoidCorner = corner;
@@ -1133,10 +1137,25 @@ export class Scanner {
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
 
+    // 人看得见上沿、宠物自己却不会去站的（PageSnapshot.ledges）：访客亲手放上去才站。已经当台面的、总盖在宠物前面的条里的
+    // （身子会被条切掉）、敏感的、别人点名不让站的都不记
+    const barred = sensitive || isOverlay || corner !== null || isRoot(el) || el.getAttribute('data-pawge-perch') === 'never' || (ctx.inInput && avoid !== 'input');
+    // 照片底下铺着什么颜色说不准，有框也可能看不出边：台面那一份核对不出上沿时还用得着这一份
+    const sure = isPlatformCandidate && !duplicate && boxed && tag !== 'IMG' && !style.backgroundImage.includes('url(');
+    this.#keepLedge(el, r, ctx, fixed, entity, barred || sure || ctx.front ? null : this.#ledgeOf(el, tag, style, r, ctx, vp, { avoid, boxed, inline, fixed }));
+
+    let foot = false;
     if (avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
       const large = (boxed || tag === 'IMG' || tag === 'VIDEO') && r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX;
-      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under, r))) this.#footEntity(el, style, r, ctx.scroller);
+      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under, r))) {
+        this.#footEntity(el, style, r, ctx.scroller);
+        foot = true;
+      }
     }
+    // 页头那样的条的下沿也是：钉在窗口顶上的、吸顶的（连同套在里面画线的那一层），和不够高、当不了大版块的通栏条
+    const bar = !foot && avoid === null && !floating && !barred && !inline && !REPLACED.has(tag) && this.#bar(r, vp, fixed ? r.top < BAR_HEADROOM_PX : sticky || ctx.sticky !== null, fixed, front);
+    if (bar && drawnEdges(style, ctx.under, r, VISIBLE_LEDGE).bottom) this.#footLedge(el, style, r, ctx, fixed, sticky ? entity : ctx.sticky);
+    else if (!foot) this.#dropLedge(this.#w.feet.get(el));
 
     const childCtx: Ctx = {
       scroller,
@@ -1157,6 +1176,75 @@ export class Scanner {
     this.#pushChildren(el, childCtx);
   }
 
+  /**
+   * 这样东西的上沿访客看不看得见、大小够不够放一只宠物；够就记下（看不看得见进了画面再逐点核对，EdgeProbe.ledge）。
+   * 自己画了框的：输入框、迷你按钮、小标签、很浅的卡片、角上的提示，矮的是一道线（进度条）；
+   * 没画框、画的东西就占满整个框的：照片、视频、嵌进来的页面
+   */
+  #ledgeOf(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect, ctx: Ctx, vp: { readonly width: number; readonly height: number }, on: { readonly avoid: string | null; readonly boxed: boolean; readonly inline: boolean; readonly fixed: boolean }): LedgeLook | null {
+    if (on.avoid !== null && on.avoid !== 'input' && on.avoid !== 'video') return null;
+    const radius = borderRadius(style, r.width, r.height);
+    if (r.width < LEDGE_MIN_WIDTH || r.height < LEDGE_LINE_MIN_HEIGHT || r.width - 2 * arcInset(radius) < MIN_SEGMENT_PX) return null;
+    const onScreen = r.bottom > 0 && r.top < vp.height && r.right > 0 && r.left < vp.width;
+    if (this.#ledgeCount >= (onScreen ? MAX_LEDGES * 2 : MAX_LEDGES)) return null;
+    const low = r.height < LEDGE_MIN_HEIGHT;
+    // 大多数元素什么也没画，先看一眼，不必细算
+    const draws = on.boxed || background(style)[3] > 0 || hasVisualBox(style);
+    const boxed = low ? r.width >= MIN_PLATFORM_WIDTH && draws && showsBox(style, ctx.under, r, VISIBLE_LINE) : on.boxed || (draws && showsBox(style, ctx.under, r, VISIBLE_LEDGE));
+    const embed = EMBEDS.has(tag);
+    const media = embed || tag === 'VIDEO';
+    if (!boxed) {
+      if (low || !(media || tag === 'IMG')) return null;
+      // 铺满窗口的画面是背景；钉在窗口上的透明框（聊天插件、同意弹窗）里面画没画东西读不到
+      if (r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9) return null;
+      if (embed && (on.fixed || style.pointerEvents === 'none' || Math.min(r.width, r.height) < LEDGE_EMBED_MIN_PX)) return null;
+    }
+    if (on.avoid === 'input' && r.width * r.height > vp.width * vp.height * LEDGE_EDITOR_MAX_AREA) return null;
+    // 折了行的行内标签，外框的上沿有一截是空的
+    if (on.inline && el.getClientRects().length > 1) return null;
+    this.#ledgeCount++;
+    const semantic = on.avoid === 'input' ? 'control' : media ? 'media' : semanticOf(el, style);
+    const mat = materialOf(el, style, semantic);
+    return { semantic, material: mat.material, materialSource: mat.source, surfaceColor: surfaceColorOf(el, (e) => this.#style(e), this.#pageBg), borderRadius: radius, boxed };
+  }
+
+  /**
+   * 记到元素自己那一份上；它什么也不是时只为这个登记一份。
+   * 原来是台面、留白区，这一眼看不再是的：那些照旧留到整页看完再撤（Perception.#finishPass），这里只添上 ledge
+   */
+  #keepLedge(el: Element, r: DOMRect, ctx: Ctx, fixed: boolean, entity: Entity | null, ledge: LedgeLook | null): void {
+    let e = entity ?? this.#w.byElement.get(el);
+    if (!ledge) {
+      this.#dropLedge(e);
+      return;
+    }
+    if (!e || (!entity && e.ledgeOnly)) {
+      const fresh = !e;
+      e = this.#ensureEntity(el, r, ctx.scroller, fixed, false, ctx.sticky);
+      if (fresh) e.ledgeOnly = true;
+    }
+    this.#putLedge(e, ledge);
+  }
+
+  /** 认出来的样子换成这一眼的，核对过的边先照用 */
+  #putLedge(e: Entity, ledge: LedgeLook): void {
+    const was = e.ledge;
+    e.ledge = { ...ledge, edges: was?.edges ?? null, stale: true, at: was?.at ?? 0, progress: was?.progress ?? newProgress(), seenPass: this.#pass };
+  }
+
+  #dropLedge(e: Entity | undefined): void {
+    if (e) e.ledge = null;
+  }
+
+  /**
+   * 页头那样的条：上沿贴着窗口、页面的顶，宠物在那儿站不直，能站的是底下那道边。`pinned`：钉在窗口顶上、吸顶的；
+   * 其余的要通栏，或者离页面顶不到一只宠物高。够高的（FOOT_MIN_HEIGHT_PX）大版块台面那边已经看过了
+   */
+  #bar(r: DOMRect, vp: { readonly width: number; readonly height: number }, pinned: boolean, fixed: boolean, front: boolean): boolean {
+    if (r.width < vp.width * FOOT_MIN_WIDTH_RATIO || r.height < MIN_PLATFORM_HEIGHT || (r.height >= FOOT_MIN_HEIGHT_PX && !front)) return false;
+    return pinned || (!fixed && ((r.left <= 1 && r.right >= vp.width - 1) || r.top + this.#win.scrollY < BAR_HEADROOM_PX));
+  }
+
   #pushChildren(el: Element, ctx: Ctx): void {
     // 逆序入栈，保证按文档顺序出栈（祖先先于后代，滚动容器先于其内容）
     const shadow = el.shadowRoot; // 只有 open 的 Shadow 可读；closed 的宿主整体视为不透明盒子
@@ -1168,7 +1256,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, ledge: null, ledgeOnly: false, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -1193,20 +1281,31 @@ export class Scanner {
     return e;
   }
 
-  /** 大版块、大图的下沿，和只在底下画了一道线的（表格行、列表行、标题），登记成单独一块台面；看不看得见由 edges.ts 核对 */
-  #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
+  /** 下沿单独记一份；`host`：吸顶的条自己，条跟着窗口走多少、下沿跟着走多少 */
+  #ensureFoot(el: Element, r: DOMRect, scroller: Scroller | null, fixed: boolean, host: Entity | null): Entity {
     let e = this.#w.feet.get(el);
     if (!e || e.scrollParent !== scroller) {
       if (e) e.scrollParent?.entities.delete(e);
       const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
-      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed, sticky: false, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, ledge: null, ledgeOnly: false, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: host };
       this.#w.feet.set(el, e);
       this.#w.observe(el);
     }
+    e.fixed = fixed;
+    e.stickyHost = host;
     this.#w.entities.set(e.id, e);
     Object.assign(e.layout, footOf(r));
     e.seenPass = this.#pass;
     e.dirty = false;
+    scroller?.entities.add(e);
+    return e;
+  }
+
+  /** 大版块、大图的下沿，和只在底下画了一道线的（表格行、列表行、标题），登记成单独一块台面；看不看得见由 edges.ts 核对 */
+  #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
+    const e = this.#ensureFoot(el, r, scroller, false, null);
+    e.ledge = null;
+    e.ledgeOnly = false;
     e.edgesStale = true;
     e.platform = {
       semantic: 'media',
@@ -1223,7 +1322,16 @@ export class Scanner {
       ink: null,
       inner: null,
     };
-    scroller?.entities.add(e);
+  }
+
+  /** 页头那样的条的下沿：宠物自己不去站，访客放上去才算 */
+  #footLedge(el: Element, style: StyleView, r: DOMRect, ctx: Ctx, fixed: boolean, host: Entity | null): void {
+    let e = this.#w.feet.get(el);
+    if (!e || e.ledgeOnly) {
+      e = this.#ensureFoot(el, r, ctx.scroller, fixed, host);
+      e.ledgeOnly = true;
+    }
+    this.#putLedge(e, { semantic: 'media', material: 'ground', materialSource: 'inferred', surfaceColor: this.#pageBg, borderRadius: borderRadius(style, r.width, r.height), boxed: true });
   }
 
   #ensureScroller(el: Element, r: DOMRect, style: StyleView, ctx: Ctx): Scroller {

@@ -1059,7 +1059,7 @@ export type StageInteractionEvent =
 2. **`position: sticky` 临界态精确跟踪**：记录 `sticky` 节点的 `top/bottom` 吸附阈值与父容器边界，在每帧滚动增量补偿中精确切换“随父容器平移”与“触顶静止吸附”两种几何状态。
 3. **Open Shadow DOM 递归穿透**：遇到带 `el.shadowRoot` 的自定义 Web Components 时继承当前 `clipRectStack` 深入扫描，完整感知组件内部卡片与输入禁区。Closed Shadow Root 无法读取，宿主元素整体视为一个不透明盒子：可作平台与遮挡体，但不作任何 DOM 效果目标；若它是表单关联自定义元素（`static formAssociated`）或带 `role="textbox"` 等输入语义，整体按 `input` 回避。
 4. **活跃音视频媒体探测（`activeMediaPlaying`）**：扫描页面是否存在 `!el.paused && !el.muted && el.currentTime > 0` 的 `<video>` / `<audio>`，一方面将可见视频核心区列入 `avoidZones`，另一方面输出 `signals.activeMediaPlaying = true` 通知 `@pawge/audio` 自动静音避让。
-5. **SPA 无刷新路由变更探测**：结合 `popstate` / `hashchange` 与主landmark容器大面积节点更替识别切页，输出仅驻留内存的瞬态路由代数 `routeEpoch: number`（**严禁暴露或持久化含敏感路径/Token 的 URL 字符串**），触发高优重扫与新页好奇心激励。
+5. **SPA 无刷新路由变更探测**：结合历史记录的变化（有 Navigation API 时用 `currententrychange`，没有时用 `popstate` / `hashchange`）与主landmark容器大面积节点更替识别切页；跳到页内另一处、边滚边改写地址（`replaceState`）的还是同一页，一次换页只算一次，输出仅驻留内存的瞬态路由代数 `routeEpoch: number`（**严禁暴露或持久化含敏感路径/Token 的 URL 字符串**），触发高优重扫与新页好奇心激励。
 
 ### 4.3 `PageSnapshot` 完整契约
 

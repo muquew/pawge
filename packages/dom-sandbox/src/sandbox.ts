@@ -127,6 +127,7 @@ export class DomSandbox implements DomSandboxController {
       proxyHost: opts.proxyHost,
       viewportArea: () => this.#viewportArea(),
       ended: (lease, reason) => this.#ended(lease, reason),
+      fault: (detail) => opts.onDiagnostic?.({ level: 'fault', code: 'DOM_SANDBOX_COPY', detail }),
       wake: () => this.#wake(),
     };
     this.#listen();

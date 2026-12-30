@@ -67,6 +67,30 @@ describe('坐着、读着、插在卡片里', () => {
       });
     }
   }, 60_000);
+
+  it('访客替它挑着地方、把网页滚开了：露着一截的留在原地，整个出了画的自己回来一趟，回来就站定', async () => {
+    // 滚完以后，脚离窗口上沿这么远
+    for (const [feet, hops] of [[40, 0], [-150, 1]] as const) {
+      await withSeededRandom(3, async () => {
+        const st = await createSimStage({ page: cards(), pets: [createBookmark], localHour: 14 });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(12);
+          await until(st, 60, (f) => f.stance === 'grounded' && f.y < 760);
+          Object.assign(pet.fw.world, { choosing: true });
+          await st.run(0.5);
+          await st.scrollTo(pet.now().y - feet, 0.6);
+          const { t } = pet.now();
+          await st.run(8);
+          const after = pet.frames.filter((f) => f.t > t);
+          expect(pet.now().inView, `脚在 ${String(feet)}px`).toBe(true);
+          expect(after.filter((f, i) => f.stance === 'airborne' && after[i - 1]?.stance !== 'airborne')).toHaveLength(hops);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+  }, 30_000);
 });
 
 /** Each time it got to its feet for less than a second and sat down again on the same spot (seconds) */

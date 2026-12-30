@@ -5,11 +5,11 @@ import { createChameleon } from '../src/index.js';
 /** Its mouth, when it shoots its tongue, is about this far in front of its feet (px at scale 1): nearer than this nothing of the tongue shows */
 const MOUTH_PX = 47;
 
-/** On a wide card with nothing round it, asked to catch the pointer: `at` is where the pointer is, seen from its feet; `then` moves it on when it is about to shoot */
-async function hunt(at: readonly [number, number], then: readonly [number, number] | null, check: (shot: SimFrame, facing: number, pointer: { readonly x: number; readonly y: number }) => void): Promise<void> {
+/** On a card (a wide one, unless `width` says otherwise) with nothing round it, asked to catch the pointer: `at` is where the pointer is, seen from its feet; `then` moves it on when it is about to shoot */
+async function hunt(at: readonly [number, number], then: readonly [number, number] | null, check: (shot: SimFrame, facing: number, pointer: { readonly x: number; readonly y: number }) => void, width = 900): Promise<void> {
   for (const seed of [1, 2]) {
     await withSeededRandom(seed, async () => {
-      const page = new SimPage({ width: 1080, height: 800, blocks: { card: { rect: { x: 90, y: 420, width: 900, height: 200 }, over: { framed: true } } } });
+      const page = new SimPage({ width: 1080, height: 800, blocks: { card: { rect: { x: 540 - width / 2, y: 420, width, height: 200 }, over: { framed: true } } } });
       const st: SimStage = await createSimStage({ page, pets: [createChameleon], localHour: 14 });
       try {
         const pet: SimPet | undefined = st.pets[0];
@@ -64,6 +64,13 @@ describe('catching the pointer', () => {
       expect(ahead - MOUTH_PX).toBeGreaterThan(50);
       expect(ahead).toBeLessThan(260);
     });
+  }, 60_000);
+
+  // its feet stay 12 px from the end, and turning round to the pointer takes a step of 14 back
+  it.each([[180, 15], [200, 24], [220, 32]] as const)('resting on its body, on a card only %i wide: it goes to the very end, so that %i px of tongue show and not a nub', async (width, shows) => {
+    await hunt([0, -34], null, (shot, facing, pointer) => {
+      expect((pointer.x - shot.x) * facing - MOUTH_PX).toBeGreaterThan(shows);
+    }, width);
   }, 60_000);
 
   it.each([

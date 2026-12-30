@@ -775,8 +775,9 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     };
     expect(drop(40).anchorPlatformId).toBe(id('card'));
     expect(drop(80).anchorPlatformId).toBe(id('card'));
-    // 手自己也在上沿下面：访客就是要把它放到下面去
-    expect(drop(-20).anchorPlatformId).toBe(id('low'));
+    // 手低了一点点，还在这张卡片跟前：还是这张；手远远伸到上沿下面，才是要把它放到下面去
+    expect(drop(-20).anchorPlatformId).toBe(id('card'));
+    expect(drop(-40).anchorPlatformId).toBe(id('low'));
   });
 
   // 上下两张隔得开的卡片；卡片里有字，掉下去就是从字前面掉下去
@@ -822,6 +823,81 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(putDown(held(), page, 1, 'start', 600, 295)).toBe(id('low'));
     // 就是从那一条上拎起来的：站回去
     expect(putDown(held(), page, 1, 'strip', 600, 295)).toBe(id('strip'));
+  });
+
+  // 两只官方宠物的身子：变色龙捏着尾巴尖倒吊着，脚离手 84px；书签精灵捏着身子正中，脚离手 36px，头顶的回形针高出一截
+  const PETS = {
+    变色龙: { heightPx: 64, holdAt: { up: 84 / 64, side: -6 / 64 }, paintBox: { above: 1, halfWidth: 0.58 } },
+    书签精灵: { heightPx: 72, paintBox: { above: 1.32, halfWidth: 0.58 } },
+  } as const;
+  const petOf = (name: keyof typeof PETS): MotionLocomotion => createMotionLocomotion({ ...PETS[name], random: seededRandom(1), params: { climbViewportWalls: false } });
+  const PLAIN = { platforms: [ground], walls: [] } as const;
+  const START = platform('start', { x: 40, y: 700, width: 200, height: 60 });
+  const line = (of: string, y: number): PageSnapshot['platforms'][number] => platform(`${of}-text`, { x: 320, y: y + 12, width: 300, height: 20 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+  /** 从 from 上捏着 grip（离脚多高，占身高）拎起来，手停在 handY，轻轻松手；返回松手时脚在哪儿、头一回站在哪张上、三秒后还在哪张上 */
+  const letGo = (name: keyof typeof PETS, snap: PageSnapshot, scale: number, from: string, grip: number, handY: number): { feet: number; on: string; stays: string } => {
+    const vp = viewportFor(snap, { scale });
+    const l = petOf(name);
+    l.spawn({ ...snap, platforms: snap.platforms.filter((p) => p.id === id(from)) }, [], vp);
+    const s0 = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 }).state;
+    expect(s0.anchorPlatformId).toBe(id(from));
+    l.beginDrag(s0.x, s0.y - PETS[name].heightPx * scale * grip);
+    l.moveDrag(600, handY, 0, 0);
+    const { y } = runUntil(l, snap, vp, () => false, { maxSec: 0.7 }).state;
+    l.releaseDrag(0, 0);
+    const on = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 }).state.anchorPlatformId;
+    const stays = runUntil(l, snap, vp, () => false, { maxSec: 3 }).state.anchorPlatformId;
+    return { feet: y, on: String(on), stays: String(stays) };
+  };
+
+  it.each(['变色龙', '书签精灵'] as const)('%s 轻轻放到一叠卡片当中的一张跟前：不管多大、捏在哪儿、卡片多矮多挤，都站在访客对着的那张上，也不马上走开', (name) => {
+    const TOP = 360;
+    const wrong: string[] = [];
+    let n = 0;
+    for (const scale of [0.75, 1, 1.5]) for (const height of [40, 56, 90, 140, 200]) for (const gap of [24, 80, 160]) {
+      const cards = [-2, -1, 0, 1, 2].map((i) => ({ i, y: TOP + i * (height + gap) })).filter(({ y }) => y >= 40 && y + height <= 780);
+      const snap = createSnapshot({ ...PLAIN, platforms: [ground, START, ...cards.flatMap(({ i, y }) => [platform(`c${i}`, { x: 300, y, width: 600, height }), line(`c${i}`, y)])] });
+      // 松手时手在那张上沿下面多少（往上为负）
+      for (const grip of name === '变色龙' ? [0.2, 0.5, 0.8] : [0.5]) for (const hand of [-30, -20, -10, 0, 10, 20, 30]) {
+        const r = letGo(name, snap, scale, 'start', grip, TOP + hand);
+        // 脚边（六分之一个身子以内）就有一条上沿的是那张；手已经在上沿下面、脚离刚过的另一条更近的也是那张
+        const [foot] = [...cards].sort((a, b) => Math.abs(a.y - r.feet) - Math.abs(b.y - r.feet));
+        const off = foot ? Math.abs(foot.y - r.feet) : Infinity;
+        const want = foot && (off <= (PETS[name].heightPx * scale) / 6 || (r.feet > foot.y && off < hand)) ? foot.i : 0;
+        n++;
+        if (r.on !== id(`c${want}`) || r.stays !== r.on) wrong.push(`大小 ${scale} 卡片高 ${height} 隔 ${gap} 捏 ${grip} 手 ${hand}：该在 ${want}，落在 ${r.on}，三秒后 ${r.stays}`);
+      }
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(wrong).toEqual([]);
+  });
+
+  it.each(['变色龙', '书签精灵'] as const)('%s 从一大块的上沿拎下来，脚挨着里面那张卡片放下：站在那张卡片上，不跳回上面那条边', (name) => {
+    for (const [scale, pads] of [[1, [70, 80, 100, 110]], [1.5, [90, 130, 160]]] as const) for (const pad of pads) for (const from of ['section', 'start']) for (const feet of [-6, 0, 6]) {
+      const snap = createSnapshot({ ...PLAIN, platforms: [ground, START, platform('section', { x: 260, y: 240, width: 700, height: 500 }), platform('card', { x: 300, y: 240 + pad, width: 600, height: 150 }), line('card', 240 + pad)] });
+      const h = PETS[name].heightPx * scale;
+      const hang = name === '变色龙' ? 84 / 64 : 0.5;
+      // 捏得低、几乎没往下挪的另说：那是原地拎起来又放下
+      const r = letGo(name, snap, scale, from, 0.9, 240 + pad + feet - h * hang);
+      expect(Math.abs(r.feet - (240 + pad + feet))).toBeLessThan(2);
+      expect(r, `大小 ${scale} 隔 ${pad} 从 ${from} 脚 ${feet}`).toMatchObject({ on: id('card'), stays: id('card') });
+    }
+  });
+
+  it.each(['变色龙', '书签精灵'] as const)('%s 举在一张卡片上面一点松手、头顶挨着上面那张的字：落在下面这张上，不往上窜', (name) => {
+    for (const scale of [1, 1.4]) for (const gap of [24, 60]) for (const above of [8, 30, 60]) {
+      const snap = createSnapshot({ ...PLAIN, platforms: [ground, START, platform('up', { x: 300, y: 200, width: 600, height: 110 }), line('up', 200), platform('lo', { x: 300, y: 310 + gap, width: 600, height: 110 }), line('lo', 310 + gap)] });
+      const h = PETS[name].heightPx * scale;
+      const r = letGo(name, snap, scale, 'start', 0.5, 310 + gap - above - h * (name === '变色龙' ? 84 / 64 : 0.5));
+      // 手举到了上面那张的上沿跟前：那是要放在上面那张上
+      const up = 310 + gap - above - h * (name === '变色龙' ? 84 / 64 : 0.5) - 200 <= Math.max(32, h / 2) && above > h / 6;
+      expect(r, `大小 ${scale} 隔 ${gap} 离上沿 ${above}`).toMatchObject(up ? { on: id('up') } : { on: id('lo'), stays: id('lo') });
+    }
+  });
+
+  it('卡片里挨着上沿有一张图（留了内边距）：放在图的上沿跟前也是站在卡片上，不站在卡片里面的图上', () => {
+    const snap = createSnapshot({ ...PLAIN, platforms: [ground, START, platform('card', { x: 300, y: 400, width: 600, height: 300 }), platform('photo', { x: 316, y: 416, width: 568, height: 120 }, { semantic: 'media' })] });
+    for (const name of ['变色龙', '书签精灵'] as const) for (const feet of [400, 410, 418]) expect(letGo(name, snap, 1, 'start', 0.5, feet - (name === '变色龙' ? 84 : 36)).on, `${name} 脚在 ${feet}`).toBe(id('card'));
   });
 
   it('捏着尾巴尖拎到窗口底边跟前：脚碰到底边就不再往下沉，指针贴着底边时也还露着半个身子', () => {
@@ -1250,7 +1326,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(runUntil(l, snap, viewportFor(snap), (s) => s.stance === 'grounded' && s.anchorPlatformId === id('next'), { maxSec: 2 }).ok).toBe(true);
     });
 
-    it('松在正文上、正下方那块台面整条都压着字：不落在那儿盖着字，跳到下面空着的那条线上', () => {
+    it('松在正文上、正下方不远的那块台面整条都压着字：落在访客放的那块上，站一阵，再自己挪到下面空着的那条线上', () => {
       const text = platform('text', { x: 200, y: 300, width: 600, height: 90 }, { semantic: 'text', perch: 'never' });
       const chips = platform('chips', { x: 200, y: 410, width: 600, height: 40 });
       const line = platform('line', { x: 200, y: 640, width: 600, height: 16 });
@@ -1263,7 +1339,9 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       l.releaseDrag(0, 0);
       l.step(1 / 60, snap, [], vp);
       const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 });
-      expect(r.state.anchorPlatformId).toBe(id('line'));
+      expect(r.state.anchorPlatformId).toBe(id('chips'));
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId !== id('chips'), { maxSec: 10 }).ok, '刚放下就走开').toBe(false);
+      expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('line'), { maxSec: 10 }).ok).toBe(true);
     });
 
     it('出生时页面还没扫完、扫完发现没有宽敞的地方：在压字最少的地方露面，不一直等在画外', () => {

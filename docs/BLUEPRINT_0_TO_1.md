@@ -578,7 +578,7 @@ export interface SkillDefinition {
   /** 自主施放或自动选目标时调用：返回最佳目标与效用分 */
   scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
   /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
-  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot): true | { readonly reasonKey: string }; // picking：访客正在挑目标时附上宠物这会儿的状态，只框这会儿真做得到的；按 id 直接点名时缺省
+  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot, linesOf?: (id: EntityId) => ReadonlyArray<Rect2D>): true | { readonly reasonKey: string }; // picking：访客正在挑目标时附上宠物这会儿的状态，只框这会儿真做得到的；linesOf：同时附上，就是 DomSandbox.textLines；按 id 直接点名时都缺省
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 

@@ -253,6 +253,19 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
     expect(l.glideTo(id('off'))).toBe(true);
   });
 
+  it('往下可以俯冲得陡一些，往上不行；几乎就在脚底下的，两边都不去', () => {
+    const at = (y: number, x: number): PageSnapshot['platforms'][number] => platform(`p${String(y)}-${String(x)}`, { x, y, width: 200, height: 40 });
+    const [mid, down, up, under] = [at(400, 500), at(700, 620), at(100, 620), at(700, 540)];
+    const snap = createSnapshot({ platforms: [ground, mid, down, up, under], walls: [] });
+    const l = make();
+    standOn(l, snap, 'p400-500');
+    l.moveToPoint(600);
+    runUntil(l, snap, viewportFor(snap), (s) => !s.inTransit);
+    expect(l.glideFacing(down.id)).toBe(1);
+    expect(l.glideFacing(up.id)).toBeNull();
+    expect(l.glideFacing(under.id)).toBeNull();
+  });
+
   it('leastSec：兜不成圈、直接滑过去又待不到这么久的不飞；兜得成的、滑得够久的照飞', () => {
     const near = platform('near', { x: 340, y: 84, width: 200, height: 40 });
     const snap = createSnapshot({ platforms: [ground, platform('a', { x: 100, y: 84, width: 200, height: 40 }), near, platform('far', { x: 900, y: 84, width: 200, height: 40 }), platform('low', { x: 340, y: 500, width: 200, height: 40 })], walls: [] });

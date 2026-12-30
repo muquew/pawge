@@ -479,6 +479,40 @@ describe('等到达', () => {
     // 0.2 秒起步，走 0.5 秒：不早于 0.7 秒到达
     expect(got[0]?.[0]).toBeGreaterThanOrEqual(0.7 - 1e-6);
   });
+
+  it('上一出还倒挂在那儿不动，访客点了就地演的：先叫身子爬回去，站稳了才接着演，不挂着演', async () => {
+    const fw = createFakeWorld();
+    let state: ReturnType<ReturnType<typeof createFakeLocomotion>['getState']> = { ...createFakeLocomotion(fw).getState(), stance: 'climbing', anchorPlatformId: null, inTransit: false };
+    let left = Infinity;
+    // 挂着不动，收到停下的指令才花 1 秒爬回台面
+    const loco = {
+      ...createFakeLocomotion(fw),
+      getState: () => state,
+      abortTransit() {
+        left = 1;
+        state = { ...state, inTransit: true };
+      },
+    };
+    const got: string[] = [];
+    const s = testSkill('here', {
+      target: null,
+      execute: async (ctx) => {
+        ctx.setStage('windup');
+        await ctx.waitSeconds(0.3);
+        got.push(state.stance);
+      },
+    });
+    const runner = new SkillRunner({ skills: [s], locomotion: loco, puppet: () => createFakePuppet(), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'here', origin: 'user' }, fw.world, fw.snapshot, state)).toBe('started');
+    for (let t = 0; t < 3; t += DT) {
+      fw.advance(DT);
+      runner.step(DT, fw.world, fw.snapshot, state);
+      left -= DT;
+      if (left <= 0) state = { ...state, stance: 'grounded', inTransit: false };
+      await flushMicrotasks();
+    }
+    expect(got).toEqual(['grounded']);
+  });
 });
 
 describe('接触标记与目标选择', () => {
@@ -565,6 +599,18 @@ describe('接触标记与目标选择', () => {
     const r = rig([testSkill('p', { verbs: ['pluck'] })]);
     expect(r.cast({ skillId: 'p', targetId: id('code'), origin: 'user' })).toBe('rejected');
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.noTarget')).toBe(true);
+  });
+
+  it('技能自己说得出为什么不行、宠物词典里也有这句：就说这句', () => {
+    for (const known of [true, false]) {
+      const fw = createFakeWorld();
+      const loco = createFakeLocomotion(fw);
+      const s = testSkill('p', { verbs: ['pluck'], canTarget: () => ({ reasonKey: 'reason.words' }) });
+      const runner = new SkillRunner({ skills: [s], locomotion: loco, puppet: () => createFakePuppet(), hasLine: (k) => known && k === 'reason.words', now: () => fw.nowMs() });
+      const target = fw.snapshot.platforms.find((p) => p.semantic === 'heading')?.id ?? id('heading');
+      expect(runner.cast({ skillId: 'p', targetId: target, origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('rejected');
+      expect(fw.bubbles.find((b) => b !== 'hide')).toMatchObject({ key: known ? 'reason.words' : 'kit.skill.noTarget' });
+    }
   });
 
   it('宠物词典有 line.skill.* 时优先说角色化台词，{verb} 取宠物的动词名', () => {

@@ -391,6 +391,59 @@ describe('折角：框给访客挑的，都是真折得到的', () => {
     }));
 });
 
+describe('荧光划线：框给访客挑的，都有一行字真划得上', () => {
+  const box = (n: string, y: number, height: number): PageSnapshot['platforms'][number] => platform(n, { x: 200, y, width: 600, height }, { semantic: 'text', framed: true });
+  const row = (y: number, x = 220, width = 300): Rect2D => ({ x, y, width, height: 24 });
+  /** 认得出来的每一行字：页头只有链接和搜索框（认不出）；按钮上的字不算；半张卡片只露着半行 */
+  const lines: Record<string, Rect2D[]> = { 'e:para': [row(320), row(344)], 'e:header': [], 'e:buttons': [row(470, 230, 100)], 'e:cut': [row(790)], 'e:later': [row(1220)] };
+  const world = (): { fw: FakeWorld; shown: { lines: Record<string, Rect2D[]> } } => {
+    const base = createSnapshot({
+      platforms: [box('header', 0, 60), box('para', 300, 90), box('buttons', 450, 60), platform('button', { x: 220, y: 460, width: 130, height: 40 }, { semantic: 'control' }), box('cut', 770, 200), box('later', 1200, 90), platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' })],
+      walls: [],
+    });
+    const fw = createFakeWorld({ snapshot: { ...base, signals: { ...base.signals, stillReading: false } } });
+    const shown = { lines };
+    Object.assign(fw.world.domSandbox, { textLines: (id: EntityId) => shown.lines[id] ?? [] });
+    return { fw, shown };
+  };
+
+  it('只有链接的页头、字都在按钮上的、只露半行的：没有一行划得上，不给选；还在窗口外面的照旧', () =>
+    withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const { fw } = world();
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+      expect(pet.getTargetCandidates('highlight').filter((c) => c.ok === true).map((c) => c.id)).toEqual(['e:para', 'e:later']);
+      pet.unmount();
+    }));
+
+  it('点名的那块没有一行划得上，或者摆好架势字没了：说划不了，不举着手装作划过了还得意', () =>
+    withSeededRandom(9, async () => {
+      for (const gone of ['header', 'para'] as const) {
+        const pet = createBookmark();
+        const { fw, shown } = world();
+        await pet.mount(fw.world);
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+        const n = fw.bubbles.length;
+        expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'highlight', targetId: entityId(gone), origin: 'user' }, fw.world)).toBe(true);
+        let [seen, proud] = [false, false];
+        for (let f = 0; f < 60 * 20; f++) {
+          await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+          const s = pet.getInspectState();
+          if (s.activeSkill?.stage === 'windup') shown.lines = {};
+          if (s.activeSkill?.stage === 'resolve') proud = true;
+          if (s.activeSkill) seen = true;
+          else if (seen) break;
+        }
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 0.5 });
+        expect(seen, gone).toBe(true);
+        expect(proud, gone).toBe(false);
+        expect(fw.bubbles.slice(n).some((b) => b !== 'hide' && b.key?.startsWith('line.skill.outOfReach')), gone).toBe(true);
+        pet.unmount();
+      }
+    }));
+});
+
 describe('刚滑到一张卡片就点演示：页面还没认全，先等一等再找落脚处', () => {
   /** clearAt：过多少秒才有不压字的落脚处（null = 一直没有）；压着字的地方随时去得了 */
   async function run(clearAt: number | null): Promise<{ first: { at: number; over: boolean } | null; stages: ReadonlyArray<string> }> {
@@ -469,6 +522,61 @@ describe('读完盖章：访客点名的是一个大标题', () => {
   it('只有远一点的那个站得下：访客要的照样盖；它自己不隔这么远盖', async () => {
     expect(await run(['left'])).toEqual({ on: entityId('left'), sealed: true });
     expect((await run(['left'], 'auto')).sealed).toBe(false);
+  });
+});
+
+describe('读完盖章：访客点的就是它站着的那张卡片', () => {
+  /** 卡片里两行字，末行结束在 519；下面隔着 130px 还有一张。overhead：章的正上方、卡片外面有没有一行字 */
+  async function run(startX: number, overhead = false): Promise<{ sec: number; low: number; x: number; stamped: boolean }> {
+    return withSeededRandom(9, async () => {
+      const lines = [{ x: 113, y: 377, width: 850, height: 24 }, { x: 113, y: 401, width: 380, height: 24 }];
+      const card = platform('card', { x: 90, y: 353, width: 900, height: 96 }, { semantic: 'text', framed: true, lines });
+      const text = platform('text', { x: 113, y: 377, width: 850, height: 48 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines });
+      const title = platform('title', { x: 440, y: 300, width: 110, height: 30 }, { semantic: 'heading', framed: false, walkableSegments: [] });
+      const base = createSnapshot({ viewport: { width: 1080, height: 800 }, walls: [], platforms: [card, text, ...(overhead ? [title] : []), platform('next', { x: 90, y: 578, width: 900, height: 120 }), platform('ground', { x: 0, y: 800, width: 1080, height: 0 }, { semantic: 'edge', walkableSegments: [] })] });
+      const page = { ...base, signals: { ...base.signals, stillReading: false } };
+      const pet = createBookmark();
+      const fw = createFakeWorld({ snapshot: { ...page, platforms: [card] } });
+      Object.assign(fw.world.domSandbox, { textLines: () => lines });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+      pet.onDirectorCommand({ type: 'goToPoint', x: startX, y: 353 }, fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 5 });
+      fw.snapshot = page;
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 0.2 });
+      expect(Math.abs(pet.getInspectState().position.x - startX)).toBeLessThan(6);
+      expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'stamp', targetId: text.id, origin: 'user' }, fw.world)).toBe(true);
+      let sec = 0;
+      let low = 0;
+      for (; sec < 12 && pet.getInspectState().activeSkill?.stage !== 'windup'; sec += 1 / 60) {
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+        low = Math.max(low, pet.getInspectState().position.y);
+      }
+      const { x } = pet.getInspectState().position;
+      let stamped = false;
+      for (let f = 0; f < 60 * 8 && pet.getInspectState().activeSkill; f++) {
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+        stamped ||= pet.getInspectState().activeSkill?.stage === 'resolve';
+      }
+      pet.unmount();
+      return { sec, low, x, stamped };
+    });
+  }
+
+  it('离盖章的地方只差几步：沿着卡片走过去就盖，不跳到下面那张再绕回来', async () => {
+    for (const from of [632, 330]) {
+      const r = await run(from);
+      expect(r.low, String(from)).toBeLessThan(354);
+      expect(r.sec, String(from)).toBeLessThan(1);
+      expect(r.stamped, String(from)).toBe(true);
+    }
+  });
+
+  it('章的正上方有一行标题：停在标题旁边、够得着的地方，不站到标题前面', async () => {
+    const r = await run(700, true);
+    expect(r.low).toBeLessThan(354);
+    expect(r.x).toBeGreaterThan(550 + 36);
+    expect(r.stamped).toBe(true);
   });
 });
 
@@ -803,6 +911,34 @@ describe('组装后的书签精灵', () => {
     expect(plain.ways).toBe(1);
   });
 
+  it('刚落地还蹲着、还坐着就开演：起手那句放在站直以后的头顶上，不等它一站直就顶出窗口、闪一下没了', () =>
+    withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms: [platform('high', { x: 80, y: 300, width: 620, height: 90 }), platform('low', { x: 80, y: 520, width: 620, height: 90 }), platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' })] }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+      for (const [skillId, on] of [['fold-corner', 'high'], ['fold-corner', 'low'], ['paper-plane', 'high']] as const) {
+        expect(pet.onDirectorCommand({ type: 'castSkill', skillId, targetId: entityId(on), origin: 'user' }, fw.world)).toBe(true);
+        let said: number | null = null;
+        let rose = 0;
+        for (let f = 0; f < 60 * 25; f++) {
+          const n = fw.bubbles.length;
+          await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+          const s = pet.getInspectState();
+          const b = fw.bubbles.slice(n).find((q) => q !== 'hide' && q.key === `skill.${skillId}.call`);
+          if (b && b !== 'hide') said = s.position.y - b.y;
+          const head = pet.getBubbleAnchor();
+          if (said !== null && head && s.activeSkill?.stage === 'windup') rose = Math.max(rose, s.position.y - head.y - said);
+          if (said !== null && s.activeSkill === null) break;
+        }
+        expect(said, skillId).not.toBeNull();
+        // 气泡贴着窗口上沿还等得住的那十几像素（舞台浮层的 TOP_SLACK_PX）
+        expect(rose, skillId).toBeLessThan(14);
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 60 });
+      }
+      pet.unmount();
+    }));
+
   /** 点了纸飞机以后：在天上飞了多久、横着飞开多远、落在哪张台面上 */
   const flown = async (platforms: PageSnapshot['platforms'], targetId: string | undefined, size = { width: 1280, height: 800 }): Promise<{ sec: number; span: number; on: string | null }> =>
     withSeededRandom(9, async () => {
@@ -851,7 +987,7 @@ describe('组装后的书签精灵', () => {
   });
 
   /** 手机上站在 on 上（窗口下沿：等它自己落下来）、点了纸飞机指着 to，一直看到收场：折没折、在天上多久、演起来以后身子最低到哪儿、说了什么 */
-  const onPhone = async (platforms: PageSnapshot['platforms'], to: string, on?: string, startX?: number, asleep?: PetPeerInfo): Promise<{ folded: boolean; sec: number; low: number; said: string[]; through: number }> =>
+  const onPhone = async (platforms: PageSnapshot['platforms'], to: string, on?: string, startX?: number, asleep?: PetPeerInfo): Promise<{ folded: boolean; sec: number; low: number; said: string[]; through: number; landed: string | null }> =>
     withSeededRandom(9, async () => {
       const pet = createBookmark();
       const foot = platforms.find((q) => q.semantic === 'edge')?.rect;
@@ -870,10 +1006,12 @@ describe('组装后的书签精灵', () => {
       expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'paper-plane', targetId: entityId(to), origin: 'user' }, fw.world)).toBe(true);
       let [folded, up, low, through] = [false, 0, 0, 0];
       let seen = false;
+      let landed: string | null = null;
       for (let f = 0; f < 60 * 20; f++) {
         await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
         const s = pet.getInspectState();
         const on = s.activeSkill?.id === 'paper-plane';
+        if (on && s.activeSkill.stage === 'resolve' && s.stance === 'grounded') landed ??= platforms.find((q) => Math.abs(q.rect.y - s.position.y) < 2)?.id ?? null;
         if (on) seen = true;
         else if (seen) break;
         if (!on) continue;
@@ -889,7 +1027,7 @@ describe('组装后的书签精灵', () => {
       await drivePetAsync(pet, fw, { fps: 60, seconds: 0.5 });
       const said = fw.bubbles.slice(before).flatMap((b) => (b === 'hide' || b.key === undefined ? [] : [b.key]));
       pet.unmount();
-      return { folded, sec: up / 60, low, said, through };
+      return { folded, sec: up / 60, low, said, through, landed };
     });
   const phoneFloor = platform('ground', { x: 0, y: 740, width: 360, height: 0 }, { semantic: 'edge', walkableSegments: [] });
   const line = (n: string, y: number): PageSnapshot['platforms'][number] => platform(n, { x: 16, y, width: 328, height: 46 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
@@ -913,6 +1051,21 @@ describe('组装后的书签精灵', () => {
     const r = await onPhone(page, 'band', 'foot', 200);
     expect(r.folded).toBe(true);
     expect(r.sec).toBeGreaterThan(2);
+  });
+
+  it('最窄的手机上点了下面那张卡片，兜不成圈：短短地滑下去也落在它上面，不在头顶兜一圈又回到原来那张', async () => {
+    const floor = platform('ground', { x: 0, y: 640, width: 320, height: 0 }, { semantic: 'edge', walkableSegments: [] });
+    const card = (n: string, y: number, height: number, width = 288): PageSnapshot['platforms'][number] => platform(n, { x: 16, y, width, height }, { lines: [{ x: 38, y: y + 18, width: width - 50, height: height - 36 }] });
+    // 隔着一张够不着的，斜着往下一大截
+    const steep = await onPhone([card('top', 120, 71, 254), card('mid', 261, 187, 312), card('low', 569, 96, 312), floor], 'low', 'top', 155);
+    // 站在半截宽的卡片上，另一头才滑得过去
+    const short = await onPhone([card('top', 124, 78), card('mid', 262, 110, 181), card('low', 500, 90), floor], 'low', 'mid', 147);
+    // 紧挨在脚下那张底下：落上去身子会挡住脚下这张的几个字，也去，不在自己这张上滑一截就算到了
+    const tight = await onPhone([card('top', 128, 230), card('mid', 479, 70), card('low', 615, 90), floor], 'low', 'mid', 235);
+    for (const [name, r] of Object.entries({ steep, short, tight })) {
+      expect(r.landed, name).toBe(entityId('low'));
+      expect(r.sec, name).toBeGreaterThan(0.4);
+    }
   });
 
   it('窄窗口里点的那张卡片正中睡着一只：不从它身上穿过去', async () => {

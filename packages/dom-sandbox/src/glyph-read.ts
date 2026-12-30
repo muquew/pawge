@@ -192,6 +192,7 @@ export function readTextRuns(el: Element, within?: DOMRectReadOnly): TextRun[] {
   const view = doc.defaultView;
   if (!view) return [];
   wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });
+  graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   const probe = doc.createRange();
   const runs: TextRun[] = [];
   for (const node of textNodesOf(el)) {
@@ -211,19 +212,15 @@ export function readTextRuns(el: Element, within?: DOMRectReadOnly): TextRun[] {
       if (cur && cur.text.trim() !== '') runs.push({ text: (spaced ? cur.text.replace(/[\r\n]+/g, '') : cur.text.replace(/\s+/g, ' ')).trimEnd(), rect: new DOMRect(cur.left, cur.top, cur.right - cur.left, cur.bottom - cur.top), parent });
       cur = null;
     };
-    for (const seg of wordSegmenter.segment(data)) {
-      probe.setStart(node, seg.index);
-      probe.setEnd(node, seg.index + seg.segment.length);
-      const r = probe.getClientRects()[0];
-      const text = applyTextTransform(seg.segment, style.textTransform === 'capitalize' ? 'none' : style.textTransform, false);
-      const shown = style.textTransform === 'capitalize' && seg.isWordLike === true ? text.charAt(0).toUpperCase() + text.slice(1) : text;
-      if (!r || r.height < 1) continue;
-      if (spaced && seg.segment.includes('\t')) {
+    const add = (shown: string, r: DOMRect | undefined): void => {
+      if (!r || r.height < 1) return;
+      if (spaced && shown.includes('\t')) {
         flush();
-        continue;
+        return;
       }
-      if (within && (r.bottom <= within.top || r.top >= within.bottom)) continue;
-      if (cur && Math.abs(r.top - cur.top) <= 1) {
+      if (within && (r.bottom <= within.top || r.top >= within.bottom)) return;
+      // 上沿对齐可高矮差很多的（放大的首字母和它后面的字）不是一段
+      if (cur && Math.abs(r.top - cur.top) <= 1 && Math.abs(r.bottom - cur.bottom) <= r.height / 4) {
         cur.text += shown;
         // 末尾的空白不画，也不算宽；夹着从右往左的字时，后一个词可能排在左边
         if (shown.trim() !== '') [cur.left, cur.right] = [Math.min(cur.left, r.left), Math.max(cur.right, r.right)];
@@ -231,9 +228,24 @@ export function readTextRuns(el: Element, within?: DOMRectReadOnly): TextRun[] {
       } else {
         flush();
         // 换行处的空白不作为新行的开头
-        if (shown.trim() === '') continue;
+        if (shown.trim() === '') return;
         cur = { text: shown, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       }
+    };
+    for (const seg of wordSegmenter.segment(data)) {
+      probe.setStart(node, seg.index);
+      probe.setEnd(node, seg.index + seg.segment.length);
+      const rects = probe.getClientRects();
+      const text = applyTextTransform(seg.segment, style.textTransform === 'capitalize' ? 'none' : style.textTransform, false);
+      const shown = style.textTransform === 'capitalize' && seg.isWordLike === true ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+      // 一个词折成两行（中文哪儿都能折）、首字母由样式放大了：框不止一个，一个字一个字地量
+      if (rects.length > 1 && shown.trim() !== '' && shown.length === seg.segment.length) {
+        for (const g of graphemeSegmenter.segment(shown)) {
+          probe.setStart(node, seg.index + g.index);
+          probe.setEnd(node, seg.index + g.index + g.segment.length);
+          add(g.segment, probe.getClientRects()[0]);
+        }
+      } else add(shown, rects[0]);
     }
     flush();
   }
@@ -307,7 +319,10 @@ export function textLineRects(el: Element): Rect2D[] {
     for (const r of range.getClientRects()) {
       if (r.width < 1 || r.height < 1) continue;
       // 滚动区里滚到框外去的行看不见：不算（露出多半行高、露着一截的照算）
-      if (Math.min(r.bottom, seen.y1) - Math.max(r.top, seen.y0) < r.height * 0.6 || Math.min(r.right, seen.x1) - Math.max(r.left, seen.x0) < 1) continue;
+      if (Math.min(r.bottom, seen.y1) - Math.max(r.top, seen.y0) < r.height * 0.6) continue;
+      // 横着滚的代码块里比框宽的行：只算看得见的那一截，滚到框外去的两头不算
+      const [x0, x1] = [Math.max(r.left, seen.x0), Math.min(r.right, seen.x1)];
+      if (x1 - x0 < 1) continue;
       const side = r.bottom <= 0 ? 'above' : r.top >= windowHeight ? 'below' : null;
       if (side && offscreen[side] >= LINES_OFFSCREEN) continue;
       // 同一行：竖向大半重叠，且横向挨着（两栏、两张卡片里同一高度的字是两行，不连成一条跨过中间空白的线）。多半就是刚记的那一行，从后往前找
@@ -315,16 +330,16 @@ export function textLineRects(el: Element): Rect2D[] {
       for (let i = lines.length - 1; i >= 0 && !line; i--) {
         const l = lines[i];
         const h = l ? Math.min(l.y1 - l.y0, r.height) : 0;
-        if (l && Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > h * 0.5 && Math.max(l.x0 - r.right, r.left - l.x1) <= h * LINE_GAP_EM) line = l;
+        if (l && Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > h * 0.5 && Math.max(l.x0 - x1, x0 - l.x1) <= h * LINE_GAP_EM) line = l;
       }
       if (line) {
-        line.x0 = Math.min(line.x0, r.left);
-        line.x1 = Math.max(line.x1, r.right);
+        line.x0 = Math.min(line.x0, x0);
+        line.x1 = Math.max(line.x1, x1);
         line.y0 = Math.min(line.y0, r.top);
         line.y1 = Math.max(line.y1, r.bottom);
       } else {
         if (side) offscreen[side]++;
-        lines.push({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+        lines.push({ x0, x1, y0: r.top, y1: r.bottom });
       }
     }
   }

@@ -311,6 +311,13 @@ describe('hangSpots：倒挂在卡片下沿时不挡字', () => {
     expect(hangSpots(page(next, words(), all), wide, 64, 38, 0.25, { tight: true, loose: true })).toEqual([]);
     const button = platform('button', { x: 16, y: 312, width: 358, height: 40 }, { semantic: 'control' });
     expect(hangSpots(page(button), wide, 64, 38, 0.25, { tight: true, loose: true })).toEqual([]);
+    // 再放宽一步：别的卡片里的正文，只挡住一行末尾的几处也行；标题、按钮里的字一点也不挡
+    const ends = { tight: true, loose: true, ends: true };
+    const tails = hangSpots(page(next, words(), all), wide, 64, 38, 0.25, ends);
+    expect(tails.length).toBeGreaterThan(0);
+    expect(Math.min(...tails) - 38).toBeGreaterThan(16 + (358 * 2) / 3);
+    expect(hangSpots(page(next, words({ semantic: 'heading' }), all), wide, 64, 38, 0.25, ends).every((x) => x - 38 > 316)).toBe(true);
+    expect(hangSpots(page(button, words(), all), wide, 64, 38, 0.25, ends)).toEqual([]);
   });
 
   it('drop：身子垂得更低，远一点的字也要让开；尾巴往上伸得少了，上面的小图标不碍事', () => {

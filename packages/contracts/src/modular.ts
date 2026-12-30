@@ -276,9 +276,10 @@ export interface SkillDefinition {
   /**
    * 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键。
    * picking：访客正在挑目标、要给候选画框时，附上宠物这会儿的状态，好只框这会儿真做得到的；按 id 直接点名施放时缺省
-   * （那一块可能正滚进画面，先接下来再说）
+   * （那一块可能正滚进画面，先接下来再说）。linesOf 同时附上，和技能自己动手时问的 DomSandbox.textLines 是同一个：
+   * 快照里的 lines 只是个大概，哪些字真认得出一行行来要问它
    */
-  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot): true | { readonly reasonKey: string };
+  canTarget?(platformId: EntityId, snapshot: PageSnapshot, picking?: LocomotionSnapshot, linesOf?: (id: EntityId) => ReadonlyArray<Rect2D>): true | { readonly reasonKey: string };
   /**
    * 动手之前会先从目标上走下来（隔着一段距离吐舌头够它这类）：访客点名的目标正好是它脚下那块时也接，
    * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标

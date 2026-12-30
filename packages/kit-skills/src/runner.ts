@@ -328,13 +328,15 @@ export class SkillRunner {
     const def = this.#skills.find((s) => s.meta.id === skillId);
     if (!def) return [];
     const vctx = this.#verbCtx(world, loco, def.leavesTarget === true);
+    const { domSandbox } = world;
+    const linesOf = domSandbox.textLines ? (id: EntityId) => domSandbox.textLines?.(id) ?? [] : undefined;
     return snapshot.platforms.map((p) => {
       const byMaterial: true | VerbRejection = skillCanTarget(def.verbs, p, vctx);
       if (byMaterial !== true) return { id: p.id, ok: { reasonKey: byMaterial } };
       if (!shownOn(def, p, snapshot)) return { id: p.id, ok: { reasonKey: 'kit.target.unavailable' } };
       let own: true | { readonly reasonKey: string };
       try {
-        own = def.canTarget?.(p.id, snapshot, loco) ?? true;
+        own = def.canTarget?.(p.id, snapshot, loco, linesOf) ?? true;
       } catch (err) {
         this.#fault ??= err;
         own = { reasonKey: 'kit.target.unavailable' };
@@ -359,7 +361,7 @@ export class SkillRunner {
     if (req.origin === 'auto') {
       const r = this.readiness(world, snapshot, loco).find((x) => x.meta.id === def.meta.id);
       if (!r || (!r.ready && r.answers !== true)) return 'rejected';
-      const target = req.targetId !== undefined && req.targetId !== null && this.#validTarget(def, req.targetId, snapshot, vctx) ? req.targetId : r.bestTargetId;
+      const target = req.targetId !== undefined && req.targetId !== null && this.#checkTarget(def, req.targetId, snapshot, vctx) === true ? req.targetId : r.bestTargetId;
       this.#begin(def, target, 'auto', world, snapshot, r.answers === true);
       return 'started';
     }
@@ -371,8 +373,10 @@ export class SkillRunner {
     }
     let target: EntityId | null;
     if (req.targetId !== undefined && req.targetId !== null) {
-      if (!this.#validTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true))) {
-        this.#shrug(world, 'kit.skill.noTarget', def);
+      const ok = this.#checkTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true));
+      if (ok !== true) {
+        // 技能自己说得出为什么不行的（宠物词典里有这句）：就说这句，不笼统地说“这里没有”
+        this.#shrug(world, ok !== null && this.#hasLine(ok) ? ok : 'kit.skill.noTarget', def);
         return 'rejected';
       }
       target = req.targetId;
@@ -402,14 +406,16 @@ export class SkillRunner {
     return 'started';
   }
 
-  #validTarget(def: SkillDefinition, id: EntityId, snapshot: PageSnapshot, vctx: VerbContext): boolean {
+  /** true：能对它演；不行的，技能自己说得出原因就是那句的键，说不出就是 null */
+  #checkTarget(def: SkillDefinition, id: EntityId, snapshot: PageSnapshot, vctx: VerbContext): true | string | null {
     const p = snapshot.platforms.find((q) => q.id === id);
-    if (!p || skillCanTarget(def.verbs, p, vctx) !== true || !shownOn(def, p, snapshot)) return false;
+    if (!p || skillCanTarget(def.verbs, p, vctx) !== true || !shownOn(def, p, snapshot)) return null;
     try {
-      return (def.canTarget?.(id, snapshot) ?? true) === true;
+      const own = def.canTarget?.(id, snapshot) ?? true;
+      return own === true ? true : own.reasonKey;
     } catch (err) {
       this.#fault ??= err;
-      return false;
+      return null;
     }
   }
 
@@ -472,7 +478,9 @@ export class SkillRunner {
           this.#stopWalking();
           const hiding = tuckedAway(at);
           if (hiding) this.#loco.exitPeek();
-          if (hiding || at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
+          // 上一出倒挂在那儿不动的：先爬回去
+          if (at.stance === 'climbing' && !at.inTransit) this.#loco.abortTransit();
+          if (hiding || at.stance === 'airborne' || at.stance === 'climbing') {
             run.waiting ??= 0;
             run.landing = true;
           }

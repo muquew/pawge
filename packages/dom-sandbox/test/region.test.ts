@@ -336,6 +336,61 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     expect(through(l, mid - 24, 12).ink(-9, 9, -8, 0, [255, 255, 255])).toBe(0);
   });
 
+  /** 这一处的字在屏幕上占的框，相对它那一块的左上角 */
+  const spotOf = (sel: string, at: number, end: number): DOMRect => {
+    const range = document.createRange();
+    const text = document.createTreeWalker($(sel), NodeFilter.SHOW_TEXT).nextNode() as Text;
+    range.setStart(text, at);
+    range.setEnd(text, end);
+    const [q, box] = [range.getBoundingClientRect(), $(sel).getBoundingClientRect()];
+    return new DOMRect(q.x - box.x, q.y - box.y, q.width, q.height);
+  };
+  const WHITE = [255, 255, 255];
+
+  it('keepOrigin（放大镜）：框被 transform / scale 缩小了的（嵌在页面里的幻灯片）：字照着缩小，一个个还在原来的地方；抄的那份也一样', () => {
+    const P = 'margin:0;background:#fff;color:#000;font:30px/40px monospace';
+    fixture(`
+      <div style="transform:scale(0.5);transform-origin:0 0"><div style="scale:0.8;transform-origin:0 0">
+        <p id="p" style="${P}">.. .. .. MM .. .. ..</p>
+        <div id="c" style="${P};width:400px;padding:10px;border:5px solid #000"><p id="in" style="margin:0">Words that wrap over two lines or so</p><ul id="ul"><li>One</li></ul></div>
+        <h2 id="h" style="${P}">Mm</h2>
+      </div></div>`);
+    r = rig();
+    const s = r.open('a');
+    const l = looked(s.liftRegion(r.id($('#p')), { maxDurationMs: 2000, keepOrigin: true }));
+    const m = spotOf('#p', 9, 11);
+    const see = through(l, m.x + m.width / 2, m.y + m.height / 2);
+    expect(see.ink(-7, 7, -6, 6, WHITE)).toBeGreaterThan(30);
+    // 两边是空格，上下是行距：照原来的字号画，会挤到这些地方来
+    expect(see.ink(-14, -8, -20, 0, WHITE) + see.ink(8, 14, -20, 0, WHITE) + see.ink(-8, 8, -20, -8, WHITE)).toBe(0);
+    looked(s.liftRegion(r.id($('#c')), { maxDurationMs: 2000 }));
+    const copy = r.proxyHost.firstElementChild?.firstElementChild;
+    for (const [made, from] of [[copy, $('#c')], [copy?.querySelector('p'), $('#in')], [copy?.querySelector('ul'), $('#ul')]] as const) {
+      const [a, b] = [made?.getBoundingClientRect(), from.getBoundingClientRect()];
+      for (const k of ['left', 'top', 'width', 'height'] as const) expect(Math.abs((a?.[k] ?? 0) - b[k]), k).toBeLessThan(1);
+    }
+    expect(s.liftGlyph(r.id($('#h')))?.typography.fontSizePx).toBeCloseTo(12, 1);
+  });
+
+  it('keepOrigin（放大镜）：样式放大的首字母照样大、后面的字不往它上面挤；一个词折成两行，每行照出来的是那一行的', () => {
+    fixture(`<style>#cap::first-letter{font-size:60px;float:left;line-height:1}</style>
+      <p id="cap" style="width:300px;margin:0;background:#fff;color:#000;font:16px/24px monospace">Mi  first words of a story</p>
+      <p id="long" style="clear:both;width:100px;margin:0;background:#fff;color:#000;font:16px/24px monospace;word-break:break-all">${'.'.repeat(9)}MMMMMMMMMMMMMM</p>`);
+    r = rig();
+    const s = r.open('a');
+    const cap = looked(s.liftRegion(r.id($('#cap')), { maxDurationMs: 2000, keepOrigin: true }));
+    const [big, next] = [spotOf('#cap', 0, 1), spotOf('#cap', 1, 2)];
+    expect(big.height).toBeGreaterThan(next.height * 2);
+    const y = big.y + big.height / 2;
+    // 大写字母顶上那一截：照原来的字号画就够不着这么高
+    expect(through(cap, big.x + big.width / 2, y).ink(-12, 12, -18, -8, WHITE)).toBeGreaterThan(20);
+    expect(through(cap, next.x + next.width / 2, next.y + next.height / 2).ink(-4, 4, -8, 6, WHITE)).toBeGreaterThan(5);
+    const long = looked(s.liftRegion(r.id($('#long')), { maxDurationMs: 2000, keepOrigin: true }));
+    // 头一行是一串点和一两个 M，第二行全是 M
+    expect(through(long, 40, 12).ink(-30, 30, -8, 0, WHITE)).toBe(0);
+    expect(through(long, 40, 36).ink(-30, 30, -8, 0, WHITE)).toBeGreaterThan(150);
+  });
+
   it('keepOrigin（放大镜）：原物没藏没动，访客滚轮、点按、敲键都不用让位，几何也不冻结；真去选里面的字才收回', async () => {
     fixture('<p id="p" tabindex="0" style="width:300px;margin:0;font:16px/24px sans-serif">Some words to read</p>');
     r = rig();
@@ -439,6 +494,46 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     expect(r.proxyHost.childElementCount).toBe(0);
     await flushObservers();
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
+  });
+
+  it('脚本当 XML 读进来的 SVG（Inkscape 存的 rdf:RDF、别的命名空间的 use）、写着 @click 的 use：照样抄得出，不抛错', () => {
+    const XML = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" width="40" height="30"><metadata><rdf:RDF><rdf:li rdf:about="url(#g)"/></rdf:RDF></metadata><linearGradient id="g"><stop stop-color="red"/></linearGradient><rect width="40" height="30" fill="url(#g)"/><use xmlns="urn:other" href="#g"/></svg>';
+    fixture(`
+      <span id="xml" style="display:inline-block;padding:6px;background:#eee"></span>
+      <span id="vue" style="display:inline-block;padding:6px"><svg width="20" height="20"><circle id="dot" cx="10" cy="10" r="9"/><use href="#dot" @click="go" :class="on"/></svg></span>`);
+    $('#xml').append(document.importNode(new DOMParser().parseFromString(XML, 'image/svg+xml').documentElement, true));
+    r = rig();
+    const s = r.open('a');
+    for (const sel of ['#xml', '#vue']) for (const keepOrigin of [false, true]) {
+      const l = looked(s.liftRegion(r.id($(sel)), { maxDurationMs: 2000, keepOrigin }));
+      expect(l.strategy).toBe('clone');
+      if (sel === '#xml') expect(r.proxyHost.querySelector('rect')?.getAttribute('fill')).toBe(`url("#${r.proxyHost.querySelector('linearGradient')?.id ?? '?'}")`);
+      else expect(r.proxyHost.querySelectorAll('circle')).toHaveLength(2);
+      l.release();
+    }
+    expect(r.diagnostics).toEqual([]);
+  });
+
+  it('怎么都抄不出来的一块：当作搬不动（记一笔诊断），不抛错、原物照常显示、不留下抄到一半的东西；照到一半抄不出来就收走', async () => {
+    const LIST = 'width:220px;margin:0;font:16px/24px sans-serif';
+    fixture(`<ul id="a" style="${LIST}"><li>One</li></ul><ul id="b" style="${LIST}"><li>Two</li></ul>`);
+    r = rig();
+    const s = r.open('a');
+    const broken = (): never => {
+      throw new Error('host says no');
+    };
+    $('#a').cloneNode = broken;
+    for (const keepOrigin of [false, true]) expect(s.liftRegion(r.id($('#a')), { maxDurationMs: 2000, keepOrigin })).toBeNull();
+    const l = looked(s.liftRegion(r.id($('#b')), { maxDurationMs: 2000, keepOrigin: true }));
+    $('#b').cloneNode = broken;
+    $('#b li').textContent = 'Changed';
+    await flushObservers();
+    await nextFrame();
+    expect(l.active).toBe(false);
+    expect(r.proxyHost.childElementCount).toBe(0);
+    expect(getComputedStyle($('#a')).opacity).toBe('1');
+    expect(r.sandbox.activeLeaseCount).toBe(0);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(['DOM_SANDBOX_COPY', 'DOM_SANDBOX_COPY', 'DOM_SANDBOX_COPY']);
   });
 
   it('一张图片本身（徽章 <img>、内联 SVG）走 clone：画布复绘只画盒子和字，叼起来会只剩空位', () => {

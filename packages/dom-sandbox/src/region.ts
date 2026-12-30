@@ -7,7 +7,7 @@ import { CLONE_MAX_NODES, PAINT_MAX_DESCENDANTS, REGION_MAX_AREA } from './const
 import { isForbiddenTarget } from './forbidden.js';
 import { glassUnder, type Glass } from './glass.js';
 import { readTextRuns, type TextRun } from './glyph-read.js';
-import { typographyOf, zoomOf, type Typography } from './glyph.js';
+import { scaleOf, transformScaleOf, typographyOf, zoomOf, type Typography } from './glyph.js';
 import { LeaseBase, cancelOwn, toRect2D, type LeaseHost } from './lease-base.js';
 
 const FORBIDDEN_CLONE_TAGS = new Set(['VIDEO', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION', 'FORM', 'AUDIO', 'DIALOG', 'SLOT', 'FRAME', 'FRAMESET', 'PORTAL']);
@@ -120,7 +120,7 @@ const CLIPS = /auto|scroll|hidden|clip/;
 const UNCLIPPED_PX = 1e6;
 
 /** 元素里（含 el）每一处内容都落在哪个框里 */
-function panesIn(el: Element, view: Window & typeof globalThis): (e: Element | null) => Pane | null {
+function panesIn(el: Element, view: Window & typeof globalThis, scales: Map<Element, number>): (e: Element | null) => Pane | null {
   const origin = el.getBoundingClientRect();
   const known = new Map<Element, Pane | null>();
   const of = (e: Element | null): Pane | null => {
@@ -132,7 +132,7 @@ function panesIn(el: Element, view: Window & typeof globalThis): (e: Element | n
     const [clipX, clipY] = [CLIPS.test(cs.overflowX), CLIPS.test(cs.overflowY)];
     if ((clipX || clipY) && cs.display !== 'inline' && cs.display !== 'contents') {
       const r = e.getBoundingClientRect();
-      const zoom = zoomOf(e, view);
+      const zoom = scaleOf(e, view, scales);
       const n = (v: string): number => (parseFloat(v) || 0) * zoom;
       const [bl, bt] = [n(cs.borderLeftWidth), n(cs.borderTopWidth)];
       pane = {
@@ -219,7 +219,8 @@ function parseShadow(value: string): PaintBox['shadow'] {
 /** 一段段字，和垫在它们底下的、里面那些元素自己的底色 */
 function readInside(el: Element, runs: readonly TextRun[], view: Window & typeof globalThis): Pick<PaintBox, 'patches' | 'runs'> {
   const rect = el.getBoundingClientRect();
-  const paneOf = panesIn(el, view);
+  const scales = new Map<Element, number>();
+  const paneOf = panesIn(el, view, scales);
   const box = (r: DOMRect): { x: number; y: number; w: number; h: number } => ({ x: r.left - rect.left, y: r.top - rect.top, w: r.width, h: r.height });
   const seen = new Set<Element>([el]);
   const patches: Array<PaintBox['patches'][number]> = [];
@@ -235,7 +236,7 @@ function readInside(el: Element, runs: readonly TextRun[], view: Window & typeof
     runs: runs.map((run) => {
       patch(run.parent);
       const pcs = view.getComputedStyle(run.parent);
-      return { text: run.text, ...box(run.rect), typo: typographyOf(pcs, zoomOf(run.parent, view)), decoration: pcs.textDecorationLine, pane: paneOf(run.parent) };
+      return { text: run.text, ...box(run.rect), typo: typographyOf(pcs, scaleOf(run.parent, view, scales)), decoration: pcs.textDecorationLine, pane: paneOf(run.parent) };
     }),
     patches,
   };
@@ -244,7 +245,7 @@ function readInside(el: Element, runs: readonly TextRun[], view: Window & typeof
 function buildPaintBox(el: Element, view: Window & typeof globalThis): PaintBox {
   const cs = view.getComputedStyle(el);
   const rect = el.getBoundingClientRect();
-  const zoom = zoomOf(el, view);
+  const zoom = scaleOf(el, view);
   const n = (v: string): number => (parseFloat(v) || 0) * zoom;
   const widths: [number, number, number, number] = [n(cs.borderTopWidth), n(cs.borderRightWidth), n(cs.borderBottomWidth), n(cs.borderLeftWidth)];
   return {
@@ -374,7 +375,13 @@ export function paintBox(ctx: CanvasRenderingContext2D, box: PaintBox, seen?: Re
     if ('letterSpacing' in spacing && run.typo.letterSpacing !== 'normal') spacing.letterSpacing = run.typo.letterSpacing;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    const m = ctx.measureText(run.text);
+    let m = ctx.measureText(run.text);
+    // 样式把首字母放大了（::first-letter），父元素的字号里看不出来：行盒高出多少，字就大多少。光是高、不宽的不是放大，是后备字体把行撑高了
+    const tall = run.h / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+    if (tall > 1.25 && run.w > m.width * 1.25) {
+      ctx.font = run.typo.font.replace(/[\d.]+px/, `${String(run.typo.fontSizePx * tall)}px`);
+      m = ctx.measureText(run.text);
+    }
     // 两端对齐的一行比字自己排出来的宽：差的那点照样分到空格里（没有空格的分到字和字之间），不然越往后越对不上原来的位置
     const spare = run.w - m.width;
     const [gaps, chars] = [run.text.split(' ').length - 1, Array.from(run.text).length - 1];
@@ -396,6 +403,9 @@ const SVG_PROPS = ['stop-color', 'stop-opacity', 'fill-rule', 'clip-rule', 'clip
 const USE_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'color', 'opacity', 'visibility', 'filter', 'clip-path', 'mask', 'transform', 'transform-origin'];
 /** 用 href 套用别的渐变、花纹的，这个引用要留着（见 linkRefs） */
 const TEMPLATED_TAGS = new Set(['linearGradient', 'radialGradient', 'pattern', 'filter', 'textPath']);
+
+/** 脚本把图当 XML 读进来再插进页面，里面别的命名空间的元素（Inkscape 存的 rdf:RDF、sodipodi:namedview）没有 style */
+const styleOf = (el: Element): CSSStyleDeclaration | undefined => (el as Partial<ElementCSSInlineStyle>).style;
 
 const hrefOf = (el: Element): string => el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? '';
 
@@ -432,7 +442,7 @@ function copyTree(src: Element, view: Window & typeof globalThis, made: Map<Elem
     if (!made) continue;
     made.set(s, d);
     const cs = view.getComputedStyle(s);
-    const decl = (d as HTMLElement | SVGElement).style as CSSStyleDeclaration | undefined;
+    const decl = styleOf(d);
     if (decl) for (const p of s.namespaceURI === SVG_NS ? [...CLONE_PROPS, ...SVG_PROPS] : CLONE_PROPS) decl.setProperty(p, cs.getPropertyValue(p));
     if (s.tagName === 'IMG') {
       const img = s as HTMLImageElement;
@@ -443,7 +453,7 @@ function copyTree(src: Element, view: Window & typeof globalThis, made: Map<Elem
   }
   for (const [s, d] of pairs) {
     if (STRIP_TAGS.has(d.tagName.toUpperCase())) d.remove();
-    else if (d.tagName.toLowerCase() === 'use') inlineUse(s, d as SVGElement, view, depth);
+    else if (d.tagName.toLowerCase() === 'use') inlineUse(s, d, view, depth);
   }
   return copy;
 }
@@ -452,7 +462,7 @@ function copyTree(src: Element, view: Window & typeof globalThis, made: Map<Elem
 const USE_DEPTH = 4;
 
 /** 把 <use href="#id"> 换成被引用内容的副本（Shadow 中无法跨树解析 #id） */
-function inlineUse(src: Element, copy: SVGElement, view: Window & typeof globalThis, depth: number): void {
+function inlineUse(src: Element, copy: Element, view: Window & typeof globalThis, depth: number): void {
   const href = hrefOf(src);
   const ref = href.startsWith('#') && depth < USE_DEPTH ? named(src, href.slice(1)) : null;
   if (!ref) {
@@ -484,8 +494,10 @@ function inlineUse(src: Element, copy: SVGElement, view: Window & typeof globalT
     holder.append(body);
   }
   const look = doc.createElementNS(SVG_NS, 'g');
-  for (const a of copy.getAttributeNames()) if (!/^(x|y|width|height|style)$/.test(a)) look.setAttribute(a, copy.getAttribute(a) ?? '');
-  for (const p of USE_PROPS) if (copy.style.getPropertyValue(p) !== '') look.style.setProperty(p, copy.style.getPropertyValue(p));
+  // 照搬属性节点：`@click` 这样的名字 HTML 里写得出来，setAttribute 却不认、会抛错
+  for (const a of [...copy.attributes]) if (!/^(x|y|width|height|style)$/.test(a.name)) look.setAttributeNode(a.cloneNode() as Attr);
+  const style = styleOf(copy);
+  for (const p of USE_PROPS) if (style && style.getPropertyValue(p) !== '') look.style.setProperty(p, style.getPropertyValue(p));
   look.append(holder);
   copy.replaceWith(look);
 }
@@ -534,16 +546,16 @@ function linkRefs(el: Element, copy: Element, made: Map<Element, Element>, wrap:
     });
   for (const top of todo) {
     for (const e of [top, ...top.querySelectorAll('*')]) {
-      for (const a of e.getAttributeNames()) {
-        const text = e.getAttribute(a) ?? '';
-        if (a === 'href' && TEMPLATED_TAGS.has(e.tagName)) {
+      for (const a of [...e.attributes]) {
+        const text = e.getAttribute(a.name) ?? '';
+        if (a.name === 'href' && TEMPLATED_TAGS.has(e.tagName)) {
           const name = rename(text.slice(1));
-          if (name === null) e.removeAttribute(a);
-          else e.setAttribute(a, `#${name}`);
-        } else if (a !== 'style' && text.includes('url(')) e.setAttribute(a, relink(text));
+          if (name === null) e.removeAttribute(a.name);
+          else a.value = `#${name}`;
+        } else if (a.name !== 'style' && text.includes('url(')) a.value = relink(text);
       }
-      const { style } = e as HTMLElement | SVGElement;
-      if (style.cssText.includes('url(') && style.cssText.includes('#')) style.cssText = relink(style.cssText);
+      const style = styleOf(e);
+      if (style?.cssText.includes('url(') && style.cssText.includes('#')) style.cssText = relink(style.cssText);
     }
   }
 }
@@ -565,13 +577,15 @@ function buildClone(el: Element, rect: DOMRectReadOnly, view: Window & typeof gl
   const root = copy as HTMLElement;
   root.style.setProperty('position', 'static');
   root.style.setProperty('margin', '0');
-  root.style.setProperty('transform', 'none');
   root.style.setProperty('box-sizing', 'border-box');
   // 抄来的样式是缩放前的尺寸，放进没有缩放的舞台里要自己缩放到看见的那么大
   const zoom = zoomOf(el, view);
   if (zoom !== 1) root.style.setProperty('zoom', String(zoom));
-  root.style.setProperty('width', `${String(rect.width / zoom)}px`);
-  root.style.setProperty('height', `${String(rect.height / zoom)}px`);
+  const scale = transformScaleOf(el, view);
+  root.style.setProperty('transform', scale === 1 ? 'none' : `scale(${String(scale)})`);
+  root.style.setProperty('transform-origin', '0 0');
+  root.style.setProperty('width', `${String(rect.width / zoom / scale)}px`);
+  root.style.setProperty('height', `${String(rect.height / zoom / scale)}px`);
   const wrap = proxyHost.ownerDocument.createElement('div');
   wrap.setAttribute('inert', '');
   wrap.setAttribute('aria-hidden', 'true');
@@ -640,6 +654,7 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     this.strategy = init.strategy ?? 'paint';
     this.#keepOrigin = init.keepOrigin === true;
     this.#make(init.strategy);
+    if (!this.active) return;
     // 克隆体此刻就盖在原物上，可以马上藏；画在画布上的代理下一帧才有，藏早了中间空一帧，原物会闪一下
     if (this.#clone && !this.#keepOrigin) this.#hideOrigin();
     this.arm(init.maxDurationMs);
@@ -650,8 +665,17 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     return this.#keepOrigin;
   }
 
-  /** 照着原物此刻的样子做一份代理 */
+  /** 照着原物此刻的样子做一份代理。网页里什么都可能有：做不出来就当场收走（要的人当作没拿到），不把错抛给正在演的技能和宿主页面 */
   #make(strategy: RegionStrategy | null): void {
+    try {
+      this.#copy(strategy);
+    } catch (err) {
+      this.host.fault(`region/${this.strategy}: ${err instanceof Error ? err.message : String(err)}`);
+      this.revoke('host-mutation');
+    }
+  }
+
+  #copy(strategy: RegionStrategy | null): void {
     const { el, host } = this;
     const { view } = host;
     const rect = el.getBoundingClientRect();

@@ -252,6 +252,20 @@ describe('文字逐行外框（textLines）', () => {
     expect(lines.map((l) => Math.round((l.y - top) / 24))).toEqual([0, 1, 2, 3]);
   });
 
+  it('横着滚的代码块里比框宽的行：只给看得见的那一截，两头都不伸到框外去；整个滚出去的不给', () => {
+    fixture(`<div style="width:320px;overflow:hidden"><pre id="code" style="margin:0 0 0 20px;padding:0 10px;width:200px;overflow-x:auto;font:16px/24px monospace">${'x'.repeat(80)}\nshort\n${'y'.repeat(30)}<b>${'z'.repeat(50)}</b></pre></div>`);
+    const r = rig();
+    const code = $('#code');
+    const box = code.getBoundingClientRect();
+    const lines = (): Array<readonly [number, number]> => (r.slot('a').textLines?.(r.id(code)) ?? []).map((l) => [Math.round(l.x - box.x), Math.round(l.x + l.width - box.x)] as const);
+    expect(lines()).toEqual([[10, 220], [10, expect.any(Number) as number], [10, 220]]);
+    expect(lines()[1]?.[1]).toBeLessThan(100);
+    code.scrollLeft = 200;
+    expect(lines()).toEqual([[0, 220], [0, 220]]);
+    code.scrollLeft = code.scrollWidth;
+    expect(lines()).toEqual([[0, 210], [0, 210]]);
+  });
+
   afterEach(cleanup);
 
   it('按行给出文字的外框：两行的段落给两条，末行比元素窄；输入控件与敏感区给空', () => {

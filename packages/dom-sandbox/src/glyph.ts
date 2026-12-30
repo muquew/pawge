@@ -32,11 +32,40 @@ export function zoomOf(el: Element, view: Window & typeof globalThis): number {
   return zoom;
 }
 
-/** 计算样式 → canvas font 简写（Firefox 的计算样式不提供 font 简写，统一自行拼装）；zoom：见 zoomOf */
+/** 一层自己的 transform / scale 把里面的东西缩放了多少（横竖不一样时取中间的） */
+function ownScale(cs: CSSStyleDeclaration, view: Window & typeof globalThis): number {
+  if (cs.display === 'inline' || cs.display === 'contents') return 1; // 对它们不起作用
+  const [x = 1, y = x] = cs.scale === 'none' || !cs.scale ? [] : cs.scale.split(' ').map(Number);
+  const m = cs.transform === 'none' || cs.transform === '' ? null : new view.DOMMatrixReadOnly(cs.transform);
+  return Math.sqrt(Math.abs(x * y * (m ? m.a * m.d - m.b * m.c : 1))) || 1;
+}
+
+/** 元素连同外面各层一共被 transform 缩放了多少（缩小了嵌在页面里的幻灯片、预览）；known：一次量很多处时各层只看一遍 */
+export function transformScaleOf(el: Element, view: Window & typeof globalThis, known: Map<Element, number> = new Map()): number {
+  const had = known.get(el);
+  if (had !== undefined) return had;
+  const outer = composedParent(el);
+  const scale = ownScale(view.getComputedStyle(el), view) * (outer ? transformScaleOf(outer, view, known) : 1);
+  known.set(el, scale);
+  return scale;
+}
+
+/** 计算样式里的一个像素在屏幕上有多大：zoom 和 transform 都算上 */
+export const scaleOf = (el: Element, view: Window & typeof globalThis, known?: Map<Element, number>): number => zoomOf(el, view) * transformScaleOf(el, view, known);
+
+/** canvas 的 font 简写里字宽只认这几个词，计算样式给的却是百分比；写进去它一个也不认，整句作废，退回 10px 的缺省字体 */
+const STRETCH = [[50, 'ultra-condensed'], [62.5, 'extra-condensed'], [75, 'condensed'], [87.5, 'semi-condensed'], [100, ''], [112.5, 'semi-expanded'], [125, 'expanded'], [150, 'extra-expanded'], [200, 'ultra-expanded']] as const;
+
+function stretchWord(stretch: string): string {
+  const pct = parseFloat(stretch);
+  if (Number.isNaN(pct)) return stretch === 'normal' ? '' : stretch;
+  return STRETCH.reduce<(typeof STRETCH)[number]>((best, s) => (Math.abs(s[0] - pct) < Math.abs(best[0] - pct) ? s : best), STRETCH[0])[1];
+}
+
+/** 计算样式 → canvas font 简写（Firefox 的计算样式不提供 font 简写，统一自行拼装）；zoom：见 scaleOf */
 export function typographyOf(style: CSSStyleDeclaration, zoom = 1): Typography {
   const caps = style.fontVariantCaps === 'small-caps' ? 'small-caps ' : '';
-  const stretch = style.fontStretch !== '' && style.fontStretch !== 'normal' && style.fontStretch !== '100%' ? `${style.fontStretch} ` : '';
-  const font = `${style.fontStyle} ${caps}${style.fontWeight} ${stretch}${scaled(style.fontSize, zoom)} ${style.fontFamily}`.replace(/\s+/g, ' ').trim();
+  const font = `${style.fontStyle} ${caps}${style.fontWeight} ${stretchWord(style.fontStretch)} ${scaled(style.fontSize, zoom)} ${style.fontFamily}`.replace(/\s+/g, ' ').trim();
   const fill = style.getPropertyValue('-webkit-text-fill-color');
   return { font, color: fill !== '' ? fill : style.color, fontSizePx: (parseFloat(style.fontSize) || 16) * zoom, letterSpacing: scaled(style.letterSpacing, zoom) };
 }
@@ -84,7 +113,7 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
     const view = init.host.view;
     this.#range = init.location.range;
     this.char = init.location.char;
-    this.typography = typographyOf(view.getComputedStyle(init.location.parent), zoomOf(init.location.parent, view));
+    this.typography = typographyOf(view.getComputedStyle(init.location.parent), scaleOf(init.location.parent, view));
     const root = init.location.parent.getRootNode();
     this.#scope = root instanceof view.ShadowRoot ? root : init.el.ownerDocument;
     this.#styles = init.styles;

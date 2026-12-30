@@ -79,4 +79,19 @@ describe('it settles where to stand before it takes a step', () => {
         expect(way.px, `seed ${String(seed)}`).toBeLessThan(way.from + STEPS_PX);
       });
   }, 60_000);
+
+  it.each([320, 440, 500, 560, 620, 700])('a badge in the bottom line of a card with words, setting out along the top of that card from %i: from the top edge, not down onto the button beside the badge, in front of the words', async (x) => {
+    const small = (bx: number, y: number, width: number, height: number, semantic: 'control' | 'media'): SimBlock => ({ rect: { x: bx, y, width, height }, over: { semantic, material: semantic, framed: true } });
+    const page = new SimPage({ width: 1000, height: 800, blocks: { card: card(120, 180, 760, 148), heading: words(139, 200, 160, 21, 'heading'), line: words(139, 238, 380, 18), more: small(139, 270, 108, 43, 'control'), badge: small(251, 280, 55, 26, 'media'), below: card(120, 498, 760, 91) } });
+    await stage(page, 3, 1, async (st, [pet]) => {
+      if (!pet) throw new Error('no pet');
+      await stand(st, pet, x, 180, 'card');
+      const { t } = pet.now();
+      expect(pet.command(cast('badge-carry', 'badge'))).toBe(true);
+      await st.run(12);
+      const during = pet.frames.filter((f) => f.t > t && f.skill === 'badge-carry');
+      expect(during.some((f) => f.pose === 'x-tongueShot'), 'never did it').toBe(true);
+      expect(Math.max(...during.map((f) => f.y))).toBeLessThan(182);
+    });
+  }, 60_000);
 });

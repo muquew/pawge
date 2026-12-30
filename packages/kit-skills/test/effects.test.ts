@@ -1,6 +1,6 @@
 import { createFakeSkillContext, createFakeWorld, createSnapshot, entityId, platform, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, createSkillEffects, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget, strokeAt } from '../src/index.js';
+import { FOLD_BLEED_PX, FOLD_MAX_PX, FOLD_MAX_RATIO, LENS_GRIP, MAGNIFY, Spring, createSkillEffects, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget, strokeAt } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -187,6 +187,40 @@ describe('PaperCornerFolder（fold）', () => {
     expect(r.maxInk).toBeGreaterThan(20);
     const code = effectRig('composite', 'code');
     expect((await code.play((fx) => fx.fold())).tier).toBe('pose');
+  });
+
+  it('深色纸、深色图片上折起来的那一角比纸亮、带一道浅边，看得见；浅色纸照旧略暗一点', async () => {
+    /** 折到位以后，纸背正中间、折过去的那个尖附近的边上各是什么颜色 */
+    const flap = async (surfaceColor: readonly [number, number, number, number], canClip = true): Promise<{ back: number[]; edge: number[] }> => {
+      const r = effectRig('composite', 'card-a', withPlatform(richSnapshot(), entityId('card-a'), { surfaceColor, domCapabilities: { canComposite: true, canClip, canLiftGlyph: true, liftRegion: 'paint' } }));
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const box = r.fw.snapshot.platforms.find((p) => p.id === entityId('card-a'))?.rect;
+      if (!c || !box) throw new Error('card-a');
+      [c.canvas.width, c.canvas.height] = [1280, 800];
+      const f = Math.min(FOLD_MAX_PX, Math.min(box.width, box.height) * FOLD_MAX_RATIO);
+      const at = (x: number, y: number): number[] => [...c.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+      const seen = { back: [] as number[], edge: [] as number[] };
+      const look = (): void => {
+        c.fillStyle = `rgb(${surfaceColor.slice(0, 3).join(', ')})`;
+        c.fillRect(0, 0, 1280, 800);
+        for (const l of r.fc.liveLayers) l.renderForegroundProps?.(c, r.fw.snapshot, r.fw.world.viewport);
+        seen.back = at(box.x + box.width - f * 0.7, box.y + f * 0.6);
+        seen.edge = at(box.x + box.width - f - 0.5, box.y + f * 0.6);
+      };
+      await r.play((fx) => fx.fold({ corner: 'top-right', pull: 1, holdSec: 1 }), [{ at: 0.9, run: look }]);
+      return seen;
+    };
+    const light = (c: readonly number[]): number => ((c[0] ?? 0) + (c[1] ?? 0) + (c[2] ?? 0)) / 3;
+    for (const paper of [[22, 27, 34, 1], [1, 4, 9, 1], [0, 0, 0, 1], [40, 30, 60, 1]] as const) {
+      for (const canClip of [true, false]) {
+        const { back, edge } = await flap(paper, canClip);
+        expect(light(back) - light(paper), paper.join()).toBeGreaterThan(40);
+        expect(light(edge) - light(paper), paper.join()).toBeGreaterThan(40);
+      }
+    }
+    for (const paper of [[255, 255, 255, 1], [247, 201, 72, 1], [228, 87, 46, 1], [250, 244, 230, 1]] as const) {
+      expect((await flap(paper)).back, paper.join()).toEqual([paper[0] * 0.9, paper[1] * 0.88, paper[2] * 0.82].map(Math.round));
+    }
   });
 
   it('宿主不能裁剪（canClip=false）时 fold 落到覆盖层', async () => {
@@ -447,6 +481,33 @@ describe('LensMagnifier（lens）', () => {
     expect(Math.min(...ys)).toBeGreaterThan(200);
     expect(Math.max(...ys)).toBeLessThan(800);
     CLEAN(r);
+  });
+
+  it('行比框宽：缺省在框里来回扫，不停在框边上', async () => {
+    const wide = platform('wide', { x: 200, y: 300, width: 400, height: 120 }, { semantic: 'code', material: 'code' });
+    const r = effectRig('overlay', 'wide', createSnapshot({ platforms: [...createSnapshot().platforms, wide] }));
+    Object.assign(r.fw.world.domSandbox, { textLines: () => [{ x: 220, y: 330, width: 1600, height: 24 }] });
+    const xs: number[] = [];
+    await r.play((fx) => fx.magnify({ durationSec: 2, holder: () => ({ x: 900, y: 354 }), radiusPx: 40, onMove: (g) => void xs.push(g.x - 40 * LENS_GRIP) }));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(100);
+    CLEAN(r);
+  });
+
+  it('开演以后没人等的那一份出了错：不成为宿主页面上没人接的 promise；等着的照样收得到', async () => {
+    const r = effectRig('proxy', 'badge');
+    Object.assign(r.fw.world.domSandbox, { openSession: () => { throw new Error('boom'); } });
+    const loose: unknown[] = [];
+    const on = (e: PromiseRejectionEvent): void => {
+      e.preventDefault();
+      loose.push(e.reason);
+    };
+    window.addEventListener('unhandledrejection', on);
+    void r.fx.lift();
+    void r.fx.magnify();
+    await expect(r.fx.lift()).rejects.toThrow('boom');
+    await new Promise((done) => setTimeout(done, 50));
+    window.removeEventListener('unhandledrejection', on);
+    expect(loose).toEqual([]);
   });
 
   it('overlay：只画镜框；玻璃不可放大', async () => {

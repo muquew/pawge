@@ -54,10 +54,17 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
   return id === null ? undefined : ctx.world.getSnapshot().platforms.find((p) => p.id === id);
 }
 
-/** Call out a line (bubble over the head). */
+/** On its feet the top of its head is about this far up (body heights) */
+const HEAD_UP = 1.07;
+
+/**
+ * Call out a line (bubble over the head). Just landed or still sitting it is about to straighten up: the line goes where
+ * its head will be then. High up in the window there may be room for it only until then, and it would be gone in a flash.
+ */
 function call(ctx: SkillExecutionContext, key: string): void {
   const a = bubbleAnchor(ctx.puppet);
-  if (a) ctx.world.bubble.show(a.x, a.y, { key, durationMs: 1600, optional: true });
+  const s = ctx.locomotion.getState();
+  if (a) ctx.world.bubble.show(a.x, Math.min(a.y, s.y - HEAD_UP * tallIn(s)), { key, durationMs: 1600, optional: true });
 }
 
 /**
@@ -168,13 +175,27 @@ function groundBelow(ctx: SkillExecutionContext, p: Platform): Platform[] {
 }
 
 /**
+ * Up on the box the words are in already, only not within reach of the spot it works on (`nearX`): where to along the top
+ * of that. A few steps rather than all the way round to come up from underneath. Null: not up there, or it would stand in
+ * front of other words.
+ */
+function alongTop(ctx: SkillExecutionContext, p: Platform, along: Along, nearX: number | undefined): number | null {
+  const s = ctx.locomotion.getState();
+  const on = platformOf(ctx, s.anchorPlatformId);
+  if (nearX === undefined || !on || s.y > p.rect.y + 2 || !inReach(ctx, p)) return null;
+  const want = along(on);
+  const most = (REACH_SPOT - 0.1) * tallIn(s);
+  return clearSpot(ctx, on, [[want, want]]) ?? clearSpot(ctx, on, [[nearX - most, nearX + most]]);
+}
+
+/**
  * To the words from underneath: onto whatever it can stand on just below them (the line under a paragraph, the card a
  * code block sits in), or onto the words themselves; nearest first. Then along to its spot there (`along`).
  */
 async function approachBelow(ctx: SkillExecutionContext, target: Platform, along: Along, nearX?: number): Promise<void> {
   const now = (): Platform => platformOf(ctx, target.id) ?? target;
   // the page has just jumped here: what there is to stand on turns up in a moment
-  await readAround(ctx, () => inReach(ctx, now(), nearX) || groundBelow(ctx, now()).some((q) => q.walkableSegments.length > 0), () => nearX ?? along(now()));
+  await readAround(ctx, () => inReach(ctx, now(), nearX) || alongTop(ctx, now(), along, nearX) !== null || groundBelow(ctx, now()).some((q) => q.walkableSegments.length > 0), () => nearX ?? along(now()));
   if (aborted(ctx)) return;
   const p = now();
   for (let look = 1, last = false; !last && !aborted(ctx); look++) {
@@ -192,6 +213,11 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, along: Along,
   const r = p.rect;
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   let there = true;
+  const steps = inReach(ctx, p, nearX) ? null : alongTop(ctx, p, along, nearX);
+  if (steps !== null && ctx.locomotion.moveToPoint(steps, { speed: 'run' })) {
+    await ctx.waitUntilArrived(6);
+    if (aborted(ctx) || inReach(ctx, p, nearX)) return true;
+  }
   // already on the box the words are in: it works from up there, clear of them, rather than climb down in front of the
   // very line it reads, or go for a stroll underneath first
   if (!inReach(ctx, p, nearX)) {
@@ -1057,8 +1083,11 @@ function linesShown(snap: PageSnapshot, p: Platform, lines: readonly Rect2D[], t
   // a button's label inside the block is not a line to read: yellow across it looks like a stain on the button
   const buttons = [...snap.platforms.filter((q) => q.id !== p.id && q.semantic === 'control').map((q) => q.rect), ...snap.avoidZones.map((z) => z.rect)];
   const onButton = (l: Rect2D): boolean => buttons.some((r) => l.x + l.width / 2 > r.x && l.x + l.width / 2 < r.x + r.width && l.y + l.height / 2 > r.y && l.y + l.height / 2 < r.y + r.height);
+  // running on past the edge of its box: neither the ink nor the lens goes out there
+  const [left, right] = [p.rect.x, p.rect.x + p.rect.width];
+  const cut = (l: Rect2D): Rect2D => (l.x >= left && l.x + l.width <= right ? l : { ...l, x: Math.max(l.x, left), width: Math.min(l.x + l.width, right) - Math.max(l.x, left) });
   // scrolled out of the box the block shows them in: there, but not to be seen
-  return lines.filter((l) => l.width >= 8 && l.height >= 4 && l.y >= top && l.y + l.height <= bottom && !onButton(l) && l.y >= p.rect.y - 2 && l.y + l.height <= p.rect.y + p.rect.height + 2);
+  return lines.map(cut).filter((l) => l.width >= 8 && l.height >= 4 && l.y >= top && l.y + l.height <= bottom && !onButton(l) && l.y >= p.rect.y - 2 && l.y + l.height <= p.rect.y + p.rect.height + 2);
 }
 
 /** Nearest its head first */
@@ -1355,6 +1384,12 @@ function highlight(reader: ReaderWatch): SkillDefinition {
     const h = tallIn(loco);
     return workPlace(snap, clearOf(snap, h), loco, h, alongside(p.rect), strokeJobs(snap, p, rowsOf(p)), true) !== null;
   });
+  // to pick from: words with a line on screen that it can mark, not a header with nothing but links and a search box in
+  // it. A box out of the window altogether may yet be scrolled to
+  const canMark = (p: Platform, snap: PageSnapshot, linesOf: (id: EntityId) => ReadonlyArray<Rect2D>): boolean => {
+    const { top = 0, bottom = snap.viewport.height } = snap.viewport;
+    return p.rect.y >= bottom || p.rect.y + p.rect.height <= top || linesShown(snap, p, linesOf(p.id), top, bottom).length > 0;
+  };
   return {
     meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
@@ -1363,7 +1398,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
       rest: (snap, loco) => pickTarget(['mark'], snap, loco, { allowAnchored: true, filter: (p) => isWritten(p) && comesTo(snap, loco, p) }).targetId,
       gets: marks,
     }),
-    canTarget: only(isText, 'reason.highlight.target'),
+    canTarget: (id, snap, _picking, linesOf) => only((p) => isText(p) && (linesOf === undefined || canMark(p, snap, linesOf)), 'reason.highlight.target')(id, snap),
     async execute(ctx) {
       pause.use();
       const { fx, stopped } = stage(ctx);
@@ -1400,6 +1435,8 @@ function highlight(reader: ReaderWatch): SkillDefinition {
           }
           if (stopped()) return;
           const under = lineNear(ctx, p0);
+          // no line there to mark: it says it can't (the runner, for a skill that never got going)
+          if (!under && ctx.world.domSandbox.textLines) return;
           // with the longer part of the line in front of it
           if (under) await faceTo(ctx, under.x + under.width / 2 - ctx.locomotion.getState().x + SPOT_ENOUGH_PX * ctx.world.viewport.scale);
           up = !under || overhead(ctx, under.y);
@@ -1420,6 +1457,11 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         const plan = ctx.origin === 'auto' ? await readyFrom(ctx, spotAt, jobAt) : null;
         if (ctx.origin === 'auto' && (!plan || plan.facing !== ctx.locomotion.getState().facing)) return;
         const line = plan ? strokeOf(plan) : p ? lineNear(ctx, p) : null;
+        // the visitor has scrolled the words away meanwhile
+        if (!line && ctx.world.domSandbox.textLines) {
+          await letBe(ctx);
+          return;
+        }
         const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.8, 4) : 2.2;
         let errand: Errand | null = null;
         let t0 = Infinity;
@@ -1725,6 +1767,8 @@ interface Trip {
   readonly over: boolean;
   /** It comes down clear of another pet standing or asleep there, not right through it */
   readonly clear: boolean;
+  /** How far along the page that is (px) */
+  readonly far: number;
 }
 
 /** Which flights will do */
@@ -1741,6 +1785,15 @@ interface TripWanted {
 const worth = (t: Trip | null): number => (t ? 1 + Number(t.real) + Number(t.clear) + 2 * Number(t.onIt) : 0);
 /** There is none better than this */
 const WORTH_MOST = 5;
+
+/** How near a place counts as there (px): only what is within it, if it can land on that itself (`ground`: without covering words) */
+function besideOf(ctx: SkillExecutionContext, to: Platform, ground: PageSnapshot = ctx.world.getSnapshot()): number {
+  const h = tallIn(ctx.locomotion.getState());
+  return ground.platforms.some((q) => q.id === to.id && landsInView(ground, q, h)) ? 0 : h * BESIDE;
+}
+
+/** No need to look for another: a real flight, and, picked by the visitor, to that very place if it is anything to land on */
+const willDo = (ctx: SkillExecutionContext, to: Platform | undefined, trip: Trip | null): boolean => trip?.real === true && (trip.onIt || !to || ctx.origin !== 'user' || besideOf(ctx, to) > 0);
 
 const isNarrow = (ctx: SkillExecutionContext): boolean => ctx.world.viewport.visible.width < NARROW * BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
 
@@ -1786,12 +1839,15 @@ function tripFrom(ctx: SkillExecutionContext, to: Platform | undefined, { over =
     if (to) return q.id === to.id ? -1 : standGap(q, to.rect);
     return q.id === s.anchorPlatformId ? 1 : -Math.abs(q.rect.x + q.rect.width / 2 - s.x);
   };
+  // a place it can land on is reached by landing on it, not on what is next to it, let alone on what it took off from
+  const near = to ? besideOf(ctx, to, ground) : 0;
+  const nearOwn = to ? besideOf(ctx, to) : 0;
   const landings = ground.platforms.filter((q) => q.walkableSegments.length > 0 && (q.id === s.anchorPlatformId || landsInView(ground, q, h))).sort((a, b) => far(a) - far(b));
   const own = landings.findIndex((q) => q.id === s.anchorPlatformId);
   let best: Trip | null = null;
   for (const q of [...landings.slice(0, tried), ...landings.slice(Math.max(own, tried), own + 1)]) {
     const [a, b] = q.walkableSegments.reduce((m, seg) => (seg[1] - seg[0] > m[1] - m[0] ? seg : m));
-    const onIt = !to || q.id === to.id || standGap(q, to.rect) <= h * BESIDE;
+    const onIt = !to || q.id === to.id || standGap(q, to.rect) <= (q.id === s.anchorPlatformId || q.id === here.anchorPlatformId ? nearOwn : near);
     // nearest first: anywhere else is no better than what there is
     if (best && !onIt && (best.onIt || best.real)) return best;
     const met = ctx.world.getPeers().some((o) => o.bounds !== null && Math.abs(o.y - q.rect.y) < h * 2 && o.x > q.rect.x && o.x < q.rect.x + q.rect.width);
@@ -1808,7 +1864,7 @@ function tripFrom(ctx: SkillExecutionContext, to: Platform | undefined, { over =
         if (best && worth({ ...best, onIt, real, clear }) <= worth(best)) continue;
         const dir = loco.glideFacing(q.id, { ...flightOf(ctx, real), anchorRatio: ratio, overContent: over, clearOfPeers: clear, from });
         if (dir === null) continue;
-        best = { id: q.id, ratio, dir, real, onIt, over, clear };
+        best = { id: q.id, ratio, dir, real, onIt, over, clear, far: away(ratio) };
         break;
       }
       if (worth(best) >= WORTH_MOST) return best;
@@ -1856,9 +1912,10 @@ async function toRunway(ctx: SkillExecutionContext, to: () => Platform | undefin
   const nearer = s.x - left < right - s.x ? left : right;
   const lap = trip?.id === anchorPlatformId;
   const first = trip && !lap && !narrow ? (trip.dir < 0 ? left : right) : narrow && Math.abs(left - vis.x - (vis.x + vis.width - right)) > tallIn(s) ? bySide : nearer;
-  // the other end only for want of a real flight from here; and only where there is a flight to make from
-  const tried = (trip?.real ? [first] : [first, first === left ? right : left]).filter((x) => Math.abs(x - s.x) < RUNWAY_PX);
-  const [end] = tried.flatMap((x) => tripThere(ctx, to(), { platformId: anchorPlatformId, x }, within) ?? []).sort((u, v) => worth(v.trip) - worth(u.trip));
+  // the other end only for want of a real flight there from here; and only where there is a flight to make from
+  // (of two short ones the longer: the shorter is the steeper)
+  const tried = (willDo(ctx, to(), trip) ? [first] : [first, first === left ? right : left]).filter((x) => Math.abs(x - s.x) < RUNWAY_PX);
+  const [end] = tried.flatMap((x) => tripThere(ctx, to(), { platformId: anchorPlatformId, x }, within) ?? []).sort((u, v) => worth(v.trip) - worth(u.trip) || (u.trip.real ? 0 : v.trip.far - u.trip.far));
   if (!end || worth(end.trip) < worth(trip)) return trip;
   if (loco.moveToPoint(end.stand, { speed: paceTo(ctx, end.stand) })) await ctx.waitUntilArrived(6);
   if (aborted(ctx)) return null;
@@ -1867,7 +1924,8 @@ async function toRunway(ctx: SkillExecutionContext, to: () => Platform | undefin
 
 /**
  * No real flight from where it stands: a spot a short way off with a better one than `best`, on what it stands on or on
- * the nearest stands. Asked of the motion layer from here, one spot a frame, so it only goes where there really is one.
+ * the nearest stands; for want of a real one, a short glide on to the place it was given. Asked of the motion layer from
+ * here, one spot a frame, so it only goes where there really is one.
  */
 async function runwayNear(ctx: SkillExecutionContext, to: () => Platform | undefined, over: boolean, best: Trip | null): Promise<StandChoice & { readonly trip: Trip } | null> {
   const s = ctx.locomotion.getState();
@@ -1885,17 +1943,20 @@ async function runwayNear(ctx: SkillExecutionContext, to: () => Platform | undef
       for (const x of new Set([on.left, clamp(s.x, on.left, on.right), on.right])) spots.push({ platformId: q.id, x, way: Math.hypot(x - s.x, q.rect.y - s.y), within: on.within });
     }
   }
+  let short: (StandChoice & { readonly trip: Trip }) | null = null;
   for (const { platformId, x, within } of spots.filter((r) => r.way < RUNWAY_PX).sort((a, b) => a.way - b.way).slice(0, RUNWAYS_TRIED)) {
     const there = tripThere(ctx, to(), { platformId, x }, within, { over, tried: RUNWAY_LANDINGS });
-    if (there?.trip.real && worth(there.trip) > worth(best)) return { id: platformId, x: there.stand, trip: there.trip };
+    const at = there && worth(there.trip) > worth(best) ? { id: platformId, x: there.stand, trip: there.trip } : null;
+    if (at?.trip.real) return at;
+    if (at?.trip.onIt) short ??= at;
     await ctx.waitSeconds(0);
     if (aborted(ctx)) return null;
   }
-  return null;
+  return short;
 }
 
 /**
- * The visitor asked for a flight, and from where it stands there is no real one: from a spot a short way off, then. With
+ * The visitor asked for a flight, and from where it stands there is no real one there: from a spot a short way off, then. With
  * no room to come down beside the words at all, in front of some for a moment. Else the short one there is (`best`), if
  * any. Null: nowhere to fly.
  */
@@ -1905,11 +1966,11 @@ async function anyTrip(ctx: SkillExecutionContext, to: () => Platform | undefine
     if (over && trip?.onIt) return trip;
     const here = over ? tripHere(ctx, to(), { over }) : null;
     if (worth(here) > worth(trip)) trip = here;
-    if (trip?.real) return trip;
+    if (willDo(ctx, to(), trip)) return trip;
     const at = await runwayNear(ctx, to, over, trip);
     if (aborted(ctx)) return null;
     if (at && (await goToStand(ctx, [at], 6))) trip = Math.abs(ctx.locomotion.getState().x - (at.x ?? 0)) < 4 ? at.trip : tripHere(ctx, to(), { over });
-    if (aborted(ctx) || trip?.real) return trip;
+    if (aborted(ctx) || willDo(ctx, to(), trip)) return trip;
   }
   return trip;
 }
@@ -1965,7 +2026,7 @@ async function fly(ctx: SkillExecutionContext, fx: VerbEffects, stopped: () => b
     if (stopped()) return;
   }
   let trip = await toRunway(ctx, to);
-  if (!stopped() && !trip?.real && loco.glideTo) trip = ctx.origin === 'user' ? await anyTrip(ctx, to, trip) : null;
+  if (!stopped() && loco.glideTo) trip = ctx.origin === 'user' && !willDo(ctx, to(), trip) ? await anyTrip(ctx, to, trip) : trip?.real ? trip : null;
   // it does not fold up for nothing. Asked for, it says it can't get there (the runner, for a skill that never got going)
   if (stopped() || (trip === null && loco.glideTo)) return;
   // the page may move on meanwhile, and that way be no good any more: wherever it can go then

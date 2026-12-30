@@ -336,6 +336,19 @@ describe('放大镜：一行字从手边那头慢慢照过去', () => {
     expect(full[0]?.y).toBeLessThan(TOP + LINE * 3);
   });
 
+  it.each([
+    ['右头', { x: 880, facing: 1 }, X + 20],
+    ['左头（滚过一截）', { x: 280, facing: -1 }, X - 700],
+  ] as const)('行比框宽，站在%s：在框里来回扫，不停在框边上、也不伸出去', async (_name, at, from) => {
+    const wide = (): Platform[] => code().map((p) => (p.id === entityId('code') ? { ...p, lines: p.lines?.map((l) => ({ ...l, x: from, width: 1600 })) } : p));
+    const r = await act('magnifier', 'code', 'user', at, wide);
+    const full = r.lens.filter((l) => l.r > Math.max(...r.lens.map((q) => q.r)) * 0.98);
+    const xs = full.map((l) => l.x);
+    expect((Math.max(...xs) - Math.min(...xs)) / (full[0]?.r ?? 1)).toBeGreaterThan(3.9);
+    expect(Math.min(...xs)).toBeGreaterThan(X);
+    expect(Math.max(...xs)).toBeLessThan(X + 700);
+  });
+
   it('点名以后那一块滚出了窗口：不对着空气伸镜子，说一声没法照', async () => {
     const r = await act('magnifier', 'code', 'user', { x: 280 }, (t) => code().map((p) => (p.id === entityId('code') && t > 0.8 ? { ...p, rect: { ...p.rect, y: -400 }, lines: p.lines?.map((l) => ({ ...l, y: l.y - TOP - 400 })) } : p)));
     expect(r.fc.stages.at(-1)).toBe('approach');

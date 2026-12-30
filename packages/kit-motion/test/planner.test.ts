@@ -154,6 +154,25 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(takeoffX(plan([{ x: 590, y: 560, width: 90, height: 18 }]))).toBeLessThan(500);
   });
 
+  it('正下方要去的那一点上头有个按钮（卡片角上）：往里挪到按钮旁边再直落下去，剩下几步在下面走，不绕到卡片另一头', () => {
+    const ground = platform('ground', { x: 0, y: 900, width: 1080, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const wide = (name: string, y: number, height: number): ReturnType<typeof platform> => platform(name, { x: 90, y, width: 900, height }, { climbLeft: false, climbRight: false });
+    const button = (x: number): ReturnType<typeof platform> => platform(`button${x}`, { x, y: 320, width: 80, height: 40 }, { semantic: 'control', climbLeft: false, climbRight: false, walkableSegments: [] });
+    const plan = (goalX: number, ...buttons: ReadonlyArray<ReturnType<typeof platform>>): ReturnType<typeof planPath> =>
+      planPath({ ...base, params: { ...MOTION_PARAMS, climbViewportWalls: false }, snapshot: createSnapshot({ platforms: [ground, wide('top', 300, 80), wide('middle', 480, 80), wide('low', 660, 80), ...buttons], walls: [] }), startPlatformId: entityId('top'), startX: 830, goalPlatformId: entityId('low'), goalX, exact: true });
+    const drops = (path: ReturnType<typeof planPath>): number[] => (path ?? []).flatMap((s) => (s.kind === 'jump' ? [90 + s.takeoffDx] : []));
+    const end = (path: ReturnType<typeof planPath>): number => (path?.at(-1)?.kind === 'walk' ? 90 + (path.at(-1) as { dx: number }).dx : NaN);
+    expect(drops(plan(950))).toEqual([950, 950]);
+    // 按钮占着 890–970：身子（半宽 27）让开它，从 863 落下去
+    const past = plan(950, button(890));
+    expect(drops(past)[0]).toBeCloseTo(863, 0);
+    expect(end(past)).toBeCloseTo(950, 0);
+    // 挨着的两个按钮一起让开
+    expect(drops(plan(950, button(890), button(800)))[0]).toBeCloseTo(773, 0);
+    // 去另一头也一样
+    expect(drops(plan(130, button(110)))[0]).toBeCloseTo(217, 0);
+  });
+
   it('perch: never 的平台不可作为落脚点；不存在的目标返回 null', () => {
     const snap = createSnapshot({
       platforms: [

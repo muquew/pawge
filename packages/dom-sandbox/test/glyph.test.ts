@@ -49,6 +49,22 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     document.adoptedStyleSheets = [];
   });
 
+  it('字宽写成百分比的（font-stretch）：拼出来的 font 画布认得，不退回 10px 的缺省字体', () => {
+    fixture(['75%', '100%', '110%', 'condensed'].map((w, i) => `<h1 id="h${String(i)}" style="${HEADING};font-stretch:${w}">Pawge</h1>`).join(''));
+    r = rig();
+    const s = r.open('a');
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) throw new Error('setup');
+    for (const [i, word] of [/\bcondensed/, /^(?!.*(condensed|expanded))/, /semi-expanded/, /\bcondensed/].entries()) {
+      const l = s.liftGlyph(r.id($(`#h${String(i)}`)));
+      ctx.font = '10px sans-serif';
+      ctx.font = l?.typography.font ?? '';
+      expect(ctx.font).toContain('28px');
+      expect(l?.typography.font).toMatch(word);
+      l?.release();
+    }
+  });
+
   it.runIf(hasHighlight)('还没来得及藏就放手：隐字表从没挂上，放手也不去动它', async () => {
     fixture(`<h1 id="h" style="${HEADING}">Quick</h1>`);
     r = rig();

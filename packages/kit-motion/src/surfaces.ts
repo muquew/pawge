@@ -179,7 +179,12 @@ export interface HangRoom {
   readonly tight?: boolean | undefined;
   /** 底下跟着一段散着的字的也行，挑挡住最少的那几处。别的卡片里的字、按钮、输入框照样不挡 */
   readonly loose?: boolean | undefined;
+  /** 紧挨着的下一张卡片里的正文，只挡住一行末尾一两个字的也行。标题、代码、按钮、一行的前半截照样不挡 */
+  readonly ends?: boolean | undefined;
 }
+
+/** 一行字挡住后面这么多（占这一行的宽）以内，算只挡了末尾 */
+const LINE_END = 1 / 3;
 
 /** 散着的字：不在哪张别的卡片里，也不是按钮。p 自己待在哪张大卡片里，那张里面的不算“别的” */
 function looseWords(page: PageSnapshot, p: Platform): ReadonlySet<Platform['rect']> {
@@ -187,6 +192,13 @@ function looseWords(page: PageSnapshot, p: Platform): ReadonlySet<Platform['rect
   const cards = page.platforms.filter((q) => q !== p && isBox(q) && !inside(p.rect, q.rect)).map((q) => q.rect);
   const buttons = page.platforms.filter((q) => q.semantic === 'control').map((q) => q.rect);
   return new Set(wordRects(page).filter((w) => !cards.some((r) => inside(w, r)) && !buttons.some((r) => inside(w, r))));
+}
+
+/** 正文一行行的字，按钮里的不算 */
+function textLines(page: PageSnapshot): ReadonlySet<Platform['rect']> {
+  const buttons = page.platforms.filter((q) => q.semantic === 'control').map((q) => q.rect);
+  const lines = page.platforms.filter((q) => q.semantic === 'text' && isWords(q)).flatMap((q) => q.lines ?? [q.rect]);
+  return new Set(lines.filter((w) => !buttons.some((b) => w.x < b.x + b.width && w.x + w.width > b.x && w.y < b.y + b.height && w.y + w.height > b.y)));
 }
 
 /**
@@ -203,8 +215,10 @@ export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, h
   const all = [...wordRects(page), ...page.avoidZones.map((z) => z.rect)]; // 输入框、留白区里也不垂下去
   const under = all.filter((w) => w.y < bottom + bodyHeight * (1 + drop) + HEADROOM_GAP_PX && w.y + w.height > bottom);
   const loose = room.loose === true ? looseWords(page, p) : new Set<Platform['rect']>();
-  const words = under.filter((w) => !loose.has(w));
-  const covers = under.filter((w) => loose.has(w));
+  const lines = room.ends === true ? textLines(page) : new Set<Platform['rect']>();
+  const words = under.filter((w) => !loose.has(w) && !lines.has(w));
+  const ends = under.filter((w) => !loose.has(w) && lines.has(w));
+  const covers = under.filter((w) => loose.has(w) || lines.has(w));
   // 尾巴勾在下沿上面一截：细细一条，但也别盖住卡片角上的小图标
   const tail = bodyHeight * Math.max(0, HANG_TAIL_UP - drop);
   const hooks = all.filter((w) => !loose.has(w) && w.y < bottom && w.y + w.height > bottom - tail);
@@ -214,7 +228,7 @@ export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, h
   for (let x = left; x <= right; x += HANG_STEP_PX) {
     if ((x - left > near && right - x > near) || !(x < mid ? open.left : open.right)) continue;
     const over = (rects: ReadonlyArray<Platform['rect']>, half: number): boolean => rects.some((w) => w.x < x + half && w.x + w.width > x - half);
-    if (over(words, halfWidth + HEADROOM_GAP_PX) || over(hooks, bodyHeight * HANG_TAIL_HALF)) continue;
+    if (over(words, halfWidth + HEADROOM_GAP_PX) || over(ends.filter((w) => x - halfWidth < w.x + w.width * (1 - LINE_END)), halfWidth + HEADROOM_GAP_PX) || over(hooks, bodyHeight * HANG_TAIL_HALF)) continue;
     const covered = covers.reduce((sum, w) => sum + Math.max(0, Math.min(w.x + w.width, x + halfWidth) - Math.max(w.x, x - halfWidth)) * w.height, 0);
     out.push({ x, covered });
   }

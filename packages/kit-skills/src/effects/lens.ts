@@ -139,8 +139,9 @@ function sweepNear(r: Rect2D, radius: number, h: Point2D, lines: ReadonlyArray<R
       line = l;
     }
   }
-  const x0 = line ? line.x : r.x;
-  const x1 = line ? line.x + line.width : r.x + r.width;
+  // 字排出框外去的行：镜片只在框里
+  const x0 = line ? Math.max(line.x, r.x) : r.x;
+  const x1 = line ? Math.min(line.x + line.width, r.x + r.width) : r.x + r.width;
   const y = line ? line.y + line.height / 2 : r.y + r.height / 2;
   // the middle of the sweep: over the pet, but the lens's centre stays on the words
   const span = Math.min(Math.max(SWEEP_HALF * w, radius), Math.max(0, (x1 - x0) / 2));

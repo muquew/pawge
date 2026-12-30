@@ -230,6 +230,19 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
     return b !== undefined && b.y > a.y && (!goalIdxs.has(bi) || b.platform.semantic === 'edge') && sweepsWords(a, b, x0, x1);
   };
 
+  /** x 正下方就是 b，只是一路要从字前面穿过（卡片角上的按钮）：往旁边挪到最近的空当再落，剩下几步在下面走。lo–hi 里没有空当就是 null */
+  const besideWords = (a: Surface, bi: number, x: number, lo: number, hi: number): number | null => {
+    const b = surfaces[bi];
+    if (!b || firstHit(a, x, 0, hop, b.y) !== bi) return null;
+    const cols = words.filter(({ id, r }) => id !== a.platform.id && id !== b.platform.id && r.y >= a.y && r.y < b.y - 0.5 && r.y + r.height > a.y + 0.5).map(({ r }) => [r.x - hw, r.x + r.width + hw] as const);
+    const spots = [-1, 1].map((dir) => {
+      let at = x;
+      for (let hit; (hit = cols.find(([l, r]) => at > l && at < r)); ) at = hit[dir < 0 ? 0 : 1];
+      return at;
+    });
+    return spots.filter((at) => at >= lo && at <= hi && !sweepsPastWords(a, bi, at, at)).sort((p, q) => Math.abs(p - x) - Math.abs(q - x))[0] ?? null;
+  };
+
   const wordBoxes = words.map((w) => w.r);
   // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
   const screenWalls = snapshot.walls.filter((w) => w.platformId === undefined);
@@ -344,9 +357,10 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, vi
         const ox0 = Math.max(a.x0, b.x0) + hw * 0.5;
         const ox1 = Math.min(a.x1, b.x1) - hw * 0.5;
         if (ox1 >= ox0) {
-          const x = clamp(req.goalX, ox0, ox1);
-          if (sweepsPastWords(a, bi, x, x)) {
-            // 这一竖条从字前面穿过：不走
+          const straight = clamp(req.goalX, ox0, ox1);
+          const x = sweepsPastWords(a, bi, straight, straight) ? besideWords(a, bi, straight, ox0, ox1) : straight;
+          if (x === null) {
+            // 这一截里哪一竖条都从字前面穿过：不走
           } else if (b.y > a.y + 2) {
             if (firstHit(a, x, 0, hop, b.y) === bi) {
               const tUp = -hop / g;

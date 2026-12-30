@@ -245,8 +245,8 @@ const EDGE_AWAY_RATIO = 0.8;
 const EDGE_PAUSE_SEC = 0.6;
 /** 在脚下这块台面上从一头滑翔到另一头，至少要隔这么多个身高 */
 const GLIDE_SAME_MIN = 2;
-/** 直接滑过去时横着至少走落差的这么多倍 */
-const GLIDE_SLOPE_MIN = 0.5;
+/** 直接滑过去时横着至少走落差的这么多倍：往上、往下（往下俯冲可以陡一些，窗口最窄的手机上横着就这么点地方） */
+const GLIDE_SLOPE_MIN = { up: 0.5, down: 0.33 } as const;
 /** 纸飞机的机身（× 身高）：从中间往两边多宽、多高 */
 const PLANE = { half: 0.6, tall: 0.65 } as const;
 /** 横着竖着都和同伴叠了它的这么大一块，就算从它身上穿过去 */
@@ -392,9 +392,14 @@ const HOLD_MID = 0.5;
 const HOLD_SMOOTH = 1 - Math.exp(-FIXED_DT / 0.07);
 /** 手对着卡片、身子垂在它上沿下面时松手：蹬上去越过上沿多高（× 身高） */
 const HOLD_HOP_RISE = 0.12;
-/** 手伸到卡片上沿下面不超过这么多（× 身高），还算对着这张卡片；从这张上拎起来的、不超过后面这么多，只是手抖了一下 */
+/** 手伸到卡片上沿下面不超过这么多（× 身高，宠物再小也有这么多 px），还算对着这张卡片；从这张上拎起来的、不超过后面这么多，只是手抖了一下 */
 const AIM_BELOW = 0.5;
+const AIM_BELOW_PX = 32;
 const AIM_SLIP = 0.25;
+/** 放下时脚离一条上沿不到这么多（× 身高）：就是要放在它上面 */
+const AIM_FEET = 1 / 6;
+/** 套在卡片里、离卡片上沿不到这么多（px，常见的内边距）的图：放在它那儿就是放在卡片上 */
+const AIM_INSIDE_PX = 32;
 /** 拖拽钟摆的弹簧（欠阻尼，松手后余摆） */
 const SWING_K = 90;
 const SWING_C = 2 * Math.sqrt(SWING_K) * 0.35;
@@ -466,8 +471,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #heldAt = 0;
   /** 松手那一刻：手在多高，身子比捏着正中时多垂下去多少 px（hung） */
   #hand: { readonly y: number; readonly hung: number } | null = null;
-  /** 是从哪块台面上拎起来的 */
-  #liftedFrom: EntityId | null = null;
+  /** 是从哪块台面上拎起来的，手那时在多高 */
+  #lifted: { readonly id: EntityId; readonly y: number } | null = null;
   #dragVx = 0;
   #peek: EntityId | null = null;
   #pendingPeek: EntityId | null = null;
@@ -1402,7 +1407,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 折了半天、嗖一下就到了的不算飞
     if (opts?.leastSec !== undefined && tUp + tDown < opts.leastSec) return null;
     // 兜不成圈、直接滑过去：就站在这块上的，要飞过去的那一头够远才飞，不然原地不动；目标差不多在头顶上、脚底下的不去，那是坐电梯
-    if (Math.abs(far) < (target.id === s.anchor ? h * GLIDE_SAME_MIN : Math.abs(drop) * GLIDE_SLOPE_MIN)) return null;
+    if (Math.abs(far) < (target.id === s.anchor ? h * GLIDE_SAME_MIN : Math.abs(drop) * GLIDE_SLOPE_MIN[drop < 0 ? 'up' : 'down'])) return null;
     const vx = dx / (tUp + tDown);
     if (through(tUp + tDown, (t) => ({ x: s.x + vx * t, y: s.y + vy * t + (gEff * t * t) / 2 }))) return null;
     return { target, goalX, facing: dx < 0 ? -1 : 1, vx, vy, gravityScale: gEff / g, path: null, vis };
@@ -1770,7 +1775,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#skid = null;
     this.#quitDen();
     this.#clearPeek();
-    if (this.#cur.stance !== 'dragged') this.#liftedFrom = this.#cur.stance === 'grounded' ? this.#cur.anchor : null;
+    if (this.#cur.stance !== 'dragged') this.#lifted = this.#cur.stance === 'grounded' && this.#cur.anchor !== null ? { id: this.#cur.anchor, y } : null;
     this.#cur.stance = 'dragged';
     this.#cur.anchor = null;
     this.#anchorRect = null;
@@ -2274,7 +2279,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#checkLanding = false;
       // 手指离窗口底边很近时松手，脚已经在底边下面了：从底边算起，不然它一直掉出画、什么也接不住
       if (this.#dropped && this.#floorIsTransit()) s.y = Math.min(s.y, vp.visible.y + vp.visible.height - 1);
-      // 对着的那张压着字，照原样落下去、身边别处也都没有好地方：还是上对着的那张，不从它前面掉到更下面的一张上
+      // 对着的是一行字、顶上露不出头，照原样落下去、身边别处也都没有好地方：还是上对着的那儿，不从它前面掉到更下面去
       if (s.stance === 'airborne' && this.#flight?.thrown === true && !this.#hopOntoAimed(snap) && !this.#safeLanding(snap, vp)) this.#hopOntoAimed(snap, true);
     }
     if (this.#pendingHop && this.#composure !== 'rooted' && !this.#den) {
@@ -2869,9 +2874,10 @@ export class MotionLocomotion implements LocomotionAdapter {
       const fall = caught.rect.y - s.y;
       if (wide || Math.hypot(s.vx, s.vy) > DROP_THROWN_SPEED * this.#scale) return true;
       // 落点压着字，那块台面近处也没有宽敞的一截可挪：不落在那儿盖着字和按钮，同样先找身边能站的
-      const roomy = findPlatform(snap, caught.id);
-      const settles = !this.#floorIsTransit() || (roomy?.walkableSegments ?? []).some(([a, b]) => b - a > 0 && a - x < h * DROP_SETTLE_REACH && x - b < h * DROP_SETTLE_REACH);
+      const settles = this.#roomNear(snap, caught, x);
       if (settles && fall <= h * DROP_THROUGH_MIN) return true;
+      // 就举在这张卡片上面不高的地方松的手：压着上面那张的字也落在它上面
+      if (fall <= h * DROP_THROUGH_MIN && this.#canPut(snap, caught, x) && this.#putOn(snap, caught, x)) return true;
       if (settles && !this.#crowded({ x: s.x - hw, y: s.y + 1, width: hw * 2, height: fall - 2 }, caught.id)) return true;
     }
     const lo = vis.x + Math.max(hw, this.#edgeInset());
@@ -4033,37 +4039,59 @@ export class MotionLocomotion implements LocomotionAdapter {
     s.tiltV += (SWING_K * (target - s.tilt) - SWING_C * s.tiltV) * FIXED_DT;
   }
 
+  /** 站在这块台面上 x 附近，有没有不压字的一截（把视口边当路的宠物不讲究这个） */
+  #roomNear(snap: PageSnapshot, p: Platform, x: number): boolean {
+    const reach = this.#h() * DROP_SETTLE_REACH;
+    return !this.#floorIsTransit() || (findPlatform(snap, p.id)?.walkableSegments ?? []).some(([a, b]) => b > a && a - x < reach && x - b < reach);
+  }
+
   /**
-   * 轻轻放下：站到访客对着的那张卡片上。身子垂在手底下，脚常常已经到了那张卡片的上沿下面，照原样就从它前面掉下去了；
-   * 蹬一下跳上去。对着哪张：
-   * - 从哪张上拎起来、手没挪到它的上沿下面去，就还是那张；
-   * - 不然是身子正挡着的那张（脚还在它前面）。套着好几层的，上沿离手最近的那张；
-   * - 脚已经过了它下沿的（矮的一条），上沿在手下面半个身子以外，或者跳上去比往下落近，才上去。
-   * 手远远伸到了上沿下面的、扔出去的不管：照原样落下去，不隔着一片字窜上去。
-   * 站上去压着字、近处又挪不开的（同 #safeLanding）不去，crowded 时别无可去，也算
+   * 访客能不能把它放在这块上：不压字的，或者是一张卡片、一张图，身子盖着上面那张的字也行（访客说了算）。
+   * 顶上露不出头的不行；套在卡片里、紧挨着卡片上沿的那张图不单算一张，还是放在卡片上
    */
-  #hopOntoAimed(snap: PageSnapshot, crowded = false): boolean {
+  #canPut(snap: PageSnapshot, p: Platform, x: number): boolean {
+    if (this.#roomNear(snap, p, x)) return true;
+    const r = p.rect;
+    const inside = ({ rect: q }: Platform): boolean => q.y < r.y - 2 && q.y >= r.y - AIM_INSIDE_PX && q.y + q.height >= r.y + r.height - 1 && q.x <= r.x + 1 && q.x + q.width >= r.x + r.width - 1;
+    return isBox(p) && !this.#headUnder(x, r.y) && !(this.#page?.platforms ?? []).some((q) => isBox(q) && inside(q));
+  }
+
+  /**
+   * 轻轻放下只有一条规矩：放到访客对着的那张卡片上。身子垂在手底下，脚常常已经过了它的上沿，就蹬一下跳上去。
+   * 1. 脚边几像素就有一条上沿：就是它，不管手捏在哪儿（手没怎么往下挪的，还是拎起来的那张）；
+   * 2. 不然是身子正挡着的那张：几条上沿里挑离手最近的，盖着上面那张的字也算，站一阵（#crowd）再自己挪；
+   * 3. 都没有、扔出去的、手远远伸到了上沿下面的：照原样往下落（#safeLanding）。
+   * anyhow：别处都没有好地方，一行字上、露不出头的地方也上去
+   */
+  #hopOntoAimed(snap: PageSnapshot, anyhow = false): boolean {
     const s = this.#cur;
     const h = this.#h();
     const hand = this.#hand;
-    if (!hand || Math.hypot(s.vx, s.vy) > DROP_THROWN_SPEED * this.#scale) return false;
+    const vis = this.#vis;
+    if (!hand || !vis || Math.hypot(s.vx, s.vy) > DROP_THROWN_SPEED * this.#scale) return false;
     const tol = this.#hw() * 0.5;
-    const platforms = this.#page?.platforms ?? [];
-    const under = platforms.filter((p) => p.semantic !== 'edge' && p.rect.y < s.y && p.rect.y >= hand.y - h * AIM_BELOW && standable(p) && segmentAt(p, s.x, tol) >= 0);
-    const own = under.find((p) => p.id === this.#liftedFrom && p.rect.y >= hand.y - h * AIM_SLIP);
-    let aimed: Platform | undefined = own;
-    if (!aimed) {
-      const fits = under.filter((p) => crowded || !this.#floorIsTransit() || (findPlatform(snap, p.id)?.walkableSegments ?? []).some(([a, b]) => a - s.x < h * DROP_SETTLE_REACH && s.x - b < h * DROP_SETTLE_REACH));
-      const front = fits.filter((p) => s.y <= p.rect.y + p.rect.height);
-      const next = surfaceBelow(this.#page, s.x, s.y);
-      const fall = next && next.semantic !== 'edge' ? next.rect.y - s.y : Infinity;
-      aimed = front.sort((a, b) => Math.abs(a.rect.y - hand.y) - Math.abs(b.rect.y - hand.y))[0] ?? fits.filter((p) => p.rect.y >= hand.y + h * HOLD_MID || s.y - p.rect.y < fall).sort((a, b) => b.rect.y - a.rect.y)[0];
-    }
-    const x = aimed && this.#nearSeg(aimed, s.x);
-    if (!aimed || x == null) return false;
-    const sol = solveJump(s.x, s.y, x, aimed.rect.y, this.#p.gravityPx * this.#scale, h * HOLD_HOP_RISE, Infinity);
+    const lowest = Math.max(s.y - 0.001, Math.min(s.y + h * AIM_FEET, vis.y + vis.height - VISIBLE_FEET_PX));
+    const near = (this.#page?.platforms ?? []).filter((p) => p.semantic !== 'edge' && p.rect.y <= lowest && p.rect.y >= hand.y - Math.max(h * AIM_BELOW, AIM_BELOW_PX) && standable(p) && segmentAt(p, s.x, tol) >= 0);
+    const own = near.find((p) => p.id === this.#lifted?.id && p.rect.y < s.y && p.rect.y >= hand.y - h * AIM_SLIP);
+    const fits = near.filter((p) => anyhow || this.#canPut(snap, p, s.x));
+    const nearest = (y: number): Platform | undefined => [...fits].sort((a, b) => Math.abs(a.rect.y - y) - Math.abs(b.rect.y - y))[0];
+    const atFeet = nearest(s.y);
+    const atHand = nearest(hand.y);
+    const off = atFeet ? Math.abs(atFeet.rect.y - s.y) : Infinity;
+    const still = own && this.#lifted !== null && hand.y - this.#lifted.y <= h * AIM_SLIP;
+    // 手已经在那条上沿下面、脚离另一条更近：不往回窜
+    const aimed = still ? own : off <= h * AIM_FEET || (!own && atHand && off < hand.y - atHand.rect.y) ? atFeet : own ?? atHand;
+    return aimed !== undefined && this.#putOn(snap, aimed, s.x);
+  }
+
+  /** 松手后落（蹬一下跳）到这块台面的 x 处。身子盖着字的，是访客要它站的：站一阵再自己挪 */
+  #putOn(snap: PageSnapshot, p: Platform, x: number): boolean {
+    const s = this.#cur;
+    const at = this.#nearSeg(p, x);
+    const sol = at === null ? null : solveJump(s.x, s.y, at, p.rect.y, this.#p.gravityPx * this.#scale, p.rect.y < s.y ? this.#h() * HOLD_HOP_RISE : 2, Infinity);
     if (!sol) return false;
-    this.#launch(sol.vx, sol.vy, aimed.id, false);
+    if (!this.#roomNear(snap, p, x) && this.#canPut(snap, p, x)) this.#crowd = { id: p.id, left: CROWD_STAY_SEC };
+    this.#launch(sol.vx, sol.vy, p.id, false);
     if (this.#flight) this.#flight = { ...this.#flight, raw: true };
     return true;
   }

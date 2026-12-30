@@ -13,6 +13,8 @@ export interface LeaseHost {
   viewportArea(): number;
   /** 租约结束（无论原因）后通知控制器回收 */
   ended(lease: LeaseBase, reason: RollbackReason): void;
+  /** 代理做不出来：记进诊断，租约自己收走 */
+  fault(detail: string): void;
   /** 有租约需要逐帧检查时唤醒控制器的帧循环 */
   wake(): void;
 }

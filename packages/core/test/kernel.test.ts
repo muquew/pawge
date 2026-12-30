@@ -937,6 +937,43 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints()[0]?.optional).toBe(true);
   });
 
+  it('首次见面：躲在卡片后面时不说，出来了再说；招呼也一样', async () => {
+    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    // 内核在 update 之后看它这一帧报的状态
+    let action: 'peek' | 'idle' = 'peek';
+    const update = pet.update.bind(pet);
+    pet.update = (dt, world) => {
+      update(dt, world);
+      world.emitState({ action, expression: 'neutral' });
+    };
+    const said = (): string[] => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    h.frames(30);
+    pet.world?.bubble.show(120, 100, { key: 'line.hello.first', optional: true });
+    expect(said()).toEqual([]);
+    action = 'idle';
+    h.frames(3);
+    expect(said()).toEqual(['Right-click me to see what I can do']);
+  });
+
+  it('首次见面：旁边的空处放不下一整行，就折成两行说，不一直等；窄窄的两行也放不下才先不说', async () => {
+    const p = h.rt.perception();
+    // 左边一个按钮，右边是窗口的边：头顶的空处宽 room
+    const beside = (room: number): ReturnType<typeof createSnapshot> => createSnapshot({ bareText: [{ x: 0, y: 40, width: 1280 - 12 - room - 6, height: 40 }] });
+    const stage = h.rt.stage();
+    stage.viewport = { ...stage.viewport, width: 1280, visible: { x: 0, y: 0, width: 1280, height: 800 } };
+    p.snapshot = beside(120);
+    await h.kernel.addPet(new ProbePet(h.log, { bounds: { x: 1170, y: 110, width: 40, height: 40 } }));
+    await flushMicrotasks();
+    h.frames(3);
+    const said = (): string[] => stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    expect(said()).toEqual([]);
+    p.snapshot = beside(200);
+    h.frames(3);
+    expect(said()).toEqual(['Right-click me to\nsee what I can do']);
+  });
+
   it('操作提示（它自己说的、内核补的都算）四周多让 6px：再挪也会挨着按钮的，这回不说，也不当教过了；别的话不多让', async () => {
     const p = h.rt.perception();
     const button = (bottom: number): ReturnType<typeof createSnapshot> => createSnapshot({ bareText: [{ x: 0, y: bottom - 52, width: 1280, height: 52 }] });
@@ -960,6 +997,11 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(payloads()).toHaveLength(2);
     expect(payloads()[1]?.text.startsWith('Right-click me')).toBe(true);
     expect(payloads()[1]?.keepOff).toEqual([{ x: -6, y: 160, width: 1292, height: 64 }]);
+    // 说起来以后只多让 3px：头抬高一点点，不至于没读完就收起
+    const moved = vi.spyOn(h.rt.stage(), 'moveBubble');
+    pet.bounds = { x: 380, y: 298, width: 40, height: 60 };
+    h.frames(2);
+    expect(moved.mock.calls.at(-1)?.[3]).toEqual([{ x: -3, y: 163, width: 1286, height: 58 }]);
   });
 
   it('选目标链：候选 -> 舞台 pickTarget -> castSkill（origin: user）', async () => {

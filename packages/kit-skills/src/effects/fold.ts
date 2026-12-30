@@ -58,14 +58,23 @@ export function foldClipPath(w: number, h: number, corner: FoldCorner, f: number
   return `polygon(${pts.map(([x, y]) => `${px(x)} ${px(y)}`).join(', ')})`;
 }
 
-function paperBack(rgba: readonly [number, number, number, number] | null): string {
+/** 纸面比这还暗（亮度 0–255）就是深色纸：再压暗一层看不出来，纸背改成往亮里提 */
+const DARK_PAPER = 80;
+const EDGE_ON_LIGHT = 'rgba(0, 0, 0, 0.18)';
+const EDGE_ON_DARK = 'rgba(255, 255, 255, 0.38)';
+
+/** 纸背的颜色和它的描边 */
+function paperBack(rgba: readonly [number, number, number, number] | null): { readonly back: string; readonly edge: string } {
   const [r, g, b] = rgba ?? [255, 255, 255, 255];
+  const rgb = (...c: readonly [number, number, number]): string => `rgb(${c.map((v) => String(Math.round(v))).join(', ')})`;
+  const lift = (v: number): number => v + (255 - v) * 0.25;
+  if (0.299 * r + 0.587 * g + 0.114 * b < DARK_PAPER) return { back: rgb(lift(r), lift(g), lift(b)), edge: EDGE_ON_DARK };
   // 纸背比正面略暗、略暖
-  return `rgb(${String(Math.round(r * 0.9))}, ${String(Math.round(g * 0.88))}, ${String(Math.round(b * 0.82))})`;
+  return { back: rgb(r * 0.9, g * 0.88, b * 0.82), edge: EDGE_ON_LIGHT };
 }
 
 /** 翻起的纸背：角点沿折线镜像后的三角形，带一道投影 */
-export function drawFoldFlap(ctx: CanvasRenderingContext2D, r: Rect2D, corner: FoldCorner, f: number, color: string): Rect2D | null {
+export function drawFoldFlap(ctx: CanvasRenderingContext2D, r: Rect2D, corner: FoldCorner, f: number, color: string, edge: string = EDGE_ON_LIGHT): Rect2D | null {
   if (f < 0.5) return null;
   const g = foldGeometry(r.width, r.height, corner, f);
   // 角点关于折线 a-b 的镜像：等腰直角三角形，镜像点 = a + b - corner
@@ -85,7 +94,7 @@ export function drawFoldFlap(ctx: CanvasRenderingContext2D, r: Rect2D, corner: F
   ctx.closePath();
   ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.strokeStyle = edge;
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
@@ -115,7 +124,7 @@ export class PaperCornerFolder {
     const pullAt = (t: number): number => clamp01(typeof o.pull === 'function' ? o.pull(t) : (o.pull ?? 0.8));
     const maxF = (r: Rect2D): number => Math.min(FOLD_MAX_PX, Math.min(r.width, r.height) * FOLD_MAX_RATIO);
     const spring = new Spring(resp.spring.stiffness, resp.spring.damping);
-    const color = paperBack(p.surfaceColor);
+    const { back, edge } = paperBack(p.surfaceColor);
 
     let lease: CompositeLease | null = null;
     if (tier !== 'overlay') {
@@ -128,7 +137,7 @@ export class PaperCornerFolder {
     const removeLayer = fx.layer({
       renderForegroundProps: (ctx2d) => {
         const r = fx.rectOf(id);
-        return r ? drawFoldFlap(ctx2d, r, corner, f, color) : null;
+        return r ? drawFoldFlap(ctx2d, r, corner, f, back, edge) : null;
       },
     });
 

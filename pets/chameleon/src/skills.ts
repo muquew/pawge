@@ -204,9 +204,9 @@ function standOff(aim: Aim, side: 1 | -1, mouthY: number, { range, scale }: Look
 /**
  * Where along these stretches of a stand it would do its trick from. Which side of the thing, how far off and how to get
  * there are settled here, once, before it takes a step: the room there is on either side, the walk there and the other
- * pet all count. Null: its tongue gets to the thing from nowhere on them
+ * pet all count. Null: its tongue gets to the thing from nowhere on them (or from nowhere that `fits`)
  */
-function spotOn(on: EntityId | null, stretches: Platform['walkableSegments'], y: number, aim: Aim, look: Lookout): Spot | null {
+function spotOn(on: EntityId | null, stretches: Platform['walkableSegments'], y: number, aim: Aim, look: Lookout, fits: (x: number) => boolean = () => true): Spot | null {
   const { scale, from } = look;
   const mouth = (x: number, side: 1 | -1): Point => mouthAt(x, y, side < 0 ? 1 : -1, scale, undefined, 0, false, look.dpr);
   const h = CHAMELEON_CHARACTER.heightPx * scale;
@@ -215,7 +215,7 @@ function spotOn(on: EntityId | null, stretches: Platform['walkableSegments'], y:
   const weigh = (x: number, side: 1 | -1, stay: boolean): void => {
     const m = mouth(x, side);
     const tip = aim.stick(m);
-    if (Math.hypot(tip.x - m.x, tip.y - m.y) > look.tongue) return;
+    if (Math.hypot(tip.x - m.x, tip.y - m.y) > look.tongue || !fits(x)) return;
     const { best: ideal, least } = standOff(aim, side, m.y, look);
     const off = side * (x - aim.cx);
     const between = others.filter((o) => (o.x - x) * (o.x - from.x) < 0);
@@ -224,7 +224,8 @@ function spotOn(on: EntityId | null, stretches: Platform['walkableSegments'], y:
     const poor = off < least - 1 || others.some((o) => Math.abs(o.x - x) < o.gap * (stay ? 0.8 : 0.97));
     // (to the right of a line every step farther off lays more of its tongue across the words)
     const overWords = aim.manner === 'start' && side > 0;
-    const miss = Math.max(0, Math.abs(off - ideal) - (overWords ? THERE_PX / 3 : THERE_PX) * scale) * (overWords ? 4 : 1.5);
+    // (and too near the pointer every step shows that much less tongue: on a stand with no room for more, it goes to the very end)
+    const miss = aim.manner === 'bug' && off < least ? (least - off) * 4 : Math.max(0, Math.abs(off - ideal) - (overWords ? THERE_PX / 3 : THERE_PX) * scale) * (overWords ? 4 : 1.5);
     const right = !overWords ? 0 : m.y > aim.top - 10 * scale && m.y < aim.bottom + 10 * scale ? ALONG_WORDS_COST_PX : RIGHT_COST_PX;
     const cost = Math.abs(x - from.x) + miss + scale * ((stay ? 0 : TURN_PX * 2) + (from.on === on ? between.length * HOP_COST_PX : 0) + (across ? ACROSS_COST_PX : 0) + (poor ? POOR_COST_PX : 0) + right);
     if (best === null || cost < best.cost) best = { x, side, cost, poor };
@@ -387,11 +388,12 @@ function placesFor(platforms: ReadonlyArray<Platform>, p: Platform, aim: Aim, ne
   const found: Place[] = [];
   for (const q of platforms) {
     if (q.id === p.id || q.semantic === 'edge' || q.perch === 'never' || q.rect.width < wide || q.rect.y < r.y - near || q.rect.y > r.y + r.height + near) continue;
-    const spot = spotOn(q.id, q.walkableSegments, q.rect.y, aim, look);
+    // the best spot on it of those near enough: from farther along the same edge it walks up to one, rather than leave the
+    // edge for a stand in the middle of the words
+    const gap = (x: number): number => Math.max(0, r.x - x, x - (r.x + r.width));
+    const spot = spotOn(q.id, q.walkableSegments, q.rect.y, aim, look, (x) => gap(x) <= near);
     if (!spot) continue;
-    const gap = Math.max(0, r.x - spot.x, spot.x - (r.x + r.width));
-    if (gap > near) continue;
-    found.push({ q, x: spot.x, poor: spot.poor, d: Math.abs(q.rect.y - (r.y + r.height)) + gap + look.scale * (q.id === look.from.on ? 0 : JUMP_COST_PX) + (spot.poor ? POOR_COST_PX * look.scale : 0) });
+    found.push({ q, x: spot.x, poor: spot.poor, d: Math.abs(q.rect.y - (r.y + r.height)) + gap(spot.x) + look.scale * (q.id === look.from.on ? 0 : JUMP_COST_PX) + (spot.poor ? POOR_COST_PX * look.scale : 0) });
   }
   return found.sort((a, b) => a.d - b.d);
 }
@@ -639,8 +641,9 @@ function camouflage(w: Watch): SkillDefinition {
       const p = snapshot.platforms.find((q) => q.id === loco.anchorPlatformId);
       // a fright: no target (it hides right where it is, whatever the pointer is near)
       if (w.frightAt !== null && snapshot.timestamp - w.frightAt <= FRIGHT_FRESH_MS && loco.stance === 'grounded') return { targetId: null, score: TRIGGERED };
-      // leaping, in behind a card say: asked for now, it does it once it has landed. Not on a whim (HABIT_SCORE)
-      if (!p) return { targetId: null, score: loco.stance === 'airborne' && loco.offscreenDurationSec === 0 ? 0.01 : 0 };
+      // leaping, in behind a card say, or up a wall, or hanging by its tail: asked for now, it does it once it stands
+      // again. Not on a whim (HABIT_SCORE)
+      if (!p) return { targetId: null, score: (loco.stance === 'airborne' || loco.stance === 'climbing') && loco.offscreenDurationSec === 0 ? 0.01 : 0 };
       const [r, g, b, a] = p.surfaceColor;
       // a bright card it has sat on a while: worth blending into (a habit, under the trigger line)
       const vivid = a >= 128 ? saturation(r, g, b) : 0;
@@ -1340,6 +1343,11 @@ function hangable(p: Platform, vh: number, asked = false): boolean {
   );
 }
 
+/** One a visitor may pick: and it can stand on top of it first, its head not under the page header */
+function hangableWhenAsked(snapshot: PageSnapshot, p: Platform, scale: number): boolean {
+  return hangable(p, snapshot.viewport.bottom ?? snapshot.viewport.height, true) && !headHidden(snapshot, p.rect.x + p.rect.width / 2, p.rect.y, CHAMELEON_CHARACTER.heightPx * scale);
+}
+
 /** Where along the card's bottom it can hang without covering what is written underneath */
 function clearSpots(snapshot: PageSnapshot, p: Platform, scale: number, room?: HangRoom): number[] {
   const h = CHAMELEON_CHARACTER.heightPx * scale;
@@ -1348,13 +1356,20 @@ function clearSpots(snapshot: PageSnapshot, p: Platform, scale: number, room?: H
 
 /**
  * How far it goes for a visitor who asks, in this order: an end with room all round; a narrow window, where it keeps
- * close in to the card's side; in front of a line of loose text, at the end that hides least of it. Never in front of
- * what is written in another card, or of a button. On its own it takes only the first.
+ * close in to the card's side; in front of a line of loose text, at the end that hides least of it; in front of the last
+ * word or two of the lines in the card right below (a grid of cards has no other place). Never in front of a heading or
+ * the start of a line in another card, or of a button. On its own it takes only the first.
  */
-const HANG_ROOMS: ReadonlyArray<HangRoom> = [{}, { tight: true }, { tight: true, loose: true }];
+const HANG_ROOMS: ReadonlyArray<HangRoom> = [{}, { tight: true }, { tight: true, loose: true }, { tight: true, loose: true, ends: true }];
 /** What each of those steps costs, against squeezing past the other pet to get to the corner (a moment) and the way there */
-const HANG_ROOM_COST = [0, 1, 4] as const;
+const HANG_ROOM_COST = [0, 1, 4, 5] as const;
 const HANG_SQUEEZE_COST = 2;
+/** Hanging right in front of the other pet all the while: only if the other end is no good */
+const HANG_OVER_PEER_COST = 3;
+/** Up to the corner in front of what is written right above the card (a heading): a visitor's trick only */
+const HANG_PAST_WORDS_COST = 2;
+/** Over a heading to the other stretch of the card's top, rather than along the one it is on */
+const HANG_JUMP_COST = 1;
 /** With the other pet in its way at the corner, it squeezes past from at most this far off (× its height) */
 const HANG_REACH = 4;
 
@@ -1362,30 +1377,57 @@ const HANG_REACH = 4;
 interface HangEnd {
   readonly edge: number;
   readonly spot: number;
+  readonly cost: number;
   /** the other pet stands at that corner, with no room to get past it */
   readonly taken: boolean;
+  /** it is not on the stretch of the card's top that goes up to that corner: a jump gets it there */
+  readonly jump: boolean;
+  /** and there is none where it would cover no words: it gets there in front of them */
+  readonly words: boolean;
 }
 
-/** The end of the card it goes to, coming from x; none: nowhere under this card to hang */
-function hangEnd(snapshot: PageSnapshot, p: Platform, scale: number, asked: boolean, x: number, taken: (edge: number) => boolean = () => false): HangEnd | null {
+/** What the other pet does to one end of a card: it is in the way at the corner, or right behind where the body would hang */
+type PeerAt = (edge: number, spot: number) => { readonly taken: boolean; readonly behind: boolean };
+
+/**
+ * The end of the card it goes to, coming from `at`; null: nowhere under this card to hang, or no way to the corner. The
+ * picker and the trick itself both go by this. What is written right above a card cuts its top up: it goes down only by a
+ * corner its feet get to, along the top or by a jump onto the stretch next to it
+ */
+function hangEnd(snapshot: PageSnapshot, p: Platform, scale: number, asked: boolean, at: { readonly x: number; readonly on: EntityId | null }, peer?: PeerAt): HangEnd | null {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  const top = withHeadroom(snapshot, h * CHAMELEON_PAINT_BOX.above, h * CHAMELEON_PAINT_BOX.halfWidth).platforms.find((q) => q.id === p.id)?.walkableSegments ?? [];
   const mid = p.rect.x + p.rect.width / 2;
   let best: HangEnd | null = null;
-  let bestCost = Infinity;
   for (const [i, room] of (asked ? HANG_ROOMS : HANG_ROOMS.slice(0, 1)).entries()) {
     const spots = clearSpots(snapshot, p, scale, room);
     for (const edge of [p.rect.x, p.rect.x + p.rect.width]) {
       const own = spots.filter((q) => q < mid === edge < mid);
       const spot = own.sort((a, b) => Math.abs(a - edge) - Math.abs(b - edge))[0];
-      const full = taken(edge);
-      if (spot === undefined || (full && !asked)) continue;
-      const cost = (HANG_ROOM_COST[i] ?? 0) + (full ? HANG_SQUEEZE_COST : 0) + Math.abs(edge - x) / 1e5;
-      if (cost < bestCost) {
-        best = { edge, spot, taken: full };
-        bestCost = cost;
-      }
+      if (spot === undefined) continue;
+      const reaches = ([a, b]: readonly [number, number]): boolean => Math.max(a - edge, edge - b) <= h;
+      const ways = top.filter(reaches);
+      // (a card nobody has looked at closely yet may still turn out to be clear)
+      const words = ways.length === 0 && p.walkableSegments.length > 0;
+      if (words && !p.walkableSegments.some(reaches)) continue;
+      const jump = at.on !== p.id || !ways.some(([a, b]) => at.x >= a - 1 && at.x <= b + 1);
+      const { taken, behind } = peer?.(edge, spot) ?? { taken: false, behind: false };
+      if (!asked && (taken || behind || words)) continue;
+      const cost = (HANG_ROOM_COST[i] ?? 0) + (taken ? HANG_SQUEEZE_COST : 0) + (behind ? HANG_OVER_PEER_COST : 0) + (words ? HANG_PAST_WORDS_COST : jump && at.on === p.id ? HANG_JUMP_COST : 0) + Math.abs(edge - at.x) / 1e5;
+      if (best === null || cost < best.cost) best = { edge, spot, cost, taken, jump, words };
     }
   }
   return best;
+}
+
+/** The other pet sits right behind where the body would hang (px of overlap that count, at scale 1) */
+const BEHIND_PX = 8;
+
+function hangsOver(ctx: SkillExecutionContext, card: Platform, spot: number, scale: number): boolean {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  const by = BEHIND_PX * scale;
+  const [half, y] = [h * HANG_HALF_WIDTH - by, card.rect.y + card.rect.height];
+  return ctx.world.getPeers().some(({ bounds: b }) => b != null && b.x < spot + half && b.x + b.width > spot - half && b.y < y + h * (1 + CHAMELEON_HANG_DROP) - by && b.y + b.height > y + by);
 }
 
 /** The other pet at that corner of the card, and no room left between it and the edge: only by squeezing past it */
@@ -1424,7 +1466,8 @@ function tailHang(w: Watch): SkillDefinition {
       if (!best) {
         // on a narrow window no card has room beside it: it goes there when asked, not on a whim
         const far = (p: Platform): number => Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.abs(p.rect.y - loco.y);
-        const tight = snapshot.platforms.filter((p) => hangable(p, vh, true)).sort((a, b) => far(a) - far(b)).find((p) => clearSpots(snapshot, p, loco.scale ?? 1, { tight: true }).length > 0);
+        const able = (p: Platform): boolean => w.judge(snapshot, `hang ${p.id}`, () => (hangEnd(snapshot, p, w.scale, true, { x: w.x, on: w.anchor })?.cost ?? Infinity) < HANG_ROOM_COST[2]);
+        const tight = snapshot.platforms.filter((p) => hangableWhenAsked(snapshot, p, w.scale)).sort((a, b) => far(a) - far(b)).find(able);
         return { targetId: tight?.id ?? null, score: tight ? 0.01 : 0 };
       }
       const r = w.reader;
@@ -1434,8 +1477,8 @@ function tailHang(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => {
       const p = snapshot.platforms.find((q) => q.id === id);
-      if (!p || !hangable(p, snapshot.viewport.bottom ?? snapshot.viewport.height, true)) return { reasonKey: 'reason.hang.target' };
-      return hangEnd(snapshot, p, w.scale, true, 0) ? true : { reasonKey: 'reason.hang.words' };
+      if (!p || !hangableWhenAsked(snapshot, p, w.scale)) return { reasonKey: 'reason.hang.target' };
+      return hangEnd(snapshot, p, w.scale, true, { x: w.x, on: w.anchor }) ? true : { reasonKey: 'reason.hang.words' };
     },
     async execute(ctx) {
       w.hungRun = w.reader.scrollRuns;
@@ -1446,30 +1489,34 @@ function tailHang(w: Watch): SkillDefinition {
         const p = platformOf(ctx);
         const scale = drawnScale(ctx.world.viewport);
         const asked = ctx.origin === 'user';
-        const endOf = (card: Platform): HangEnd | null => hangEnd(ctx.world.getSnapshot(), card, scale, asked, loco.getState().x, (edge) => cornerTaken(ctx, card, edge, scale));
-        if (p && loco.getState().anchorPlatformId !== p.id) {
+        const at = (): { x: number; on: EntityId | null } => ({ x: loco.getState().x, on: loco.getState().anchorPlatformId });
+        const endOf = (card: Platform): HangEnd | null => hangEnd(ctx.world.getSnapshot(), card, scale, asked, at(), (edge, spot) => ({ taken: cornerTaken(ctx, card, edge, scale), behind: hangsOver(ctx, card, spot, scale) }));
+        /** Onto the card, or over to the stretch of it that goes up to that corner */
+        const jumpTo = (card: Platform, { spot, words }: HangEnd): Promise<boolean> => goToStand(ctx, [{ id: card.id, x: spot, anchorRatio: (spot - card.rect.x) / card.rect.width }], 12, words ? 'only' : undefined);
+        if (p && at().on !== p.id) {
           // (still 'approach' whenever it gives up on the way: the runner says that it can't)
-          const at = endOf(p)?.spot;
-          if (at === undefined) return;
-          await goToStand(ctx, [{ id: p.id, x: at, anchorRatio: (at - p.rect.x) / p.rect.width }], 12);
+          const first = endOf(p);
+          if (!first) return;
+          await jumpTo(p, first);
         }
         // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
-        if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
+        if (stopped() || (p !== undefined && at().on !== p.id)) return;
         // up to the very corner on its own feet, over the other pet's head if that is in between. The corner it climbs
         // down by: the stretch it crawls along underneath is best kept short. Should the other pet walk up to that
         // corner in the meantime, there is the other end
-        let here = platformOf(ctx, loco.getState().anchorPlatformId);
+        let here = platformOf(ctx, at().on);
         let end: HangEnd | null = null;
         for (let i = 0; here && i < (asked ? 3 : 1); i++) {
           end = endOf(here);
           if (!end) return;
           const inset = Math.min(HALF_BODY_PX * scale * 0.6, here.rect.width / 2);
           const corner = end.edge === here.rect.x ? end.edge + inset : end.edge - inset;
-          const there = (): boolean => Math.abs(loco.getState().x - corner) <= inset;
+          const there = (): boolean => Math.abs(at().x - corner) <= inset;
           if (there()) break;
-          if (loco.moveToPoint(corner, { speed: paceTo(ctx, corner) })) await ctx.waitUntilArrived(10);
+          if (end.jump) await jumpTo(here, end);
+          else if (loco.moveToPoint(corner, { speed: paceTo(ctx, corner) })) await ctx.waitUntilArrived(10);
           if (stopped()) return;
-          here = platformOf(ctx, loco.getState().anchorPlatformId);
+          here = platformOf(ctx, at().on);
           if (there() || end.taken) break;
         }
         // stopped on the way there by something in between

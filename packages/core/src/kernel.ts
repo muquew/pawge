@@ -115,6 +115,13 @@ function bubbleZone(x: number, y: number, body: Rect2D | undefined): (r: Rect2D)
   return (r) => r.x < right && r.x + r.width > left && r.y < bottom && r.y + r.height > y - BUBBLE_REACH_Y;
 }
 
+/** 在正中间的空格上（没有空格的，在逗号后面）折成两行 */
+function folded(text: string): string {
+  const off = (at: number): number => Math.abs(at - text.length / 2);
+  const at = [...text.matchAll(/ |，/g)].map((m) => m.index + (m[0] === ' ' ? 0 : 1)).reduce((a, b) => (off(b) < off(a) ? b : a), 0);
+  return at === 0 ? text : `${text.slice(0, at)}\n${text.slice(at).trimStart()}`;
+}
+
 /** 气泡大概多宽：汉字约一个字号宽，西文半个多，加上左右内边距（与舞台浮层的气泡样式一致），不超过最大宽度 */
 function bubbleWidth(text: string, narrow: boolean): number {
   let w = narrow ? 22 : 24;
@@ -1437,6 +1444,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (ownHint && this.#hintShown) return;
     // 四周没有干净的地方：这回不说，也不当教过了，过后由 #maybeShowHint 补上
     if (ownHint && this.#hintCrowded(slot, x, y, text)) return;
+    // 躲在卡片后面，多半一点也看不见：招呼、操作提示等它出来再说
+    if ((ownHint || key === HELLO_LINE) && slot.state.action === 'peek') return;
     // 正说着非说不可的话（推掉访客点播的回话、站长让它说的）：招呼、操作提示不插进来把它顶掉，别的闲话也等访客又碰了它才说
     if (optional && !prompted && slot.bubbleAnchor !== null && !slot.bubbleOptional && (ownHint || key === HELLO_LINE || !slot.bubbleStale)) return;
     if (optional && !prompted && !ownHint && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
@@ -1550,7 +1559,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const still = Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5 && bodies.length === 0;
       if (still && !s.bubbleOptional) continue;
       const body = s.bubbleOptional ? undefined : s.bounds ?? undefined;
-      const words = this.#bubbleKeepOff(x, y, body, s.bubbleClear);
+      // 操作提示挑地方时四周多让一圈，说起来以后只留一半：喘口气、抬抬头就碰到那一圈的，不至于没读完就收了
+      const words = this.#bubbleKeepOff(x, y, body, s.bubbleClear / 2);
       const key = placesKey(words);
       if (still && key === s.bubbleWords) continue;
       s.bubbleWords = key;
@@ -1624,6 +1634,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #maybeShowHint(slot: Slot): void {
     // 正演着把戏（访客一来就点了一个）：看完再说。正说着别的（那个把戏它演不成，刚回了一句）也等说完，不把那句顶掉
     if (!slot.hintPending || slot.state.stance !== 'grounded' || slot.state.performing || slot.bubbleAnchor !== null || this.#outOfSight(slot)) return;
+    // 躲在卡片后面：光秃秃的上沿上冒出一句“点我”，不知道是谁说的。等它出来
+    if (slot.state.action === 'peek') return;
     // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
     if (this.#hintShown) {
       slot.hintPending = false;
@@ -1640,9 +1652,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const vp = this.#rt?.stage.viewport;
     const narrow = (vp?.visible.width ?? Infinity) < HINT_NARROW_PX;
     const key = vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint';
-    const text = this.#i18n.t(key);
-    // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
-    if (this.#hintCrowded(slot, x, y, text)) return;
+    const line = this.#i18n.t(key);
+    // 头顶挤满字（气泡挪到哪儿都压字）：折成窄窄的两行还放不下，就先不说，等它站到空一点的地方
+    const text = [line, folded(line)].find((t) => !this.#hintCrowded(slot, x, y, t));
+    if (text === undefined) return;
     slot.hintPending = false;
     this.#saveOnboarding(slot);
     this.#hintShown = true;
@@ -1653,7 +1666,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   /** 操作提示在它头顶放不下：左右怎么挪都会碰到按钮、链接、字 */
   #hintCrowded(slot: Slot, x: number, y: number, text: string): boolean {
     const vw = this.#rt?.stage.viewport.visible.width ?? Infinity;
-    return crowdedAbove([...this.#bubbleKeepOff(x, y, undefined, HINT_CLEAR_PX), ...this.#peerBodies(slot, x, y)], x, y, bubbleWidth(text, vw < HINT_NARROW_PX), vw);
+    const width = Math.max(...text.split('\n').map((l) => bubbleWidth(l, vw < HINT_NARROW_PX)));
+    return crowdedAbove([...this.#bubbleKeepOff(x, y, undefined, HINT_CLEAR_PX), ...this.#peerBodies(slot, x, y)], x, y, width, vw);
   }
 
   #introducesItself(slot: Slot): boolean {

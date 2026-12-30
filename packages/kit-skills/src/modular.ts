@@ -367,7 +367,9 @@ export class ModularPet implements PetModule {
     this.#runner.step(this.#pose?.hold === true ? 0 : dt, world, snapshot, prev);
 
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
-    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || choosing ? 'busy' : 'free');
+    // 访客挑着地方，网页滚开把它带出了画：让它照常回来，进了画面再站定
+    const waits = choosing && this.#inView(viewport.visible);
+    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || waits ? 'busy' : 'free');
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
     if (this.#dazed > 0) this.#dazed = mind.expression === 'dizzy' || this.#dazed === DAZED_MAX_SEC ? Math.max(0, this.#dazed - dt) : 0;
@@ -1105,6 +1107,12 @@ export class ModularPet implements PetModule {
       cur = this.#config.character.fallback[cur];
     }
     return false;
+  }
+
+  /** 身子至少有一截露在可见区里 */
+  #inView(vis: Rect2D): boolean {
+    const b = this.getBounds();
+    return b === null || (b.x + b.width > vis.x && b.x < vis.x + vis.width && b.y + b.height > vis.y && b.y < vis.y + vis.height);
   }
 
   /** 身子正动着：在走、在爬、在半空 */

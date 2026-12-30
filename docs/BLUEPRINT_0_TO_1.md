@@ -472,13 +472,17 @@ export interface LocomotionSnapshot {
   readonly roam?: 'exiting' | 'gone' | null | undefined; // 漫游离场进度（第 6.2 节）
   readonly landing?: PetPeerInfo['landing']; // 经 emitState 报给同伴，见 PetPeerInfo.landing
   readonly hanging?: boolean | undefined; // 倒挂在卡片下沿、这会儿只有尾巴搭着：身子摆挂着的姿势（'hang'），不摆贴墙爬的
+  readonly disturbed?: 'groundGone' | 'inTheWay' | null | undefined; // 这一帧身子出了没料到的事：脚下没了，或者躺着的地方要让出来
+  readonly stirring?: { readonly x: number; readonly y: number } | null | undefined; // 大约一秒以后就要自己挪开了，(x, y) 是惹它挪的东西：大脑先看过去一眼，再走就不是没来由地拔腿就跑
+  readonly leavingInSec?: number | null | undefined; // 站着的这儿不能久待：还有多久就得走开。大脑拿它估量值不值得坐下
+  readonly flung?: 'flying' | 'out' | 'peeking' | 'back' | null | undefined; // 被扔了出去、或者脚下没了掉出去，这一趟走到哪一步：飞着、在窗口外面缓着、从出去的那条边探头、正跳回来
 }
 
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
   /** opts.backwards：不转身，脸还朝着原来那边倒着走过去；不支持的实现照常转身走 */
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined }): boolean;
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined; readonly least?: number | undefined }): boolean; // least：真走得成的不到这么远（px）就不动身，返回 false
   navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined }): boolean; // x：站到离这个横坐标最近、站得下的地方（一块台面可能只有几截能站）
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
@@ -593,7 +597,7 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
-  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number } // gaze：冲着哪一点做；挥手、欢呼的背对着它会先转过身来
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined } // gaze：冲着哪一点做，眼睛也看着那儿；挥手、欢呼的和写了 turn 的，背对着它会先转过身来
   | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined; readonly viaOffscreen?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined } // anchorRatio：停在台面的哪一处（0 – 1），缺省中间；x：停在离这个横坐标最近、站得下的地方（有它就不看 anchorRatio）
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
@@ -606,7 +610,8 @@ export type BrainDecision =
  */
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
-  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void; // 漫游入场接上交接包的实时内驱
+  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void; // 漫游入场接上交接包的实时内驱，和走的时候还没消的气
+  receptive?(): boolean; // 这会儿肯不肯应访客的双击去演把戏：没醒透、正晕、正生气的不肯；菜单里点名要的不问。不实现时一律肯
   refreshMemory?(data: unknown, nowMs: number): void; // 记忆在别处变过：换成新的，手上正做的事不打断；不实现时改用 restoreMemory
   serializeMemory(nowMs: number): unknown;
   resetMemory(): void;
@@ -625,6 +630,8 @@ export interface MindAdapter {
     readonly performing?: boolean | undefined;
     /** 访客正开着它的菜单、正替它挑地方（PetWorld.choosing）：别起走开、表演、打招呼的念头，起了身子也不照办 */
     readonly choosing?: boolean | undefined;
+    /** 刚好好演完一出（这一帧才报一次）：收尾时脸上是什么表情，那股得意、害羞再留一会儿 */
+    readonly acted?: string | null | undefined;
   }): {
     readonly decision: BrainDecision | null;
     /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */
@@ -682,6 +689,8 @@ export interface ModularPetConfig {
   readonly skills?: ReadonlyArray<SkillDefinition> | undefined;
   /** 姿态个性化（第 2.5.2 节）：通用姿态按概率换成私有姿态，如 { sleep: [['x-curlSleep', 0.7]] }；每条决策抽一次 */
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
+  /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕；缺省时直接站着晕 */
+  readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
   /** 宠物音色（第 6.3 节），叠加到大脑微音效与技能音效上 */
   readonly voice?: { readonly pitch: number; readonly brightness: number } | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
@@ -1111,7 +1120,10 @@ export interface PageSnapshot {
       readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
       readonly magnify?: boolean | undefined;    // liftRegion 为 null 时：放大镜（原物不动，keepOrigin）照样能把里面的字放大重画
     };
+    readonly covered?: ReadonlyArray<{ readonly x0: number; readonly x1: number; readonly by: Rect2D }> | undefined; // 上沿这会儿让菜单、弹窗、提示盖住的几截：台面还在底下，站在那儿的不算踩空，看一眼再让开
   }>;
+  /** 看得见上沿、宠物自己却不会去站的东西：输入框、视频、几十像素的小按钮、页头下沿、留白区……只有访客亲手放上去才站得住；闲逛、寻路、技能都不看它。形状同 platforms */
+  readonly ledges?: PageSnapshot['platforms'];
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
   readonly occluders: ReadonlyArray<{ readonly id: EntityId; readonly scrollParentId: EntityId | null; readonly rect: Rect2D; readonly borderRadius: number; readonly zOrder: number; readonly alwaysFront: boolean }>;
   readonly avoidZones: ReadonlyArray<{

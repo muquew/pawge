@@ -741,8 +741,9 @@ export class LifeMind implements MindAdapter {
         if (!wasAsleep) this.#petting = PET_LINGER_SEC;
         if (!sore && !midway) {
           this.#react('love', wasAsleep ? 1.5 : PET_LINGER_SEC);
-          // 摸到陶醉，就是和好了：手一离开不又闷起来
+          // 摸到陶醉，就是和好了：手一离开不又闷起来，再轻轻戳一下也不翻旧账、背过身去
           this.#stimuli.annoyance = Math.min(this.#stimuli.annoyance, COOLED);
+          if (!wasAsleep) this.#crossAt = -Infinity;
           // 站着、走着的停下来享受；坐着、读着的不用起来，换一张脸就够了
           if (!wasAsleep && this.#current?.id !== 'petted' && !this.#pending.some((p) => p.id === 'petted') && this.#seat === null && loco.stance === 'grounded') {
             this.#dropNext();
@@ -834,10 +835,7 @@ export class LifeMind implements MindAdapter {
     const d = this.#drives;
     const cross = this.#crossFace();
     this.#waryUntil = Math.max(this.#waryUntil, this.#t + WARY_TAP_SEC);
-    // 摸着摸着又戳一下：软下来的心不算了，要从头哄起
-    this.#soothed = false;
-    this.#petting = 0;
-    this.#strokedAt = this.#t;
+    this.#unsoothe();
     if (this.#t - this.#crossAt < SULK_WITHIN_SEC) {
       this.#crossAt = this.#t;
       bump(this.#stimuli, 'annoyance', 8);
@@ -862,6 +860,13 @@ export class LifeMind implements MindAdapter {
     this.#push({ id: 'tapLook', decision: { type: 'pose', expression: this.#p.shy > 0.7 ? 'shy' : 'curious', gaze: at, ...pose }, hold: sec });
   }
 
+  /** 摸着摸着又戳一下：软下来的心不算了，要从头哄起 */
+  #unsoothe(): void {
+    this.#soothed = false;
+    this.#petting = 0;
+    this.#strokedAt = this.#t;
+  }
+
   /** 被戳恼了：耸肩（怕生的背过身去）。next：等手上这一件做完 */
   #fedUp(next = false): void {
     const shy = this.#p.shy > 0.6;
@@ -884,6 +889,7 @@ export class LifeMind implements MindAdapter {
 
   /** 身子上的事没完又被戳：动作不断，记在账上；戳多了，缓过来先恼一下 */
   #owe(): void {
+    this.#unsoothe();
     bump(this.#stimuli, 'annoyance', 8);
     if (++this.#owed === OWED_POKES) this.#fedUp(true);
   }
@@ -1231,13 +1237,14 @@ export class LifeMind implements MindAdapter {
     }
     // 脚下没了、松手时底下什么也没有，从底边掉了出去：探头张望，跳上来先四下看看这是哪儿，不接着刚才的事做
     if (how === 'fell') {
-      this.#react(flung === 'out' ? 'surprised' : this.#cross ? this.#soreFace() : this.#cooling ? this.#coolingFace : 'curious', 0.3);
+      const mood = this.#cross ? this.#soreFace() : this.#cooling ? this.#coolingFace : 'curious';
+      this.#react(flung === 'out' ? 'surprised' : mood, 0.3);
       this.#current = null;
       this.#seat = null;
       if (flung !== null || this.#settledSec < STEADY_SEC) return;
       this.#landing = null;
       this.#reaction = null;
-      this.#pending.unshift({ id: 'lookAround', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: LOOK_AROUND_SEC }, next: true });
+      this.#pending.unshift({ id: 'lookAround', decision: { type: 'pose', pose: 'look', expression: mood, gaze: null, durationSec: LOOK_AROUND_SEC }, next: true });
       return;
     }
     // 飞出窗口去了：晕是在外面晕完的。探头、跳回来都板着脸，不等利利落落站稳了才想起来晕

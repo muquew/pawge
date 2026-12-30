@@ -492,6 +492,54 @@ describe('LifeMind：晕着、出着窗口的时候哄它', () => {
     expect(new Set(outs.map((r) => r.expression))).toEqual(new Set(['annoyed']));
   });
 
+  it('晕着的时候摸一下、马上又戳它几下：刚才那一下不算哄好，缓过来照样恼', () => {
+    const m = flung(2, 1600);
+    run(m, 0.6, AIR);
+    run(m, 0.6);
+    stroke(m, 0.5);
+    const outs: Out[] = [];
+    for (let i = 0; i < 4; i++) {
+      tap(m);
+      outs.push(...run(m, 0.3));
+    }
+    outs.push(...run(m, 6));
+    expect(does(outs)).toContain('pokedAnnoyed');
+    expect(faces(outs).at(-1)).toBe('annoyed');
+  });
+
+  it('戳恼了又摸到陶醉，再轻轻戳一下：当成平常的一下，抬头看看，不笑着背过身去', () => {
+    const m = met(3, COZY);
+    run(m, 0.5);
+    for (let i = 0; i < 4; i++) {
+      tap(m);
+      run(m, 0.35);
+    }
+    expect(faces(stroke(m, 6)).at(-1)).toBe('love');
+    tap(m);
+    const outs = run(m, 6);
+    expect(does(outs)).toContain('tapLook');
+    expect(does(outs)).not.toContain('sulk');
+    expect(outs[0]?.expression).toBe('surprised');
+  });
+
+  it('正闷着气，让人放到窗口外面：回来一路闷着，不在落地张望的时候好奇一下又闷回去', () => {
+    const m = met(3, COZY);
+    run(m, 0.5);
+    for (let i = 0; i < 4; i++) {
+      tap(m);
+      run(m, 0.42);
+    }
+    for (let i = 0; i < 90 && run(m, 0.5).at(-1)?.expression !== 'x-glum'; i++);
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    run(m, 1, { ...LOCO, stance: 'dragged' });
+    touch(m, { type: 'throwRelease', x: 300, y: 600, vx: 0, vy: 0 });
+    run(m, 0.2, { ...AIR, flung: 'flying' });
+    run(m, 0.6, { ...AIR, x: 1400, flung: 'out', offscreenDurationSec: 1 });
+    const outs = [...run(m, 1, { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 }), ...run(m, 0.4, { ...AIR, flung: 'back' }), ...run(m, 2.5)];
+    expect(does(outs)).toContain('lookAround');
+    expect(faces(outs)).toEqual(['x-glum']);
+  });
+
   it('甩出去了，探着头就让人哄好了：松着脸回来，不一路瞪着、落了地忽然笑', () => {
     const m = flung(4, 1600);
     run(m, 0.2, { ...AIR, flung: 'flying' });

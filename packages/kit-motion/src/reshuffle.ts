@@ -24,6 +24,15 @@ function scrolled(was: PageSnapshot, now: PageSnapshot, parent: EntityId | null)
   return false;
 }
 
+/**
+ * 这一样东西能站的是哪一块：自己挑地方时不算台面、访客放它上去才站得住的（PageSnapshot.ledges），两边记的不是同一块
+ * （浅色的代码框，那边只量了字，这边才是整个框）。前后得拿同一块比，不然什么也没动，看着却像一下到了老远
+ */
+export function footing(page: PageSnapshot, id: EntityId): Platform | null {
+  const p = findPlatform(page, id);
+  return p !== null && p.walkableSegments.length > 0 ? p : page.ledges?.find((q) => q.id === id) ?? p;
+}
+
 /** 网页重新摆过以后，站在 (x, y) 的脚下是什么 */
 export interface Reshuffled {
   /** 原地还站得住：脚下还是原来那块（往旁边挪了、变窄了，没挪出脚底下），或者换上了另一块 */
@@ -39,15 +48,22 @@ export interface Reshuffled {
  */
 export function reshuffled(was: PageSnapshot, now: PageSnapshot, on: EntityId, x: number, y: number | null, far: number): Reshuffled | null {
   if (was.platforms === now.platforms) return null;
-  const from = findPlatform(was, on);
-  const at = findPlatform(now, on) ?? now.ledges?.find((p) => p.id === on);
-  if (!from || !at || at.semantic === 'edge' || at.isFixed) return null;
+  const from = footing(was, on);
+  if (!from || from.semantic === 'edge' || from.isFixed) return null;
+  if (was.viewport.width !== now.viewport.width || was.viewport.height !== now.viewport.height || scrolled(was, now, from.scrollParentId)) return null;
+  const under = (p: Platform): boolean => y !== null && standable(p) && Math.abs(p.rect.y - y) <= SAME_TOP_PX && segmentAt(p, x, 1) >= 0;
+  const at = footing(now, on);
+  // 那块没了（删掉了一条，下面的顶上来）：原地有别的站得住就站那块上，没有的照平常脚下没了算
+  if (!at) {
+    const next = (p: Platform): boolean => p.semantic !== 'edge' && under(p);
+    const to = now.platforms.find(next) ?? now.ledges?.find(next) ?? null;
+    return to && { to, alone: false };
+  }
+  if (at.isFixed) return null;
   const dx = at.rect.x - from.rect.x;
   const dy = at.rect.y - from.rect.y;
   const carried = Math.abs(carryX(x, spanOf(was, from), at, now, 0) - x);
   if (carried + Math.abs(dy) < far) return null;
-  if (was.viewport.width !== now.viewport.width || was.viewport.height !== now.viewport.height || scrolled(was, now, at.scrollParentId)) return null;
-  const under = (p: Platform): boolean => y !== null && standable(p) && Math.abs(p.rect.y - y) <= SAME_TOP_PX && segmentAt(p, x, 1) >= 0;
   if (under(at)) return { to: at, alone: false };
   // 它自己里头的东西不算换上来的：整张卡片往上让了一截，不留在原处、半截插在卡片里
   const here = (p: Platform): boolean => p.id !== on && p.semantic !== 'edge' && !within(p.rect, at.rect) && under(p);

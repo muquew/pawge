@@ -167,6 +167,32 @@ describe('MotionLocomotion：网页重新摆过，脚下那块一帧到了老远
     expect(watch(l, sized(at(-60)), 0.5).at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('col'), y: 200 });
   });
 
+  it('脚下那条删掉了，下一条正好顶上来：站着不动，也不吓一跳', () => {
+    const rowsAt: Sized = { t1: [200, 140, 800, 40], t2: [200, 300, 800, 40], t3: [200, 460, 800, 40], t4: [200, 620, 800, 40] };
+    const l = standing(sized(rowsAt), 't2', 700);
+    const seen = watch(l, sized({ t1: [200, 140, 800, 40], t3: [200, 300, 800, 40], t4: [200, 460, 800, 40] }), 1);
+    expect(seen.every((s) => s.stance === 'grounded' && s.anchorPlatformId === entityId('t3') && Math.abs(s.x - 700) < 2 && s.y === 300)).toBe(true);
+    expect(seen.filter((s) => s.disturbed)).toEqual([]);
+  });
+
+  it('访客放它上去才站得住的框，自己挑地方那边只量了里头的字：放上去就站住，框没动就不当成它走了', () => {
+    const news = platform('news', { x: 490, y: 570, width: 300, height: 68 });
+    const ink = platform('cmd', { x: 553, y: 346, width: 173, height: 20 }, { semantic: 'code', walkableSegments: [] });
+    const box = platform('cmd', { x: 320, y: 321, width: 640, height: 69 }, { semantic: 'code' });
+    const snap: PageSnapshot = { ...createSnapshot({ platforms: [ground, news, ink], ledges: [box] }), scrollY: 0 };
+    const vp = viewportFor(snap);
+    const l = standing(snap, 'news', 640);
+    l.beginDrag(412, 280);
+    for (let i = 0; i < 40; i++) {
+      l.moveDrag(412, 280, 0, 0);
+      l.step(1 / 60, snap, [], vp);
+    }
+    l.releaseDrag(0, 0);
+    const seen = watch(l, snap, 1.5);
+    expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('cmd'), y: 321 });
+    expect(seen.filter((s) => s.disturbed)).toEqual([]);
+  });
+
   describe('没站着的时候卡片换了位置', () => {
     const six: Sized = { a: [100, 200, 260, 120], b: [500, 200, 260, 120], c: [900, 200, 260, 120], d: [100, 500, 260, 120], e: [500, 500, 260, 120], f: [900, 500, 260, 120] };
     const swapped: Sized = { ...six, b: [900, 500, 260, 120], f: [500, 200, 260, 120] };
@@ -190,6 +216,40 @@ describe('MotionLocomotion：网页重新摆过，脚下那块一帧到了老远
       expect(seen.map((s) => s.disturbed).filter(Boolean)).toEqual(['groundGone']);
       expect(hop(x, seen)).toBeLessThan(10);
       expect(dy(y, seen)).toBeLessThan(20);
+    });
+
+    it('挂着的时候边栏一下打开，头顶上还是那张卡片、下沿一样高：接着挂在原处', () => {
+      const wide: Sized = { a: [20, 260, 400, 100], b: [440, 260, 400, 100], c: [860, 260, 400, 100], low: [20, 640, 1240, 100] };
+      const narrow: Sized = { side: [0, 60, 240, 740], a: [260, 260, 320, 100], b: [600, 260, 320, 100], c: [940, 260, 320, 100], low: [260, 640, 1000, 100] };
+      const l = standing(sized(wide), 'b', 760);
+      expect(l.hangUnder(entityId('b'), 720)).toBe(true);
+      watch(l, sized(wide), 5);
+      const { x, y, stance } = l.getState();
+      expect(stance).toBe('climbing');
+      for (const next of [narrow, wide]) {
+        const seen = watch(l, sized(next), 1);
+        expect(seen.every((s) => s.stance === 'climbing' && Math.abs(s.x - x) < 1 && Math.abs(s.y - y) < 1)).toBe(true);
+        expect(seen.filter((s) => s.disturbed)).toEqual([]);
+      }
+    });
+
+    it('甩出去了正探头，对着的那张忽然去了别处：在原处缩回去，换个地方再探，不带着脑袋沿窗口边滑过去', () => {
+      const l = standing(sized(six), 'c', 1030);
+      const snap = sized(six);
+      const vp = viewportFor(snap);
+      l.beginDrag(1030, 170);
+      l.step(1 / 60, snap, [], vp);
+      l.releaseDrag(2600, -200);
+      expect(runUntil(l, snap, vp, (s) => s.flung === 'peeking', { maxSec: 12 }).ok).toBe(true);
+      watch(l, snap, 0.5);
+      const { y } = l.getState();
+      const other = y > 350 ? 200 : 500;
+      const moved = sized(Object.fromEntries(Object.entries(six).map(([id, [x, top, w, h]]) => [id, [x, x === 900 ? (top === y ? other : 680) : top, w, h] as const])));
+      const seen = watch(l, moved, 12);
+      const out = seen.findIndex((s) => s.flung === 'out');
+      expect(out).toBeGreaterThan(3);
+      expect(seen.slice(0, out).every((s) => s.y === y)).toBe(true);
+      expect(seen.at(-1)?.stance).toBe('grounded');
     });
 
     it('爬着卡片的侧边：那条侧边挪开了，就抓空了掉下去', () => {

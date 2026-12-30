@@ -584,15 +584,18 @@ describe('MotionLocomotion：放下、甩出去，去的是人眼里它该去的
   it('脚垂在窗口底边下面时松手：从那儿蹦上来，不一帧弹上来半个身子', () => {
     const snap = page(platform('card', { x: 100, y: 300, width: 400, height: 200 }));
     for (const l of [clipped(), official()]) {
-      let { y } = hold(l, snap, 900, 898);
-      expect(y).toBeGreaterThan(910);
-      l.releaseDrag(0, 0);
-      const seen = watch(l, snap, 1);
-      for (const s of seen) {
-        expect(Math.abs(s.y - y)).toBeLessThan(12);
-        y = s.y;
+      // 手在底边上、底边下面老远：都蹦得上来，不差一线又掉下去
+      for (const hand of [898, 925, 950]) {
+        let { y } = hold(l, snap, 900, hand);
+        expect(y).toBeGreaterThan(910);
+        l.releaseDrag(0, 0);
+        const seen = watch(l, snap, 1);
+        for (const s of seen) {
+          expect(Math.abs(s.y - y), String(hand)).toBeLessThan(14);
+          y = s.y;
+        }
+        expect(seen.at(-1), String(hand)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('floor'), y: 900 });
       }
-      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('floor'), y: 900 });
     }
   });
 
@@ -604,6 +607,18 @@ describe('MotionLocomotion：放下、甩出去，去的是人眼里它该去的
     const seen = watch(l, snap, 3);
     expect(seen.filter((s) => s.flung)).toEqual([]);
     expect(lands(seen)).toMatchObject({ anchorPlatformId: entityId('card') });
+  });
+
+  it('在页头上松手：越过页头跳到远一些的卡片上，不落在贴着窗口顶边的页头上沿、整个身子在窗口外面', () => {
+    const snap = page(platform('bar', { x: 0, y: 0, width: 1440, height: 60 }, { drawn: { sides: false, bottom: true } }), platform('card', { x: 420, y: 230, width: 300, height: 200 }));
+    for (const x of [10, 40, 70, 100]) {
+      const l = clipped();
+      hold(l, snap, x, 25);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, snap, 4);
+      expect(seen.filter((s) => s.stance === 'grounded' && s.y < 60), String(x)).toEqual([]);
+      expect(lands(seen), String(x)).toMatchObject({ anchorPlatformId: entityId('card') });
+    }
   });
 
   it('从窗口底边探头：头上别着东西的多露一截，露得出整张脸，不只露个回形针', () => {

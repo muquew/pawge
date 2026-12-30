@@ -424,6 +424,8 @@ export class LifeMind implements MindAdapter {
   #stirAt = -Infinity;
   /** 上一次站着四下张望是什么时候 */
   #lookedAt = -Infinity;
+  /** 访客把它放在哪儿了：松手、还没落稳是 'falling'；落稳了是脚下那块；自己离开了、又被拎起来了是 null */
+  #putOn: EntityId | 'falling' | null = null;
   /** 上一次脚还没沾地的时刻 */
   #airborneAt = -Infinity;
   /** 最近几回被网页折腾是什么时候 */
@@ -756,6 +758,7 @@ export class LifeMind implements MindAdapter {
         this.#petting = 0;
         this.#landing = null;
         this.#grabbedAt = this.#t;
+        this.#putOn = null;
         this.#waryUntil = this.#t + WARY_SEC;
         this.#dropNext();
         this.#reaction = null;
@@ -764,6 +767,7 @@ export class LifeMind implements MindAdapter {
       case 'throwRelease': {
         const speed = Math.hypot(event.vx, event.vy);
         this.#letGoAt = { x: loco.x, y: loco.y };
+        this.#putOn = 'falling';
         this.#held = false;
         this.#waryUntil = this.#t + WARY_SEC;
         if (speed >= HARD_THROW_SPEED) {
@@ -774,6 +778,7 @@ export class LifeMind implements MindAdapter {
           // 气得久一点：晕完了、收拾好了，脸上还看得出来
           bump(this.#stimuli, 'annoyance', 70);
           this.#landing = 'dizzy';
+          this.#putOn = null;
         } else if (speed >= GENTLE_RELEASE_SPEED) this.#landing = 'bumped';
         else {
           bump(this.#stimuli, 'arousal', -10);
@@ -953,6 +958,11 @@ export class LifeMind implements MindAdapter {
     this.#held = loco.stance === 'dragged';
     if (this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'look') this.#lookedAt = this.#t;
     if (loco.stance !== 'grounded') this.#airborneAt = this.#t;
+    if (this.#putOn === 'falling') {
+      // 掉出了画面、自己回来的，站哪儿是它自己挑的
+      if (loco.flung != null) this.#putOn = null;
+      else if (loco.stance === 'grounded') this.#putOn = loco.anchorPlatformId;
+    } else if (this.#putOn !== null && loco.anchorPlatformId !== this.#putOn) this.#putOn = null;
     if (this.#held && Math.hypot(loco.vx, loco.vy) > SHAKEN_SPEED) this.#shakenAt = this.#t;
     if (this.#owed > 0 && !this.#recovering()) this.#owed = 0;
     this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);
@@ -1915,6 +1925,7 @@ export class LifeMind implements MindAdapter {
       cross: this.#cross,
       seated: this.#seat?.cur.decision.type === 'pose' ? this.#seat.cur.decision.pose : null,
       sinceLook: this.#t - this.#lookedAt,
+      placed: this.#putOn !== null,
       explore: this.#explore,
       random: this.#random,
       bodyRect,

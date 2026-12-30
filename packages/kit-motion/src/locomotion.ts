@@ -4060,10 +4060,13 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /** 弹出来盖住这块台面 x 处的那样东西（菜单、浮窗、提示）：台面还在底下。套着这块台面的外框不算 */
-  #lidOver(anchor: Platform, x: number): { readonly id: EntityId; readonly rect: Rect2D } | null {
+  #lidOver(anchor: Platform, x: number): { readonly rect: Rect2D } | null {
     const page = this.#page;
     if (!page || anchor.semantic === 'edge') return null;
     const { rect: r } = anchor;
+    const on = anchor.covered?.find((c) => x >= c.x0 - 1 && x <= c.x1 + 1);
+    // 整个窗口都换成了别的：原来的卡片算没了，照那上面新的来
+    if (on) return fills(on.by, page.viewport) ? null : { rect: on.by };
     const own = page.occluders.find((o) => o.id === anchor.id)?.zOrder;
     return page.occluders.find(({ id, rect: o, zOrder }) =>
       id !== anchor.id && o.x <= x && o.x + o.width >= x && o.y < r.y - 2 && o.y + o.height > r.y + 2 &&
@@ -4106,8 +4109,8 @@ export class MotionLocomotion implements LocomotionAdapter {
         return true;
       }
     }
-    // 换一块台面：不跳到这个菜单自己的上沿去，它说收就收
-    if (x === null || far >= this.#h() * LID_LEAP) return this.#moveAway({ ...snap, platforms: snap.platforms.filter((p) => p.id !== over.id) }, vp);
+    // 换一块台面：不跳到这个菜单自己的上沿、它里面的东西上去，它说收就收
+    if (x === null || far >= this.#h() * LID_LEAP) return this.#moveAway({ ...snap, platforms: snap.platforms.filter(({ rect: q }) => q.x < lid.x - 1 || q.y < lid.y - 1 || q.x + q.width > lid.x + lid.width + 1 || q.y + q.height > lid.y + lid.height + 1) }, vp);
     this.#nav = { kind: 'point', x, speed: this.#p.runSpeedPx };
     return false;
   }
@@ -5773,6 +5776,11 @@ function sameZones(a: PageSnapshot['avoidZones'], b: PageSnapshot['avoidZones'])
     const q = b[i]?.rect;
     return q !== undefined && p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height;
   }));
+}
+
+/** 把整个窗口都盖住的一层（铺满屏幕的菜单、看大图、换上来的一整页） */
+function fills(r: Rect2D, vp: { readonly width: number; readonly height: number }): boolean {
+  return r.width >= vp.width * 0.9 && r.height >= vp.height * 0.9;
 }
 
 function inView(x: number, y: number, vis: Rect2D): boolean {

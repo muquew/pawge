@@ -429,4 +429,28 @@ describe('LifeMind：扔出去、放下来', () => {
     expect(does(outs)).toContain('putDown');
     expect(does(outs)).not.toContain('notice');
   });
+
+  it('访客亲手放进留白区的留下；自己走开了再进去、别的回避区，照样几秒内离开', () => {
+    const card = entityId('card');
+    const page = (reason: 'keepClear' | 'input') => createSnapshot({ avoidZones: [{ id: entityId('zone'), rect: { x: 200, y: 500, width: 200, height: 300 }, reason }] });
+    const on: LocomotionSnapshot = { ...LOCO, x: 300, y: 600, anchorPlatformId: card };
+    const leaves = (m: LifeMind, reason: 'keepClear' | 'input'): boolean => run(m, 14, on, page(reason)).some((r) => r.inspect.intent === 'evadeAvoidZone');
+    const put = (seed: number): LifeMind => {
+      const m = met(seed);
+      run(m, 5);
+      touch(m, { type: 'grabStart', x: 300, y: 800 });
+      run(m, 1, { ...LOCO, stance: 'dragged', y: 590, anchorPlatformId: null });
+      touch(m, { type: 'throwRelease', x: 300, y: 590, vx: 0, vy: 0 }, { ...LOCO, stance: 'dragged', y: 590, anchorPlatformId: null });
+      run(m, 0.2, { ...AIR, y: 595, anchorPlatformId: null });
+      return m;
+    };
+    for (let seed = 1; seed <= 6; seed++) {
+      expect(leaves(put(seed), 'keepClear'), `第 ${String(seed)} 回`).toBe(false);
+      expect(leaves(put(seed), 'input'), `第 ${String(seed)} 回，输入框`).toBe(true);
+      const m = put(seed);
+      run(m, 1, on);
+      run(m, 1);
+      expect(leaves(m, 'keepClear'), `第 ${String(seed)} 回，走开又回来`).toBe(true);
+    }
+  });
 });

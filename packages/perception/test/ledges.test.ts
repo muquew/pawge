@@ -105,7 +105,7 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     expect(privacyViolations(s)).toEqual([]);
   });
 
-  it('只有字的、透明的、看不见的、敏感的、作者不让站的都不给；外框已经能站的，里面贴着上沿的输入框不重复给', async () => {
+  it('只有字的、透明的、看不见的、敏感区里不是输入框的、作者不让站的都不给；外框已经能站的，里面贴着上沿的输入框不重复给', async () => {
     const not: Record<string, string> = {
       para: '<p id="para" style="margin:0;width:150px">Some words</p>',
       title: '<h2 id="title" style="margin:0;font-size:22px">Title</h2>',
@@ -113,11 +113,7 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
       cancel: '<button id="cancel" style="width:90px;height:36px;border:0;background:none">Cancel</button>',
       logo: `<img id="logo" src="${LOGO}" style="display:block;width:120px;height:80px">`,
       bare: '<input id="bare" style="width:120px;height:30px;border:0;outline:0;background:none">',
-      password: '<input id="password" type="password" style="width:120px;height:30px">',
-      cc: '<input id="cc" autocomplete="cc-number" style="width:120px;height:30px">',
-      inner: '<div data-pawge-sensitive><input id="inner" style="width:120px;height:30px"></div>',
-      kept: '<div data-pawge-avoid style="width:140px;height:40px"><input id="kept" style="width:120px;height:30px"></div>',
-      keep: '<div id="keep" data-pawge-avoid style="width:140px;height:40px;background:#ddd"></div>',
+      secret: '<div id="secret" data-pawge-sensitive style="width:140px;height:60px;background:#ddd"><b id="balance" style="display:block;width:60px;height:24px;background:#bbf7d0">1</b></div>',
       never: `<div id="never" data-pawge-perch="never" style="width:44px;height:30px;background:#ccc"></div>`,
       gone: '<div id="gone" style="width:44px;height:30px;background:#ccc;opacity:0"></div>',
       hidden: '<div id="hidden" style="width:44px;height:30px;background:#ccc;visibility:hidden"></div>',
@@ -138,6 +134,153 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     for (const id of Object.keys(not)) if (id !== 'control') expect(ledge(id), id).toBeUndefined();
     const ids = r.p.getSnapshot().ledges?.map((q) => q.id) ?? [];
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('密码、银行卡、验证码、敏感区里的输入框：上沿和别的输入框一样给，只有几何；照旧是敏感回避区，从不读里面的内容', async () => {
+    const fields: Record<string, string> = {
+      mail: '<input id="mail" type="email" style="width:160px;height:34px" value="a">',
+      password: '<input id="password" type="password" style="width:160px;height:34px" value="hunter2">',
+      cc: '<input id="cc" autocomplete="cc-number" style="width:160px;height:34px" value="4111">',
+      otp: '<form><input id="otp" inputmode="numeric" name="otp-code" style="width:160px;height:34px" value="123456"></form>',
+      inner: '<form data-pawge-sensitive><input id="inner" style="width:160px;height:34px" value="b"></form>',
+    };
+    shelf(fields);
+    const real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (!real) throw new Error('no value');
+    let reads = 0;
+    Object.defineProperty(HTMLInputElement.prototype, 'value', { ...real, get: () => (reads++, '') });
+    try {
+      r = rig();
+      const ids = Object.keys(fields);
+      const s = await r.until(() => ids.every((id) => width(ledge(id)) > 140), 6000).catch((err: unknown) => {
+        throw new Error(`没给：${ids.filter((id) => !ledge(id)).join('、')}`, { cause: err });
+      });
+      const plain = ledge('mail');
+      for (const id of ids) {
+        // 除了位置和 id，和普通输入框分不出来
+        expect({ ...ledge(id), id: 0, rect: 0, walkableSegments: 0 }, id).toEqual({ ...plain, id: 0, rect: 0, walkableSegments: 0 });
+        expect(ledge(id), id).toMatchObject({ semantic: 'control', hostCue: null, effectOffset: null, domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null } });
+        expect(platform(id), id).toBeUndefined();
+        expect(s.avoidZones.find((z) => z.id === r?.idOf($(`#${id}`)))?.reason, id).toBe(id === 'mail' ? 'input' : 'sensitiveInput');
+      }
+      expect(reads).toBe(0);
+      expect(privacyViolations(s)).toEqual([]);
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, 'value', real);
+    }
+  });
+
+  it('留白区 [data-pawge-avoid] 和里面的按钮、海报、标签：访客放得上去；它自己照旧不去，里面的字、别的都不另外记', async () => {
+    const inside = (n: string): string => `
+      <h2 style="margin:0">Big title</h2><p style="margin:0 0 30px">Some words</p>
+      <a class="go" href="#x" style="display:inline-block;width:220px;height:48px;margin:0 30px 30px 0;border-radius:24px;background:#111;color:#fff">Download ${n}</a>
+      <button class="mini" style="width:40px;height:40px;border:1px solid #888;border-radius:50%;background:#fff">›</button>
+      <img class="art" src="${PHOTO}" style="display:block;width:160px;height:100px">
+      <div class="card" style="${CARD};margin-top:30px"><input class="field" style="margin:20px;width:120px;height:30px"></div>`;
+    fixture(`<section id="keep" data-pawge-avoid style="margin:20px;width:340px;padding:10px;background:#eef2f7">${inside('a')}</section>`);
+    r = rig();
+    const names = ['go', 'mini', 'art', 'card', 'field'];
+    const of = (sel: string): Ledge | undefined => r?.p.getSnapshot().ledges?.find((q) => q.id === r?.idOf($(sel)));
+    const s = await r.until(() => width(ledge('keep')) > 300 && names.every((n) => width(of(`.${n}`)) > 20), 6000).catch((err: unknown) => {
+      throw new Error(`没给：${names.filter((n) => !of(`.${n}`)).join('、')}`, { cause: err });
+    });
+    await r.settle(300);
+    const known = new Set([...document.querySelectorAll('#keep, #keep *')].map((el) => r?.idOf(el)).filter((id) => id !== undefined));
+    const on = (ids: ReadonlyArray<{ readonly id: unknown }>): number => ids.filter((q) => known.has(q.id as Ledge['id'])).length;
+    const now = r.p.getSnapshot();
+    expect(on(now.platforms)).toBe(0);
+    expect(on(now.occluders)).toBe(0);
+    expect(now.walls.filter((w) => w.platformId !== undefined && known.has(w.platformId))).toEqual([]);
+    expect(now.bareText).toEqual([]);
+    // 回避区还是那一整块；里面的输入框另外记着，焦点进去时宠物照样让开
+    expect(s.avoidZones.map((z) => [z.id, z.reason])).toEqual([[r.idOf($('#keep')), 'keepClear'], [r.idOf($('.field')), 'input']]);
+    // 里面后来添的、改过的也认
+    $('.mini').remove();
+    $('.go').insertAdjacentHTML('afterend', '<button class="late" style="width:90px;height:40px;border:0;background:#0a7">New</button>');
+    await r.until(() => width(of('.late')) > 60);
+    // 去掉标记，里面的就是平常的台面了
+    $('#keep').removeAttribute('data-pawge-avoid');
+    await r.until(() => (r?.platformOf($('.go'))?.walkableSegments.length ?? 0) === 1 && of('.go') === undefined, 6000);
+  });
+
+  it('留白区写在吸顶的工具条上、写在没有大小的外壳上：里面的按钮照样放得上去，也照样不当台面', async () => {
+    fixture(`
+      <div id="bar" data-pawge-avoid style="position:sticky;top:0;height:120px;padding:50px 20px 0"><button id="act" style="width:120px;height:40px;border:0;background:#111;color:#fff">Save</button></div>
+      <div data-pawge-avoid style="display:contents"><button id="bare" style="margin:70px 20px;width:120px;height:40px;border:0;background:#111;color:#fff">Go</button></div>
+      <div style="height:2000px"></div>`);
+    r = rig();
+    await r.until(() => width(ledge('act')) > 90 && width(ledge('bare')) > 90);
+    expect(platform('act')).toBeUndefined();
+    expect(platform('bare')).toBeUndefined();
+    window.scrollTo(0, 60);
+    await r.settle(600);
+    expect(width(ledge('act'))).toBeGreaterThan(90);
+    expect(ledge('act')?.rect.y).toBeCloseTo(rectOf($('#act')).y, 0);
+  });
+
+  it('外面刚写上 [data-pawge-avoid]：访客放得上去的那几样一帧都不丢，台面撤掉', async () => {
+    fixture(`<section id="keep" style="margin:20px;width:340px;padding:10px"><button id="mini" style="width:44px;height:28px;border:0;background:#1f6feb">+</button><div id="card" style="${CARD};margin-top:40px"></div></section>`);
+    r = rig();
+    await r.until(() => width(ledge('mini')) > 0 && platform('card')?.walkableSegments.length === 1);
+    $('#keep').setAttribute('data-pawge-avoid', '');
+    let lost = 0;
+    for (let i = 0; i < 50; i++) {
+      await r.settle(16);
+      if (width(ledge('mini')) === 0) lost++;
+    }
+    expect(lost).toBe(0);
+    expect(platform('card')).toBeUndefined();
+    expect(width(ledge('card'))).toBeGreaterThan(150);
+  });
+
+  it('浏览器自己画的进度条、刻度条、音频条：样式里看不出框，按种类认；自己不去站', async () => {
+    shelf({
+      prog: '<progress id="prog" value="60" max="100" style="display:block;width:200px"></progress>',
+      busy: '<progress id="busy" style="display:block;width:120px"></progress>',
+      gauge: '<meter id="gauge" value="0.6" style="display:block;width:120px"></meter>',
+      sound: '<audio id="sound" controls style="display:block;width:240px"></audio>',
+      silent: '<audio id="silent" style="display:block;width:240px;height:54px"></audio>',
+      over: '<div style="position:relative"><progress id="over" value="1" style="display:block;width:120px"></progress><div style="position:absolute;inset:-20px 0;background:#fff"></div></div>',
+      ctrl: '<input id="ctrl" style="width:120px;height:30px">',
+    });
+    r = rig();
+    const ids = ['prog', 'busy', 'gauge', 'sound', 'ctrl'];
+    await r.until(() => ids.every((id) => width(ledge(id)) > 60), 6000).catch((err: unknown) => {
+      throw new Error(`没给：${ids.filter((id) => !ledge(id)).join('、')}`, { cause: err });
+    });
+    await r.settle(400);
+    for (const id of ids) {
+      expect(ledge(id)?.semantic, id).toBe('control');
+      expect(platform(id)?.walkableSegments ?? [], id).toEqual([]);
+      expect(ledge(id)?.rect.y, id).toBeCloseTo(rectOf($(`#${id}`)).y, 0);
+    }
+    expect(width(ledge('prog'))).toBeGreaterThan(180);
+    for (const id of ['silent', 'over']) expect(ledge(id), id).toBeUndefined();
+  });
+
+  it('访客放着宠物的小按钮让弹出来的菜单整个盖住：还在，说得出是盖住了、盖着它的是哪一块；收起来马上接上', async () => {
+    fixture(`<input id="field" style="position:absolute;left:40px;top:200px;width:100px;height:36px">
+      <div id="menu" style="display:none;position:fixed;left:20px;top:120px;width:140px;height:300px;background:#fff;border:1px solid #ccc;z-index:3">menu</div>`);
+    r = rig();
+    await r.until(() => width(ledge('field')) > 90);
+    const x = 90;
+    const has = (list: ReadonlyArray<readonly [number, number]> | undefined): boolean => list?.some(([a, b]) => a <= x && x <= b) === true;
+    let gap = 0;
+    const watch = async (until: () => boolean): Promise<void> => {
+      for (let i = 0; i < 200 && !until(); i++) {
+        await r?.settle(16);
+        const q = ledge('field');
+        if (!has(q?.walkableSegments) && !has(q?.covered?.map((c) => [c.x0, c.x1]))) gap++;
+      }
+      expect(until()).toBe(true);
+    };
+    $('#menu').style.display = 'block';
+    await watch(() => ledge('field')?.walkableSegments.length === 0);
+    expect(ledge('field')?.covered?.[0]?.by).toMatchObject({ x: 20, y: 120, width: 142, height: 302 });
+    $('#menu').style.display = 'none';
+    await watch(() => width(ledge('field')) > 90);
+    expect(ledge('field')?.covered).toBeUndefined();
+    expect(gap).toBe(0);
   });
 
   it('占了大半个窗口的编辑器不给；一行高的评论框给', async () => {
@@ -193,7 +336,7 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     for (const id of ['field', 'mini']) expect(c.ledges?.find((q) => q.id === r?.idOf($(`#${id}`)))?.rect.y, id).toBeCloseTo(rectOf($(`#${id}`)).y, 0);
   });
 
-  it('弹出来的菜单盖住上沿就不给，盖住一半只给露着的一半；收起来又给', async () => {
+  it('弹出来的菜单盖住上沿就一截能站的都没有，盖住一半只给露着的一半；收起来又给', async () => {
     fixture(`
       <input id="field" style="position:absolute;left:40px;top:100px;width:200px;height:36px">
       <iframe id="frame" title="Map" srcdoc="<body>map" style="position:absolute;left:40px;top:300px;width:200px;height:120px;border:0"></iframe>
@@ -203,7 +346,7 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     const both = (): boolean => width(ledge('field')) > 190 && width(ledge('frame')) > 190;
     await r.until(both);
     $('#menu').style.display = 'block';
-    await r.until(() => ledge('field') === undefined && ledge('frame') === undefined);
+    await r.until(() => width(ledge('field')) === 0 && width(ledge('frame')) === 0);
     $('#menu').style.width = '120px';
     await r.until(() => Math.abs(width(ledge('field')) - 98) < 8 && Math.abs(width(ledge('frame')) - 98) < 8);
     expect(ledge('field')?.walkableSegments[0]?.[0]).toBeGreaterThan(136);

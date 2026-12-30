@@ -29,6 +29,8 @@ export interface IntentContext {
   readonly seated?: string | null | undefined;
   /** 离上一次站着四下张望过了多久（秒） */
   readonly sinceLook?: number | undefined;
+  /** 脚下这儿是访客亲手放它上来的，放下以后还没离开过 */
+  readonly placed?: boolean | undefined;
   readonly explore: ExploreMemory;
   readonly random: () => number;
   /** 宠物身体框（脚底中心原点） */
@@ -171,7 +173,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     id: 'evadeAvoidZone',
     score: (ctx) => {
       const body = ctx.bodyRect(ctx.loco.x, ctx.loco.y);
-      return ctx.snapshot.avoidZones.some((z) => overlaps(body, z.rect)) ? 1.2 : 0;
+      // 留白区是叫它自己别来；访客亲手放上去的留下，不放上去几秒就跑
+      return ctx.snapshot.avoidZones.some((z) => !(z.reason === 'keepClear' && ctx.placed === true) && overlaps(body, z.rect)) ? 1.2 : 0;
     },
     decide: (ctx) => {
       const target = ctx.pickInterestingPlatform({ anywhere: true });

@@ -145,3 +145,12 @@ export const BAR_HEADROOM_PX = 96;
 export const ROUTE_MERGE_MS = 1500;
 /** 地址变了以后这么久以内换上来的内容，换几回都是那一次的（先摆个占位的骨架，数据到了再换成真的） */
 export const ROUTE_CONTENT_MS = 5000;
+/**
+ * 台面自己在动（悬停浮起、按下沉、整块滑进来）时一帧帧跟着量，所有正在动的加起来每帧最多量这么多回位置，轮着来；
+ * 一段过渡、动画最多跟这么久，再长的（跑马灯）等它停下再重测
+ */
+export const FOLLOW_READS = 8;
+export const FOLLOW_MAX_MS = 2000;
+/** 鼠标、手指点下去、松开、移上来、移开之后这么久里，每帧看一眼那儿能站的（最多这么多个）挪没挪：:hover、:active 没写过渡时什么信号都没有 */
+export const POKE_MS = 100;
+export const POKE_READS = 4;

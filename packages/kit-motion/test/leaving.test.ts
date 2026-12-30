@@ -1,4 +1,4 @@
-import type { LocomotionSnapshot, PageSnapshot, PetPeerInfo } from '@pawge/contracts';
+import type { LocomotionSnapshot, PageSnapshot, PetPeerInfo, Rect2D } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
@@ -176,6 +176,54 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     const seen = watch(l, menuOver(210, 780), 6);
     expect(seen[seen.findIndex(moves)]?.t).toBeLessThan(0.7);
     expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('other') });
+  });
+
+  /** 感知说脚下这几截让什么盖住了（fixed 的菜单不在 occluders 里）。lids：[从, 到, 盖着它的框] */
+  const covered = (lids: ReadonlyArray<readonly [number, number, Rect2D]>, more: Platform[] = []): PageSnapshot => {
+    const cuts = lids.map(([x0, x1, by]) => ({ x0, x1, by }));
+    const left: Array<[number, number]> = [];
+    let from = 200;
+    for (const { x0, x1 } of cuts) {
+      if (x0 > from) left.push([from, x0]);
+      from = x1;
+    }
+    if (from < 1000) left.push([from, 1000]);
+    return { ...boxed, platforms: [ground, { ...card, walkableSegments: left, covered: cuts }, ...more] };
+  };
+
+  it('fixed 的菜单：一样看一眼就让开；收起来的那一下不掉', () => {
+    const menu = { x: 520, y: 120, width: 200, height: 420 };
+    const l = official();
+    standing(l, boxed, 'card', 600);
+    const seen = watch(l, covered([[520, 720, menu]], [platform('menu', menu, { semantic: 'text' })]), 5);
+    expect(seen.every((s) => s.y <= 400.5)).toBe(true);
+    expect(seen.filter((s) => s.t > 1.05).every((s) => s.x < 500 || s.x > 740)).toBe(true);
+    expect(seen.at(-1)?.anchorPlatformId).toBe(entityId('card'));
+
+    const k = official();
+    standing(k, boxed, 'card', 600);
+    const blink = watch(k, (t) => (t < 0.25 ? covered([[520, 720, menu]]) : boxed), 3);
+    expect(blink.every((s) => s.stance === 'grounded' && Math.abs(s.x - 600) < 1)).toBe(true);
+  });
+
+  it('自己画的弹窗：挡在板子前面的让到旁边（隔着那层灰还看得见的上沿照样站），不掉出窗口', () => {
+    const panel = { x: 480, y: 200, width: 320, height: 380 };
+    const modal = covered([[480, 800, panel]], [platform('panel', panel), platform('ok', { x: 500, y: 300, width: 280, height: 50 }, { semantic: 'control' })]);
+    const l = official();
+    standing(l, boxed, 'card', 560);
+    const seen = watch(l, modal, 5);
+    expect(seen.some((s) => s.stirring), '先看一眼').toBe(true);
+    expect(seen.filter((s) => s.t > 1.05).every((s) => s.x < 460 || s.x > 820)).toBe(true);
+    expect(seen.every((s) => s.y <= 400.5)).toBe(true);
+    expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+  });
+
+  it('铺满整个窗口的一层盖了上来：不站在看不见的卡片上，到新的那一页上去', () => {
+    const { width, height } = boxed.viewport;
+    const l = official();
+    standing(l, boxed, 'card', 560);
+    const seen = watch(l, covered([[200, 1000, { x: 0, y: 0, width, height }]], [platform('new', { x: 300, y: 560, width: 600, height: 120 })]), 8);
+    expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('new') });
   });
 
   it('盖着脚下的菜单收起来了，上沿晚几帧才量回来：站着不掉', () => {

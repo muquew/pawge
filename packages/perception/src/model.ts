@@ -1,6 +1,6 @@
 import type { EntityId, PageSnapshot, PlatformMaterial, PlatformSemantic, Rect2D } from '@pawge/contracts';
 import { MIN_SEGMENT_PX, WIDGET_CORNER_PX } from './constants.js';
-import type { EdgeRuns, ProbeProgress, VisibleEdges } from './edges.js';
+import type { EdgeRuns, Lid, ProbeProgress, VisibleEdges } from './edges.js';
 
 type AvoidReason = PageSnapshot['avoidZones'][number]['reason'];
 type DomCaps = PageSnapshot['platforms'][number]['domCapabilities'];
@@ -123,6 +123,8 @@ export interface LedgeLook {
 export interface Ledge extends LedgeLook {
   /** 上沿哪几段看得见；null 表示还没核对过 */
   edges: EdgeRuns | null;
+  /** 先前看得见、这会儿让别的东西盖住了的几截 */
+  lids: ReadonlyArray<Lid>;
   stale: boolean;
   /** 上一次核对的时刻，0 是一次都没轮到 */
   at: number;

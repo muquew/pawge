@@ -1,13 +1,12 @@
 // @ts-check
 /**
- * 渲染门面图（docs/BRAND.md 第 7 节）：README 头图与 GitHub 社交预览（中英、深浅）、架构图（中英、深浅）、Pet Studio 截图。
- * 头图右边是一扇浏览器窗口，里面是短片布景里的两张卡片（用与短片相同的字体和样式排出来，文字清晰），
+ * 渲染门面图（docs/BRAND.md 第 7 节）：GitHub 社交预览（中英）、架构图（中英、深浅）、Pet Studio 截图。README 的动图见 render-readme.mjs。
+ * 社交预览右边是一扇浏览器窗口，里面是一页文章上的两张卡片，
  * 变色龙站在黄色卡片上，舌头射向“收藏”按钮；窗口顶上站着书签精灵。两只宠物都由 Studio 立绘页 portrait.html 用真实躯体后端画出：
  * 变色龙按原生像素渲染、整数倍显示（image-rendering: pixelated），不缩放、不发糊。
- * 先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`（Studio 截图之外的静帧都出自那里），
- * 另需 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
+ * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
  * 字体与官网相同：拉丁 Bricolage Grotesque，中文得意黑（docs/SITE_DESIGN.md）。
- * 中文正文：与 render-film.mjs 一样，设 `PAWGE_FILM_SANS_ZH=<Noto Sans SC 可变字体路径>` 时用它顶替苹方，
+ * 中文正文：与 render-readme.mjs 一样，设 `PAWGE_FILM_SANS_ZH=<Noto Sans SC 可变字体路径>` 时用它顶替苹方，
  * 否则 Linux 上只有点阵黑体和伪粗体，中文发糊发重。
  */
 import { createServer } from 'node:http';
@@ -56,7 +55,6 @@ function css(theme, lang) {
   .hl::before{content:"";position:absolute;z-index:-1;inset:${lang === 'zh' ? '.1em .34em .02em -.05em' : '.1em -.08em .02em -.06em'};border-radius:.06em .12em .08em .14em;background:${c.mark};transform:skewX(-9deg) rotate(-1.3deg)}
   .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
   .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
-  .chip b{font-weight:500;color:${c.ink3}}
   .win{position:absolute;overflow:hidden;border-radius:16px;background:#ffffff;box-shadow:0 0 0 1.5px ${c.ink},8px 8px 0 1.5px ${c.lift}}
   .win .bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#f4f3f0;border-bottom:1.5px solid #16130f}
   .win .bar i{width:10px;height:10px;border-radius:50%;background:#d6cfc2}
@@ -74,41 +72,29 @@ function css(theme, lang) {
   .shadow{border-radius:50%;background:rgba(22,19,15,.5)}`;
 }
 
-const COPY = {
-  en: {
-    head: 'Keep a <span class="hl">pet</span><br>on your page.',
-    size: 88,
-    sub: 'A little pet walks your headings, naps on your cards and plays with what it finds. When it leaves, the page is exactly as it was.',
-    card: ['Enjoyed this?', 'Save it and pick up right here next time.', 'Save'],
-    nook: ['Reading nook', 'A window, a cup of tea, a book.'],
-  },
-  zh: {
-    head: '给网页，<br>养只<span class="hl">宠物。</span>',
-    size: 106,
-    sub: '它在标题上散步，在卡片上打盹，兴致来了和页面玩一会儿。走的时候，页面原样还你。',
-    card: ['喜欢这篇？', '收藏起来，下次从这里接着读。', '收藏'],
-    nook: ['阅读角', '窗边，一杯茶，一本书。'],
-  },
-};
 /**
- * 社交预览的左栏：转发链接的人多半没听说过 Pawge，所以用官网首屏的标语和那句说明，最下面写官网地址，不写安装命令。
+ * 社交预览：转发链接的人多半没听说过 Pawge，所以左边用官网首屏的标语和那句说明，最下面写官网地址，不写安装命令。
  * 官网的说法改了（apps/site/src/pages/[lang]/index.astro），这里跟着改、重跑
  */
-const CARD = {
+const COPY = {
   en: {
     head: 'Keep a <span class="hl">pet</span><br>in your browser.',
     size: 72,
     sub: 'Pawge is a browser extension that puts a small pet on the page you’re reading.',
+    card: ['Enjoyed this?', 'Save it and pick up right here next time.', 'Save'],
+    nook: ['Reading nook', 'A window, a cup of tea, a book.'],
   },
   zh: {
     head: '在网页上<br>养只<span class="hl">宠物。</span>',
     size: 106,
     sub: 'Pawge 是个浏览器扩展（插件），装好以后，<br>你上网的时候就可以叫一只小宠物来陪你。',
+    card: ['喜欢这篇？', '收藏起来，下次从这里接着读。', '收藏'],
+    nook: ['阅读角', '窗边，一杯茶，一本书。'],
   },
 };
 const SITE = 'muquew.github.io/pawge';
 
-/** 头图右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413。左缘离文字栏约 110px，右边留 56px（含 8px 投影） */
+/** 右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413。左缘离文字栏约 110px，右边留 56px（含 8px 投影） */
 const WIN = { w: 600, x: 616, y: 146 };
 const WIN_H = 44 + 413;
 /**
@@ -126,12 +112,12 @@ const PAGE = {
 /** @typedef {Portrait & { feet: { cx: number, w: number, gap: number } }} Standing */
 
 /**
- * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语、一句话，再加安装命令（社交预览是官网地址）；右边一扇浏览器窗口，一页文章的两张卡片，
+ * 社交预览（1280 × 640 的版面）：左边字标、标语、一句话、官网地址；右边一扇浏览器窗口，一页文章的两张卡片，
  * 变色龙站在黄色阅读角上朝“收藏”按钮吐舌；书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
- * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang @param {boolean} [card] 社交预览
+ * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Lang} lang
  */
-function banner(P, theme, lang, card = false) {
-  const t = { ...COPY[lang], ...(card ? CARD[lang] : {}) };
+function socialCard(P, lang) {
+  const t = COPY[lang];
   // 书签精灵：2 倍像素、裁到脚底，脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
   const pw = P.bookmark.width / 2;
   const ph = P.bookmark.height / 2;
@@ -139,14 +125,13 @@ function banner(P, theme, lang, card = false) {
   const box = (/** @type {{ x: number, y: number, w: number, h: number }} */ r) => `left:${String(r.x)}px;top:${String(r.y)}px;width:${String(r.w)}px;height:${String(r.h)}px`;
   const c = P.chameleon;
   const bx = Math.round(WIN.x + WIN.w * 0.74 - pw / 2);
-  // 接触阴影：扁平、单色、硬边的一枚小椭圆，宽约等于两脚外沿，压在窗口上沿那条线上：上半落在背景上，
-  // 下半落在地址栏上（深色版的背景近黑，靠下半那一截看得见）
+  // 接触阴影：扁平、单色、硬边的一枚小椭圆，宽约等于两脚外沿，压在窗口上沿那条线上：上半落在背景上，下半落在地址栏上
   const srx = Math.round(Math.max(12, (P.bookmark.feet.w / 2) * 0.55));
   const sry = 4;
   return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
-  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : card ? 196 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
+  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 196}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
-  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px">${card ? SITE : '<b>$</b>npm i @pawge/sdk'}</div>
+  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px">${SITE}</div>
   <div class="win" style="left:${String(WIN.x)}px;top:${String(WIN.y)}px;width:${String(WIN.w)}px;height:${String(WIN_H)}px">
     <div class="bar"><i></i><i></i><i></i><span class="url">your-site.com/notes/the-life-of-a-page</span></div>
     <div class="page">
@@ -232,7 +217,7 @@ const server = createServer(async (req, res) => {
   const path = url === '/__sanszh' && SANS_ZH ? SANS_ZH : url === '/__smiley' ? join(REPO, 'apps/site/fonts/SmileySans-Oblique.src.woff2') : join(DIST, url);
   try {
     const body = await readFile(path);
-    // 头图页面是 setContent 出来的（about:blank），跨源取字体要 CORS 头
+    // 版面是 setContent 出来的（about:blank），跨源取字体要 CORS 头
     res.writeHead(200, { 'content-type': TYPES[/** @type {keyof typeof TYPES} */ (extname(path))] ?? 'application/octet-stream', 'access-control-allow-origin': '*' });
     res.end(body);
   } catch {
@@ -314,10 +299,9 @@ try {
   for (const lang of /** @type {Lang[]} */ (['en', 'zh'])) {
     const suffix = lang === 'en' ? '' : '-zh';
     for (const theme of /** @type {Theme[]} */ (['light', 'dark'])) {
-      jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(P, theme, lang), theme, lang]);
       jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
     }
-    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(P, 'light', lang, true), 'light', lang]);
+    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, socialCard(P, lang), 'light', lang]);
   }
   for (const [out, w, h, dpr, body, theme, lang] of jobs) {
     const shot = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });

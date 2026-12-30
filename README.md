@@ -1,32 +1,71 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge. Keep a pet on your page. In a browser window on the right, the pixel chameleon stands on a yellow card and shoots its tongue at a Save button, and the bookmark sprite stands on top of the window, waving." src=".github/assets/banner-light.png" width="100%">
-  </picture>
-</p>
+<h1 align="center">Pawge</h1>
+
+<p align="center">Keep a pet in your browser</p>
 
 <p align="center">
-  <a href="https://muquew.github.io/pawge/"><b>Try it live</b></a> ·
-  <a href="docs/OVERVIEW.md#every-way-to-add-a-pet">Get started</a> ·
-  <a href="#the-pets">The pets</a> ·
-  <a href="docs/CREATE_A_PET.md">Make a pet</a> ·
-  <a href="https://muquew.github.io/pawge/en/install/#browser">Browser extension</a> ·
-  <a href="docs/OVERVIEW.md">In depth</a> ·
+  <a href="https://muquew.github.io/pawge/en/"><b>Play with them</b></a> ·
+  <a href="https://muquew.github.io/pawge/en/install/#browser">Add to your browser</a> ·
+  <a href="#put-one-on-your-site">Put one on your site</a> ·
+  <a href="docs/CREATE_A_PET.md">Make your own</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
+  <a href="https://muquew.github.io/pawge/en/"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/story-en-still.webp">
+    <img alt="Two small pets on a blog post about a tomato. The cursor picks up the pixel chameleon and throws it out of the window. The bookmark sprite leans over to look, then stamps the paragraph READ. The chameleon peeks back in from the edge, purple with rage, hops onto its card, and only turns green again after a good long stroke." src=".github/assets/story-en.webp" width="830">
+  </picture></a>
 </p>
 
-Pawge puts a small pet on any web page. It strolls along the tops of your cards, hops on your buttons, takes naps, and now and then plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
+Pawge puts a small pet on the page you’re reading. Left alone, it finds somewhere to sit, dozes off, or plays with whatever is around. You can poke it, stroke it or carry it somewhere else. You can also throw it off the screen, like above, but expect some sulking until you make it up to it.
 
-<p align="center">
-  <img alt="A 47-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card and tugs a button with its tongue; the bookmark sprite stamps a paragraph, folds itself into a paper plane, flies a round over the headline, lands on a card and dog-ears it; and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Keep one for yourself</b><br>
+      Install the browser extension and call a pet to the page you’re on. Only you can see it.<br><br>
+      <a href="https://muquew.github.io/pawge/en/install/#browser"><b>Add to your browser</b></a>
+    </td>
+    <td width="50%" valign="top">
+      <b>Keep one on your site</b><br>
+      Add one line of code, and everyone who drops by can see it and play with it.<br><br>
+      <a href="#put-one-on-your-site"><b>See how</b></a>
+    </td>
+  </tr>
+</table>
 
-## Add it to your page
+## Who lives here
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/stamp-en-still.webp">
+        <img alt="The bookmark sprite sits on a paragraph and reads it, gets up, stamps the end of it READ, and looks very pleased." src=".github/assets/stamp-en.webp" width="415">
+      </picture><br>
+      <b>Bookmark sprite</b><br>
+      Grew up inside a book. Quiet, tidy, and likes to read along with you. Sometimes it gets to the end of a paragraph and stamps it READ.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/tongue-en-still.webp">
+        <img alt="The pixel chameleon hangs on to a Save button with its tongue, and lets go the moment the cursor comes near." src=".github/assets/tongue-en.webp" width="415">
+      </picture><br>
+      <b>Pixel chameleon</b><br>
+      Curious, and a bit of a coward. It can’t resist tugging at buttons, then lets go when your cursor gets close and acts like nothing happened.
+    </td>
+  </tr>
+</table>
+
+They decide for themselves what to do and when, so tomorrow may look nothing like today. If you’re after something in particular, right-click a pet and pick it from the menu, or try things out on [the pets page](https://muquew.github.io/pawge/en/pets/). And if neither is your type, [make your own](docs/CREATE_A_PET.md).
+
+## Will it get in the way?
+
+Pets try to stay clear of what you’re reading. Whatever they play with, be it a tilted button or a folded corner, goes back to normal after a while. If yours is being a handful, right-click it to calm it down or hide it for now.
+
+They can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy) of what they see and remember.
+
+## Put one on your site
 
 > `@pawge/sdk` is not on npm yet, so the line below does nothing for now. You can meet the pets today on [the website](https://muquew.github.io/pawge/en/) or with the [browser extension](https://muquew.github.io/pawge/en/install/#browser).
 
@@ -35,34 +74,12 @@ Pawge puts a small pet on any web page. It strolls along the tops of your cards,
         data-pets="bookmark,chameleon" defer></script>
 ```
 
-That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [every way to add a pet](docs/OVERVIEW.md#every-way-to-add-a-pet).
+Using npm, React, Vue, Svelte or a Web Component? See [every way to add a pet](docs/OVERVIEW.md#every-way-to-add-a-pet).
 
-## The pets
+## Read on
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img alt="The bookmark sprite stands under the headline of an article; a red stamp saying “READ” has just landed at the end of the paragraph under its feet." src=".github/assets/still-en-stamp.webp"><br>
-      <b>Bookmark sprite</b> · <code>bookmark</code><br>
-      A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.<br>
-      <sub>Read Stamp · Dog-ear · Highlighter · Magnifier · Paper Plane · Page Turn · <a href="pets/bookmark/design">Design sheets</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <img alt="The pixel chameleon stands on a yellow card called Reading nook and has caught the Save button of the card above with its tongue." src=".github/assets/still-en-tongue.webp"><br>
-      <b>Pixel chameleon</b> · <code>chameleon</code><br>
-      A curious, slightly shy pixel lizard. It peeks from behind cards, and when you spot it, it turns the colour of whatever it stands on.<br>
-      <sub>Camouflage · Cursor Catch · Tail Hang · Tongue Tug · Letter Snatch · Badge Heist · <a href="pets/chameleon/design">Design sheets</a></sub>
-    </td>
-  </tr>
-</table>
-
-<sub>Every frame here is a real pet on a real page, rendered by code: <code>apps/studio/scripts/render-film.mjs</code>.</sub>
-
-## Links
-
-- [Every way to add a pet](docs/OVERVIEW.md#every-way-to-add-a-pet): script tag, npm and the framework wrappers
+- [Pawge in depth](docs/OVERVIEW.md): how it is built, and which browsers it runs in
 - [Integration details](apps/site/src/content/en/integration.md): script tag attributes, memory, SSR and CSP
-- [Make your own pet](docs/CREATE_A_PET.md): the scaffold, five body backends and Pet Studio
-- [Browser extension](https://muquew.github.io/pawge/en/install/#browser): take the official pets to any site, on Chromium, Firefox and Safari
-- [Pawge in depth](docs/OVERVIEW.md): highlights, architecture, packages, browser support and development
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)
+
+<sub>Everything above is a real pet on a web page, shot frame by frame by <a href="apps/studio/scripts/render-readme.mjs">render-readme.mjs</a>.</sub>

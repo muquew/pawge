@@ -140,6 +140,10 @@ export class ModularPet implements PetModule {
   readonly #mind: MindAdapter;
   readonly #runner: SkillRunner;
   #world: PetWorld | null = null;
+  /** 大脑、技能、画笔看到的世界（#footed）；底下是哪个 PetWorld */
+  #seen: { readonly of: PetWorld; readonly world: PetWorld } | null = null;
+  /** 把脚下那样东西也算进台面的快照（#withFoot）：页面和脚下都没变就给同一份 */
+  #footing: { readonly of: PageSnapshot; readonly foot: PageSnapshot['platforms'][number]; readonly out: PageSnapshot } | null = null;
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
   /**
@@ -273,12 +277,37 @@ export class ModularPet implements PetModule {
     this.#unsubscribeFlush = world.onFlush(() => world.storage.writeState(this.#mind.serializeMemory(wallNow(world))));
   }
 
+  /**
+   * 访客把它放在按钮、输入框、照片上（PageSnapshot.ledges）：它自己不会挑那种地方，可正站着的时候那就是它脚下的台面。
+   * 大脑、技能、影子都照这份快照看，不然站在按钮上就不会变色、影子悬在按钮外面、睡醒了也不伸懒腰
+   */
+  #withFoot(page: PageSnapshot): PageSnapshot {
+    const id = this.#loco.getState().anchorPlatformId;
+    const foot = id === null ? undefined : page.ledges?.find((q) => q.id === id);
+    if (!foot) return page;
+    const was = this.#footing;
+    if (was?.of === page && was.foot === foot) return was.out;
+    const own = page.platforms.find((q) => q.id === id);
+    // 平常也当台面、这会儿自己站得住的（框的上沿露着）：用原来那份
+    const platforms = own === undefined ? [...page.platforms, foot] : own.walkableSegments.length > 0 ? page.platforms : page.platforms.map((q) => (q === own ? { ...own, rect: foot.rect, walkableSegments: foot.walkableSegments } : q));
+    const out = platforms === page.platforms ? page : { ...page, platforms };
+    this.#footing = { of: page, foot, out };
+    return out;
+  }
+
+  /** 同一个世界，页面快照换成 #withFoot 的 */
+  #footed(world: PetWorld): PetWorld {
+    if (this.#seen?.of !== world) this.#seen = { of: world, world: Object.create(world, { getSnapshot: { value: () => this.#withFoot(world.getSnapshot()) } }) as PetWorld };
+    return this.#seen.world;
+  }
+
   update(dt: number, world: PetWorld): void {
     this.#world = world;
     const fault = this.#runner.takeFault();
     if (fault !== null) throw fault instanceof Error ? fault : new Error('skill fault', { cause: fault });
     const puppet = this.#requirePuppet();
-    const snapshot = world.getSnapshot();
+    const seen = this.#footed(world);
+    const snapshot = seen.getSnapshot();
     const peers = world.getPeers();
     const viewport = world.viewport;
     const safety = world.safety;
@@ -295,7 +324,7 @@ export class ModularPet implements PetModule {
     }
 
     // 2. 大脑：只在就绪表中选技能
-    this.#readiness = this.#runner.readiness(world, snapshot, prev);
+    this.#readiness = this.#runner.readiness(seen, snapshot, prev);
     const choosing = world.choosing === true;
     const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness, performing: this.#runner.active !== null, acted: this.#acted, choosing, roomToSpeak: (key, x) => !this.#crowded(world, snapshot, key, x === undefined ? 0 : x - prev.x) });
     this.#mindOut = mind;
@@ -375,7 +404,7 @@ export class ModularPet implements PetModule {
     if (mind.sound) this.#sound(world, mind.sound === 'purr' && !this.#abed() ? (this.#config.touchSounds?.pet ?? { preset: 'purr' }) : { preset: mind.sound });
 
     // 3. 技能协程
-    this.#runner.step(this.#pose?.hold === true ? 0 : dt, world, snapshot, prev);
+    this.#runner.step(this.#pose?.hold === true ? 0 : dt, seen, snapshot, prev);
 
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
     // 访客挑着地方，网页滚开把它带出了画：让它照常回来，进了画面再站定
@@ -384,7 +413,7 @@ export class ModularPet implements PetModule {
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
     if (this.#dazed > 0) this.#dazed = mind.expression === 'dizzy' || this.#dazed === DAZED_MAX_SEC ? Math.max(0, this.#dazed - dt) : 0;
-    const ls = this.#loco.step(dt, snapshot, peers, viewport);
+    const ls = this.#loco.step(dt, world.getSnapshot(), peers, viewport);
     this.#ls = ls;
     this.#settleBody(dt, snapshot, ls);
     if (this.#wasAirborne && ls.stance === 'grounded') {
@@ -523,7 +552,7 @@ export class ModularPet implements PetModule {
         this.#pose = null;
         puppet?.triggerImpulse('startle', 1);
         if (this.#runner.skills.some((s) => s.meta.signature === true && s.meta.trigger !== 'auto')) {
-          this.#runner.cast({ origin: 'user' }, world, world.getSnapshot(), ls);
+          this.#runner.cast({ origin: 'user' }, this.#footed(world), this.#footed(world).getSnapshot(), ls);
         } else if (ls.stance === 'grounded') this.#loco.hop();
         break;
       case 'pet':
@@ -584,7 +613,7 @@ export class ModularPet implements PetModule {
         // 睡着时被点名：先醒过来。不然一路闭着眼走过去（睡脸），技能的姿势之间还会躺回睡姿
         this.#rouseToGo();
         this.#freshen(world);
-        const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, world, world.getSnapshot(), ls);
+        const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, this.#footed(world), this.#footed(world).getSnapshot(), ls);
         return outcome !== 'rejected';
       }
       case 'say':
@@ -668,13 +697,13 @@ export class ModularPet implements PetModule {
 
   getSkillStates(): ReturnType<SkillRunner['states']> {
     const world = this.#world;
-    return world ? this.#runner.states(world) : [];
+    return world ? this.#runner.states(this.#footed(world)) : [];
   }
 
   getTargetCandidates(skillId: string): ReturnType<SkillRunner['candidates']> {
     const world = this.#world;
     if (!world) return [];
-    return this.#runner.candidates(skillId, world, world.getSnapshot(), this.#ls ?? this.#loco.getState());
+    return this.#runner.candidates(skillId, this.#footed(world), this.#footed(world).getSnapshot(), this.#ls ?? this.#loco.getState());
   }
 
   onResetMemory(): void {
@@ -741,6 +770,8 @@ export class ModularPet implements PetModule {
     this.#pipeline = null;
     this.#puppet = null;
     this.#world = null;
+    this.#seen = null;
+    this.#footing = null;
   }
 
   // —— 内部 ——
@@ -804,7 +835,7 @@ export class ModularPet implements PetModule {
   }
 
   /** 先按场合（stylePose），再按 poseStyle 的概率把通用姿态换成私有姿态（每条决策抽一次） */
-  #styled(pose: string, snapshot: PageSnapshot | null = this.#world?.getSnapshot() ?? null, loco: LocomotionSnapshot | null = this.#ls): string {
+  #styled(pose: string, snapshot: PageSnapshot | null = this.#world === null ? null : this.#footed(this.#world).getSnapshot(), loco: LocomotionSnapshot | null = this.#ls): string {
     if (snapshot && loco && this.#config.stylePose) {
       const picked = this.#config.stylePose(pose, { snapshot, loco });
       if (picked !== null) return picked;
@@ -1004,7 +1035,7 @@ export class ModularPet implements PetModule {
         this.#peekTimer = decision.durationSec;
         break;
       case 'castSkill':
-        if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
+        if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, this.#footed(world), snapshot, loco);
         break;
       case 'sleep':
         this.#pose = null;

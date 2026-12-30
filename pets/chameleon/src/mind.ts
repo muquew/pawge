@@ -1,7 +1,7 @@
 /**
- * How the Pixel Chameleon lives on a page: shy and nosy. It hides behind cards to peek (its favourite thing), goes
- * still and takes the colour of what it stands on when it's been poked or flung about, reacts at once to a fright,
- * a pointer resting near it or a pause after a long scroll (skills.ts), and does its tongue tricks now and then.
+ * How the Pixel Chameleon lives on a page: shy and nosy. It hides behind cards to peek (its favourite thing), shrinks
+ * and holds still when it's been poked or flung about, reacts at once to a fright, a pointer resting near it or a pause
+ * after a long scroll (skills.ts), and does its tongue tricks now and then.
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
 import { LifeMind, skillHabitIntent, triggeredSkillIntent, type IntentDefinition } from '@pawge/kit-brain';

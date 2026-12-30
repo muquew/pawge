@@ -29,7 +29,7 @@ h1{left:32px;top:92px;font-size:${pick(lang, 62, 54)}px;white-space:nowrap}.by{l
 /** 小动图：415 × 290，一张网页上的一角 */
 const tile = (lang, bg, css, html) => page(lang, bg, `.card{padding:16px 20px}.card h2{font-size:25px}.card p{margin-top:2px;font-size:15px;color:var(--ink2)}${css}`, html);
 export const bread = (lang) => tile(lang, '#ffe14a', `#para{left:28px;top:170px;width:359px;height:98px;margin:0;padding:${pick(lang, '18px 92px 18px 22px', '19px 92px 19px 22px')};font-size:${pick(lang, 16.5, 17)}px;line-height:${pick(lang, 1.8, 1.6)};color:var(--ink)}`,
-  `<p class="card" id="para">${pick(lang, '第一次做面包，忘了放盐。大家都说好吃，就是水喝得有点多。', 'My first loaf had no salt. Everyone was very kind about it.')}</p>`);
+  `<p class="card" id="para">${pick(lang, '第一次做面包，忘了放盐。大家都说好吃，就是水喝得有点多。', 'My first loaf had no salt. Nobody said a word.')}</p>`);
 export const save = (lang) => tile(lang, '#dff0e4', '#save{right:16px;bottom:16px;width:94px;height:40px;font-size:16px}',
   `<section class="card" style="left:50px;top:18px;width:315px;height:120px"><h2 class="d">${pick(lang, '喜欢这篇？', 'Like this one?')}</h2><p>${pick(lang, '下次再看', 'For later')}</p><button class="a" id="save">${pick(lang, '收藏', 'Save')}</button></section>
 <section class="card" id="next" style="left:50px;top:242px;width:315px;height:130px;padding-top:12px"><h2 class="d">${pick(lang, '下一篇', 'Up next')}</h2></section>`);

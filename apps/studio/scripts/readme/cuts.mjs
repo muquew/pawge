@@ -6,8 +6,6 @@
 export const CLOSE_UP = 415;
 const LEFT = [15, 195, CLOSE_UP];
 const RIGHT = [415, 214, CLOSE_UP];
-/** “收藏”那张卡片和下面黄色那张都在画面里 */
-const RIGHT_TALL = [280, 66, 550];
 
 /** 一页小故事 */
 const STORY = [
@@ -30,7 +28,7 @@ export const CUTS = {
     take: 'story', out: 'mp4', size: [1920, 1080],
     shots: [
       ...STORY,
-      { take: 'tug', from: ['go', 1.2], to: ['go', 3.5], crop: RIGHT_TALL },
+      { take: 'tug', from: ['go', 1.2], to: ['go', 3.5] },
       { take: 'plane', from: ['go', 2.1], to: ['go', 4.9] },
       { take: 'ending', from: 0.8, to: 4.8 },
     ],

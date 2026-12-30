@@ -1,5 +1,5 @@
-import type { StudioPetKind } from './runtime.js';
 import { createStudioRuntime } from './runtime.js';
+import type { StudioPetKind } from './studio-pet.js';
 
 /**
  * 空布景（set.html）：网页由 scripts/readme/pages.mjs 写进来，宠物用真实运行时，

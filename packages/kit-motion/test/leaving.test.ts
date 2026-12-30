@@ -72,6 +72,19 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     expect(seen.at(-1)?.stirring ?? null).toBe(null);
   });
 
+  it('正看着惹它的那行字，就让它睡了：躺下以后不再当自己正要走', () => {
+    const alone = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 500, width: 400, height: 150 })] });
+    const wordy = createSnapshot({ platforms: alone.platforms, bareText: [...Array.from({ length: 20 }, (_, i) => ({ x: 0, y: 20 + i * 24, width: 1280, height: 20 })), { x: 0, y: 700, width: 1280, height: 80 }] });
+    const l = official(3);
+    l.spawn(alone, [], viewportFor(alone));
+    watch(l, alone, 3);
+    expect(runUntil(l, wordy, viewportFor(wordy), (s) => Boolean(s.stirring), { maxSec: 10 }).ok).toBe(true);
+    l.setComposure('asleep');
+    const lying = watch(l, wordy, 6).filter((s) => s.lying);
+    expect(lying.length).toBeGreaterThan(60);
+    expect(lying.filter((s) => s.stirring)).toEqual([]);
+  });
+
   it('整条都压上了字：看一眼，再去别的台面；同伴正走着的话等它停下，一次只动一只', () => {
     const words = platform('words', { x: 200, y: 340, width: 800, height: 40 }, { semantic: 'text', perch: 'never' });
     const wordy = createSnapshot({ platforms: [ground, card, other, words] });

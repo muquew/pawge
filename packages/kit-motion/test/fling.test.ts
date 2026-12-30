@@ -1,8 +1,8 @@
-import type { LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
+import type { LocomotionSnapshot, PageSnapshot, PetPeerInfo } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createMotionLocomotion, FLING_SPEED, type MotionLocomotion } from '../src/index.js';
-import { runUntil, viewportFor } from './helpers.js';
+import { peer, runUntil, viewportFor } from './helpers.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
 const card = platform('card', { x: 60, y: 520, width: 1160, height: 200 });
@@ -154,6 +154,92 @@ describe('MotionLocomotion：被用力扔出去', () => {
   });
 });
 
+describe('MotionLocomotion：被扔出去以后，半路上又出了别的事', () => {
+  const small = platform('card', { x: 60, y: 520, width: 380, height: 200 });
+  const open = createSnapshot({ platforms: [ground, small] });
+  /** 扔出去，一直等到 phase 那一步 */
+  const until = (phase: 'out' | 'peeking', vx: number, vy: number, seed = 1): MotionLocomotion => {
+    const l = official(seed);
+    held(l, open, 800, 300);
+    l.releaseDrag(vx, vy);
+    runUntil(l, open, viewportFor(open), (s) => s.flung === phase, { maxSec: 12 });
+    expect(l.getState().flung).toBe(phase);
+    return l;
+  };
+
+  it.each([['底边', 60, 2300], ['右边', 2000, -200]] as const)('在%s探着头的时候访客点名要它过去：直接跳进来，不冻在窗口边上', (_, vx, vy) => {
+    for (const after of [0.1, 0.8, 1.5]) {
+      const l = until('peeking', vx, vy);
+      watch(l, open, after);
+      expect(l.navigateToPlatform(entityId('card'))).toBe(true);
+      const seen = watch(l, open, 4);
+      expect([seen.at(-1)?.stance, seen.at(-1)?.anchorPlatformId], String(after)).toEqual(['grounded', entityId('card')]);
+    }
+  });
+
+  it('在外面缓着的时候窗口变大了：跟着挪到新的窗口外面，不停在画面当中', () => {
+    const land = createSnapshot({ platforms: [platform('ground', { x: 0, y: 390, width: 844, height: 0 }, { semantic: 'edge' }), platform('card', { x: 20, y: 250, width: 800, height: 100 })], width: 844, height: 390 });
+    const port = createSnapshot({ platforms: [platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { semantic: 'edge' }), platform('card', { x: 20, y: 300, width: 350, height: 100 })], width: 390, height: 844 });
+    const l = official();
+    held(l, land, 300, 155);
+    l.releaseDrag(2000, -200);
+    runUntil(l, land, viewportFor(land), (s) => s.flung === 'out', { maxSec: 4 });
+    const seen = watch(l, port, 14);
+    const waiting = seen.filter((s) => s.flung === 'out').slice(1);
+    expect(waiting.length).toBeGreaterThan(60);
+    for (const s of waiting) expect(s.y - 80).toBeGreaterThan(844);
+    expect([seen.at(-1)?.stance, seen.at(-1)?.anchorPlatformId]).toEqual(['grounded', entityId('card')]);
+  });
+
+  it.each([['out', 'left'], ['out', 'right'], ['peeking', 'left'], ['peeking', 'right']] as const)('%s 的时候让它从%s边走掉：本来就在外面，不再走回画面里', (phase, edge) => {
+    const l = until(phase, 2000, -200);
+    expect(l.exitThroughEdge(edge)).toBe(true);
+    const seen = watch(l, open, 5);
+    expect(seen[1]?.roam).toBe('gone');
+    for (const s of seen.slice(1)) expect(s.x < -30 || s.x > 1310 || s.y - 80 > 800).toBe(true);
+  });
+
+  it('满屏都是字、没有它站得住的地方：也回到画面里来，不会从此不见了', () => {
+    const words = createSnapshot({ width: 390, height: 700, platforms: [platform('ground', { x: 0, y: 700, width: 390, height: 0 }, { semantic: 'edge' })], bareText: Array.from({ length: 27 }, (_, i) => ({ x: 16, y: i * 26, width: 358, height: 20 })) });
+    const l = official();
+    held(l, words, 200, 300);
+    l.releaseDrag(2000, -200);
+    const back = watch(l, words, 60).slice(20 * 60);
+    expect(back.filter((s) => s.x > 0 && s.x < 390 && s.y > 0 && s.y - 40 < 700).length / back.length).toBeGreaterThan(0.9);
+  });
+
+  it('轻轻放空了、自己掉出底边的，掉多少回都一样快就回来；被扔的才一回比一回久', () => {
+    const l = official(5);
+    held(l, open, 800, 700);
+    const away: number[] = [];
+    for (let n = 0; n < 6; n++) {
+      l.releaseDrag(0, 0);
+      const seen = watch(l, open, 12);
+      away.push(sec(seen, 'out'));
+      expect(seen.at(-1)?.stance, String(n)).toBe('grounded');
+      l.beginDrag(800, 700);
+      watch(l, open, 0.3);
+    }
+    expect(Math.max(...away)).toBeLessThan(1.6);
+  });
+
+  it('同伴一直停在半空、总也不落：最多等一会儿，不在外面等一辈子', () => {
+    const l = until('out', 2000, -200);
+    const vp = viewportFor(open);
+    const hovering: PetPeerInfo = { ...peer('b', l.getState()), x: 640, y: 300, stance: 'airborne', landing: null };
+    const { ok } = runUntil(l, open, vp, (s) => s.stance === 'grounded' && s.x > 0 && s.x < 1280, { maxSec: 25, peers: [hovering] });
+    expect(ok).toBe(true);
+  });
+
+  it('落在一张还没扫描完的空页面上：不再说自己正被扔着', () => {
+    const l = official();
+    held(l, open, 800, 300);
+    l.releaseDrag(500, 1200);
+    watch(l, createSnapshot({ platforms: [] }), 5);
+    expect(l.getState().flung ?? null).toBe(null);
+  });
+});
+
 describe('MotionLocomotion：访客把它放在按钮上', () => {
   // 官网首页的安装按钮：上面 28px 就是一行介绍文字
   const line = platform('line', { x: 700, y: 330, width: 440, height: 42 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false });
@@ -175,5 +261,19 @@ describe('MotionLocomotion：访客把它放在按钮上', () => {
 
   it('只有一行字的链接：看不见上沿，不站', () => {
     expect(drop(false, 390).some((s) => s.anchorPlatformId === entityId('button') && s.stance === 'grounded')).toBe(false);
+  });
+
+  it('站在只有访客放得上去的小按钮上，访客叫它"过来"、它原地蹦一下：还落回按钮上，不穿过去', () => {
+    const chip = platform('chip', { x: 760, y: 400, width: 60, height: 28 }, { semantic: 'control', climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ platforms: [ground, card], ledges: [chip] });
+    const l = official();
+    held(l, snap, 790, 360);
+    l.releaseDrag(0, 0);
+    runUntil(l, snap, viewportFor(snap), (s) => s.stance === 'grounded', { maxSec: 3 });
+    expect(l.getState().anchorPlatformId).toBe(entityId('chip'));
+    l.hop();
+    const seen = watch(l, snap, 1.5);
+    expect(seen.some((s) => s.stance === 'airborne')).toBe(true);
+    expect([seen.at(-1)?.stance, seen.at(-1)?.anchorPlatformId]).toEqual(['grounded', entityId('chip')]);
   });
 });

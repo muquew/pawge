@@ -617,6 +617,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #gather = 0;
   /** 拼上了访客放它上去的那几样东西的台面（#withLedges）：没变就给同一个数组 */
   #ledged: { readonly platforms: PageSnapshot['platforms']; readonly ledges: ReadonlyArray<Platform>; readonly out: PageSnapshot['platforms'] } | null = null;
+  /** 站着的是访客放它上去才算台面的那样东西：从上面原地蹦起来时记着它 */
+  #hopLedge: EntityId | null = null;
   /** 正演着访客点名的技能（holdGround）：挤在一起也由同伴让 */
   #holding = false;
   /** 站定多久了（秒）：刚走到、刚让过一步的，不马上又让 */
@@ -1277,6 +1279,14 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#cur.stance === 'climbing') this.#fall(false);
     this.#climb = null;
     this.#hang = null;
+    // 被扔在窗口外面缓着、正探着头：本来就在外面了，不用再走出去
+    if (this.#fling?.phase === 'out' || this.#fling?.phase === 'peeking') {
+      this.#fling = null;
+      if (this.#vis) this.#park(this.#cur.x, this.#vis);
+      this.#nav = null;
+      this.#roam = { edge, gone: true };
+      return true;
+    }
     this.#fling = null;
     this.#roam = { edge, gone: false };
     this.#nav = { kind: 'point', x: this.#exitX(edge), speed: this.#exitSpeed(edge) };
@@ -2004,6 +2014,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 让它睡了、还没躺稳：站在躺得下的地方就躺下（先往台面里挪半步，整个身子都在台面上），不然照常走过去、落稳。返回躺下了没有 */
   #lieDown(page: PageSnapshot, vp: PetWorld['viewport'], dt: number): boolean {
+    this.#stirring = null;
     const s = this.#cur;
     const l = this.#lying;
     l.t += dt;
@@ -2195,10 +2206,15 @@ export class MotionLocomotion implements LocomotionAdapter {
   #withLedges(page: PageSnapshot): PageSnapshot {
     // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算
     const all = page.ledges?.filter((q) => !page.occluders.some((o) => o.alwaysFront && q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width));
-    if (!all || all.length === 0) return page;
+    if (!all || all.length === 0) {
+      this.#hopLedge = null;
+      return page;
+    }
     const s = this.#cur;
     const to = this.#flight?.targetId ?? null;
-    const ledges = this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => q.id === s.anchor || q.id === to || q.id === this.#bed?.id);
+    // 在上面原地蹦一下的，还落回它上面
+    if (s.stance !== 'airborne' || to !== null) this.#hopLedge = s.anchor !== null && all.some((q) => q.id === s.anchor) ? s.anchor : null;
+    const ledges = this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => q.id === s.anchor || q.id === to || q.id === this.#bed?.id || q.id === this.#hopLedge);
     if (ledges.length === 0) return page;
     const was = this.#ledged;
     if (was === null || was.platforms !== page.platforms || was.ledges.length !== ledges.length || was.ledges.some((q, i) => q !== ledges[i])) {
@@ -3943,6 +3959,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       s.stance = 'grounded';
       s.anchor = null;
       this.#flight = null;
+      this.#fling = null;
     }
   }
 
@@ -4271,9 +4288,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     const body = this.#heightPx * this.#scale * this.#paintBox.above;
     const edge = s.x + body < vis.x ? 'left' : s.x - body > vis.x + vis.width ? 'right' : s.y - body > vis.y + vis.height ? 'bottom' : null;
     if (!fling || edge === null) return;
-    this.#flungAt = [...this.#flungAt.filter((t) => this.#clock - t < FLING_AGAIN_SEC), this.#clock];
+    // 接连被扔的一次比一次待得久；没扔它、自己掉出去的不算
+    if (fling.thrown) this.#flungAt = [...this.#flungAt.filter((t) => this.#clock - t < FLING_AGAIN_SEC), this.#clock];
     const [min, max] = fling.thrown ? FLING_AWAY_SEC : FELL_AWAY_SEC;
-    this.#fling = { ...fling, phase: 'out', t: 0, edge, away: Math.min(FLING_AWAY_MAX_SEC, min + this.#random() * (max - min) + (this.#flungAt.length - 1) * FLING_MORE_SEC) };
+    const more = fling.thrown ? (this.#flungAt.length - 1) * FLING_MORE_SEC : 0;
+    this.#fling = { ...fling, phase: 'out', t: 0, edge, away: Math.min(FLING_AWAY_MAX_SEC, min + this.#random() * (max - min) + more) };
     this.#dropped = false;
     this.#offscreen = FIXED_DT;
     this.#park(s.x, vis);
@@ -4312,8 +4331,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     fling.t += FIXED_DT;
     this.#offscreen += FIXED_DT;
-    // 访客点名要它去哪儿、要它演什么：不躲了，照平常那样马上回来
+    // 访客点名要它去哪儿、要它演什么：不躲了，正探着头的直接跳进来，别的照平常那样马上从画外回来
     if (this.#nav?.kind === 'platform') {
+      if (fling.phase === 'peeking' && fling.shown > 0.5 && this.#flingIn(fling, snap)) return true;
+      this.#park(this.#cur.x, vp.visible);
       this.#fling = null;
       return false;
     }
@@ -4324,10 +4345,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 在窗口外面缓够了，页面也没在滚：挑好从哪儿回来，过去探头 */
   #flingWait(fling: Fling, snap: PageSnapshot, vp: PetWorld['viewport']): void {
-    if (fling.t < fling.away || this.#scrolling() || this.#peers.some((p) => this.#flyingIn(p, vp.visible))) return;
+    // 窗口这会儿变大了（转了屏、收起了地址栏）：跟着挪到新的窗口外面，不停在画面里
+    this.#park(this.#cur.x, vp.visible);
+    if (fling.t < fling.away || this.#scrolling() || this.#awaitLanding(vp.visible)) return;
     fling.entry = this.#flingEntry(fling.edge, snap, vp);
-    // 出去的那条边、底边都没有跳得到的地方：照平常从画外回来那样找
+    // 出去的那条边、底边都没有跳得到的地方：照平常从画外回来那样找。访客扔出去的绝不能弄丢（#dropped）
     if (fling.entry === null) {
+      this.#dropped = fling.thrown;
       this.#fling = null;
       return;
     }
@@ -4376,13 +4400,24 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     this.#prev = { ...s };
     if (ducking || fling.t < FLING_LEAN_SEC + (fling.thrown ? FLING_LOOK_SEC : FELL_LOOK_SEC)) return;
+    if (!this.#flingIn(fling, snap)) back();
+  }
+
+  /** 从窗口边跳进来，落在挑好的地方；那儿没了、被同伴占了、跳不到的返回 false */
+  #flingIn(fling: Fling, snap: PageSnapshot): boolean {
+    const s = this.#cur;
+    const { entry } = fling;
+    const to = entry && findPlatform(snap, entry.id);
+    if (!entry || !to || !standable(to)) return false;
+    const landX = to.rect.x + entry.dx;
     const dist = Math.abs(landX - s.x);
     const sol = this.#onPeer(to.id, to.rect.y, landX) ? null : solveJump(s.x, s.y, landX, to.rect.y, this.#p.gravityPx * this.#scale, Math.max(this.#h() * 0.3, dist * LEAP_ARC), Infinity);
-    if (!sol) { back(); return; }
+    if (!sol) return false;
     if (Math.abs(sol.vx) > 1) s.facing = sol.vx < 0 ? -1 : 1;
     this.#launch(sol.vx, sol.vy, to.id, false);
     fling.phase = 'back';
     fling.t = 0;
+    return true;
   }
 
   /** 从 edge 那条边回来落在哪儿：离那条边、离出去时的高度近的先挑；那条边够不着的改从底边上来 */

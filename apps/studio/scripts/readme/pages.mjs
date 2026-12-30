@@ -40,5 +40,5 @@ export const ending = (lang) => page(lang, '#fff', `
 .url{left:0;right:0;top:392px;text-align:center;font:650 25px/1 "Bricolage Grotesque";letter-spacing:-.01em;color:var(--ink2)}`,
   pick(lang,
     '<div class="a d line" style="left:36px;top:214px">在网页上养只</div><div class="a d line" id="pet" style="left:532px;top:214px;width:212px">宠物</div><div class="a d line" style="left:752px;top:214px">。</div>',
-    '<div class="a d line" style="left:128px;top:148px">Keep a</div><div class="a d line" id="pet" style="left:466px;top:148px;width:226px">pet</div><div class="a d line" style="left:62px;top:270px">in your browser.</div>')
+    '<div class="a d line" style="left:166px;top:148px">Keep a</div><div class="a d line" id="pet" style="left:504px;top:148px;width:226px">pet</div><div class="a d line" style="left:100px;top:270px">in your browser.</div>')
   + '<div class="a url">muquew.github.io/pawge</div>');

@@ -54,6 +54,9 @@ function show(approachSec: number, showSec: number): SkillDefinition {
   };
 }
 
+/** 出生点是随机的，可能紧挨着窗口边：往窗口中间那头走，不然一步就走到头了 */
+const inward = (x: number, by: number): number => (x < createSnapshot().viewport.width / 2 ? x + by : x - by);
+
 interface Rig {
   readonly pet: ReturnType<typeof createModularPet>;
   readonly fw: FakeWorld;
@@ -127,7 +130,7 @@ describe('createModularPet：身子归谁管', () => {
 
   it('走在半路被点了名：先站住再摆姿势；技能自己要走的那段照走', async () => {
     const r = await rig([show(0, 1)]);
-    r.loco.moveToPoint(r.loco.getState().x + 300);
+    r.loco.moveToPoint(inward(r.loco.getState().x, 300));
     await r.run(0.3);
     expect(r.loco.getState().inTransit).toBe(true);
     r.pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, r.fw.world);
@@ -437,7 +440,7 @@ describe('createModularPet：身子归谁管', () => {
     pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world);
     run(30);
     expect(fw.lastState().stance).toBe('sleeping');
-    loco.moveToPoint(loco.getState().x + 200);
+    loco.moveToPoint(inward(loco.getState().x, 200));
     run(4);
     expect(fw.lastState().stance).not.toBe('sleeping');
     expect(mind.woken).toBeGreaterThan(0);

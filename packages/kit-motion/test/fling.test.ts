@@ -240,6 +240,67 @@ describe('MotionLocomotion：被扔出去以后，半路上又出了别的事', 
     expect(back.filter((s) => s.x > 0 && s.x < 390 && s.y > 0 && s.y - 40 < 700).length / back.length).toBeGreaterThan(0.9);
   });
 
+  it('满屏的段落都是看得见边的台面、头顶却全压着字（手机上的文章页）：被扔出去的回来就留下，不站几秒又自己跳出画去', () => {
+    const words = { semantic: 'text', climbLeft: false, climbRight: false } as const;
+    const floor = platform('ground', { x: 0, y: 780, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const article = createSnapshot({ width: 390, height: 780, platforms: [floor, ...Array.from({ length: 6 }, (_, i) => platform(`p${i}`, { x: 20, y: 40 + i * 125, width: 350, height: 110 }, words))] });
+    for (const vx of [2000, -2000]) for (let seed = 1; seed <= 2; seed++) {
+      const l = official(seed);
+      held(l, article, 195, 300);
+      l.releaseDrag(vx, -200);
+      const seen = watch(l, article, 60);
+      const down = seen.findIndex((s, i) => i > 0 && seen[i - 1]?.flung === 'back' && s.stance === 'grounded');
+      expect(down, `${vx} ${seed}`).toBeGreaterThan(0);
+      expect(seen.slice(down).every((s) => s.x > 0 && s.x < 390 && s.y > 0 && s.y <= 780), `${vx} ${seed}`).toBe(true);
+    }
+  });
+
+  it('探着头的时候访客点名要它去一张上沿压着字的卡片：跳进来接着走过去，不忘了', () => {
+    const demo = createSnapshot({
+      platforms: [
+        ground,
+        platform('near', { x: 60, y: 520, width: 400, height: 200 }),
+        platform('demo', { x: 520, y: 480, width: 320, height: 200 }),
+        platform('clear', { x: 900, y: 560, width: 300, height: 160 }),
+        platform('title', { x: 60, y: 440, width: 400, height: 60 }, { semantic: 'heading', perch: 'never' }),
+        platform('caption', { x: 520, y: 440, width: 320, height: 24 }, { semantic: 'heading', perch: 'never' }),
+      ],
+    });
+    for (let seed = 1; seed <= 2; seed++) {
+      const l = official(seed);
+      held(l, demo, 300, 300);
+      l.releaseDrag(-2000, -200);
+      runUntil(l, demo, viewportFor(demo), (s) => s.flung === 'peeking', { maxSec: 12 });
+      watch(l, demo, 0.8);
+      expect(l.getState().x, String(seed)).toBeLessThan(40);
+      expect(l.navigateToPlatform(entityId('demo'), { overContent: true })).toBe(true);
+      const { ok } = runUntil(l, demo, viewportFor(demo), (s) => s.stance === 'grounded' && s.anchorPlatformId === entityId('demo'), { maxSec: 8 });
+      expect(ok, String(seed)).toBe(true);
+    }
+  });
+
+  describe('近处那块压着的不只是字：不去那儿，换一处回来', () => {
+    /** 从左边扔出去以后头一个落脚的地方 */
+    const landed = (snap: PageSnapshot, seed: number, y: number): LocomotionSnapshot | undefined => {
+      const l = official(seed);
+      held(l, snap, 300, y);
+      l.releaseDrag(-2000, -200);
+      const seen = watch(l, snap, 20);
+      return seen.find((s, i) => i > 0 && seen[i - 1]?.flung === 'back' && s.stance === 'grounded');
+    };
+
+    it('站上去头会藏在页头后面的', () => {
+      const header = { id: entityId('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 64 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+      const snap = createSnapshot({ platforms: [ground, platform('picture', { x: 40, y: 100, width: 800, height: 360 }, { semantic: 'media' }), platform('far', { x: 900, y: 560, width: 320, height: 160 })], occluders: [header] });
+      for (let seed = 1; seed <= 3; seed++) expect(landed(snap, seed, 600)?.anchorPlatformId, String(seed)).toBe(entityId('far'));
+    });
+
+    it.each(['keepClear', 'input'] as const)('身子会挡着留白区、输入框的（%s）', (kind) => {
+      const snap = createSnapshot({ platforms: [ground, card], avoidZones: [{ id: entityId('zone'), rect: { x: 60, y: 440, width: 780, height: 70 }, reason: kind }] });
+      for (let seed = 1; seed <= 3; seed++) expect(landed(snap, seed, 300)?.x, String(seed)).toBeGreaterThan(870);
+    });
+  });
+
   it('轻轻放空了、自己掉出底边的，掉多少回都一样快就回来；被扔的才一回比一回久', () => {
     const l = official(5);
     held(l, open, 800, 700);

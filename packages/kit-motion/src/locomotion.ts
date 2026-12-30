@@ -806,11 +806,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     return clamp((peer.bounds ? peer.bounds.height : h) * 0.75, h * 0.5, h * 1.2);
   }
 
-  /** 演着访客点名的技能、要走到脚下这块台面的 x 处：挡在路上最近的那只同伴越得过去，就不在它跟前停下（见 #pastPeers） */
+  /** 沿脚下这块台面走到 x 处：挡在路上最近的那只同伴，从头顶越得过去、那边还有地方落（见 #pastPeers） */
   #canPassPeers(anchor: Platform, seg: readonly [number, number], x: number): boolean {
     const s = this.#cur;
     const dir = Math.sign(x - s.x);
-    if (!this.#holding || dir === 0) return false;
+    if (dir === 0) return false;
     let first: { readonly peer: PetPeerInfo; readonly x: number } | null = null;
     for (const peer of this.#peers) {
       const at = this.#peerAt(peer, anchor.id, s.y);
@@ -922,8 +922,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!sol) return false;
     s.facing = dir < 0 ? -1 : 1;
     this.#launch(sol.vx, sol.vy, anchor.id, false);
-    // 落点压着字的（脚下整截都压着字，正从这儿走开）：照原样台面接住，不从这张卡片上穿过去
-    if (this.#flight) this.#flight = { ...this.#flight, onlyTarget: true, raw: segmentAt(anchor, landX, 1) < 0 };
+    // 落点压着字的（脚下整截都压着字，正从这儿走开）：照原样台面接住，不从这张卡片上穿过去。
+    // 正离开这一页、落点已经在卡片外头的不算：那儿没有东西接它，照平常飞出去
+    if (this.#flight) this.#flight = { ...this.#flight, onlyTarget: true, raw: segmentAt(anchor, landX, 1) < 0 && this.#rawSeg(anchor, landX) !== undefined };
     return true;
   }
 
@@ -2779,7 +2780,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const [lo, hi] = this.#onScreen(seg ? seg[0] : anchor.rect.x, seg ? seg[1] : anchor.rect.x + anchor.rect.width, vp.width);
     const x = clamp(to, lo, hi);
-    return seg && this.#canPassPeers(anchor, seg, x) ? x : this.#stopShortOfPeers(anchor.id, s.y, s.x, x);
+    // 演着访客点名的技能时才越过去，不在它跟前停下
+    return seg && this.#holding && this.#canPassPeers(anchor, seg, x) ? x : this.#stopShortOfPeers(anchor.id, s.y, s.x, x);
   }
 
   /** 从这儿沿脚下的台面往 x 走，真能走出多远 */
@@ -4190,6 +4192,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     const [lo, hi] = this.#onScreen(Math.min(seg[0] + this.#hw() * 0.5, mid), Math.max(seg[1] - this.#hw() * 0.5, mid), snap.viewport.width);
     const x = this.#clearOfPeers(anchor.id, s.y, clamp(s.x, lo, hi), lo, hi);
     if (this.#onPeer(anchor.id, s.y, x) || this.#stopShortOfPeers(anchor.id, s.y, s.x, x) === x) return false;
+    // 它紧挨着台面的头、跳过去没地方落：不走过去停在它跟前，过一会儿又走一遍
+    const on = this.#rawSeg(anchor, s.x);
+    if (!on || !this.#canPassPeers(anchor, on, x)) return false;
     if (!this.#beginNav(anchor, 0.5, false, x, false, false)) return false;
     if (this.#nav?.kind === 'platform') this.#nav.anywhere = true;
     return true;
@@ -4418,7 +4423,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 从画面里掉到了窗口底边：接着往下掉出去，过一会儿从底边回来。底边没有能探头、跳得上来的地方返回 false */
   #fallOut(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
-    if (this.#waiting || this.#flingBack('bottom', snap, vp) === null) return false;
+    if (this.#waiting || this.#flingBack('bottom', false, snap, vp) === null) return false;
     this.#fling = { phase: 'flying', thrown: false, t: 0, edge: 'bottom', away: 0, entry: null, shown: 0, ducks: 0 };
     return true;
   }
@@ -4466,7 +4471,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 窗口这会儿变大了（转了屏、收起了地址栏）：跟着挪到新的窗口外面，不停在画面里
     this.#park(this.#cur.x, vp.visible);
     if (fling.t < fling.away || this.#scrolling() || this.#awaitLanding(vp.visible)) return;
-    fling.entry = this.#flingBack(fling.edge, snap, vp);
+    fling.entry = this.#flingBack(fling.edge, fling.thrown, snap, vp);
     // 出去的那条边、底边都没有跳得到的地方：照平常从画外回来那样找。访客扔出去的绝不能弄丢（#dropped）
     if (fling.entry === null) {
       this.#dropped = fling.thrown;
@@ -4534,9 +4539,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (Math.abs(sol.vx) > 1) s.facing = sol.vx < 0 ? -1 : 1;
     this.#launch(sol.vx, sol.vy, to.id, false);
     if (entry.raw === true) {
-      if (this.#flight) this.#flight = { ...this.#flight, raw: true };
-      // 站稳了、气也撒了，再看一眼挪开
-      this.#crowd = { id: to.id, left: PUT_BESIDE_SEC[0] + this.#random() * PUT_BESIDE_SEC[1] };
+      if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
+      this.#dropped = fling.thrown; // 是访客扔的：满屏都是字时就留在这儿，不又自己跳出画去
+      // 站稳了、气也撒了，再看一眼挪开。访客点名要它去别处的，放行的是那一处
+      if (this.#nav === null) this.#crowd = { id: to.id, left: PUT_BESIDE_SEC[0] + this.#random() * PUT_BESIDE_SEC[1] };
     }
     fling.phase = 'back';
     fling.t = 0;
@@ -4545,9 +4551,10 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 从哪儿回来：先挑不压字的；那样得换一条边、或者离出去的地方老远（标题铺满了这一片），就在近处照原样的台面挑。
-   * 从屏幕这头出去、那头冒出来，看着像换了一只；在字上面站一小会儿不要紧
+   * 从屏幕这头出去、那头冒出来，看着像换了一只；在字上面站一小会儿不要紧。
+   * 没人扔它、自己掉出去的，到处都压着字就不回这儿来：站一会儿又得自己走掉
    */
-  #flingBack(edge: Fling['edge'], snap: PageSnapshot, vp: PetWorld['viewport']): Fling['entry'] {
+  #flingBack(edge: Fling['edge'], thrown: boolean, snap: PageSnapshot, vp: PetWorld['viewport']): Fling['entry'] {
     const page = this.#page;
     const off = (e: Fling['entry'], of: PageSnapshot): number => {
       const p = e && findPlatform(of, e.id);
@@ -4556,9 +4563,16 @@ export class MotionLocomotion implements LocomotionAdapter {
     };
     const clear = this.#flingEntry(edge, snap, vp);
     const far = off(clear, snap);
-    if (page === null || !this.#floorIsTransit() || far <= FLING_NEAR * this.#h()) return clear;
+    if (page === null || !this.#floorIsTransit() || (clear === null && !thrown) || far <= FLING_NEAR * this.#h()) return clear;
     const near = this.#flingEntry(edge, page, vp);
     return near !== null && off(near, page) < far - this.#h() ? { ...near, raw: true } : clear;
+  }
+
+  /** 站在这儿头会伸到总在最前的页头后面，或者身子挡着留白区、输入框：自己挑地方时不去（照原样台面挑的，这些没替它裁掉） */
+  #offLimits(x: number, y: number): boolean {
+    const above = this.#heightPx * this.#scale * this.#paintBox.above;
+    const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth;
+    return this.#headUnder(x, y) || this.#keepClear().some((r) => r.x < x + half && r.x + r.width > x - half && r.y < y && r.y + r.height > y - above);
   }
 
   /** 从 edge 那条边回来落在哪儿：离那条边、离出去时的高度近的先挑；那条边够不着的改从底边上来 */
@@ -4578,14 +4592,14 @@ export class MotionLocomotion implements LocomotionAdapter {
       const inset = Math.min(hw, (b - a) / 2);
       if (edge === 'bottom') {
         const from = this.#belowEntry(surf, a, b, vis);
-        if (from && (!best || from.cost < best.cost)) best = { entry: { edge, id: surf.platform.id, dx: from.x - surf.platform.rect.x }, cost: from.cost };
+        if (from && !this.#offLimits(from.x, surf.y) && (!best || from.cost < best.cost)) best = { entry: { edge, id: surf.platform.id, dx: from.x - surf.platform.rect.x }, cost: from.cost };
         continue;
       }
       const edgeX = edge === 'left' ? vis.x : vis.x + vis.width;
       const x = this.#clearOfPeers(surf.platform.id, surf.y, edge === 'left' ? a + inset : b - inset, a + inset, b - inset);
       const dist = Math.abs(x - edgeX);
       const rise = Math.max(h * 0.3, dist * LEAP_ARC);
-      if (dist > FLING_ENTRY_REACH * h || surf.y - rise - above < vis.y || this.#onPeer(surf.platform.id, surf.y, x)) continue;
+      if (dist > FLING_ENTRY_REACH * h || surf.y - rise - above < vis.y || this.#onPeer(surf.platform.id, surf.y, x) || this.#offLimits(x, surf.y)) continue;
       const band = { x: Math.min(edgeX, x) - hw, y: surf.y - rise - above, width: dist + hw * 2, height: rise + above - 1 };
       const cost = dist + (this.#crowded(band, surf.platform.id) ? h * 4 : 0) + (this.#peerTaken(surf.platform.id, surf.y, x) ? PEER_TAKEN_COST : 0) + (vis.y + vis.height - surf.y) * 0.2;
       if (!best || cost < best.cost) best = { entry: { edge, id: surf.platform.id, dx: x - surf.platform.rect.x }, cost };
@@ -4716,9 +4730,10 @@ export class MotionLocomotion implements LocomotionAdapter {
    */
   #stayPut(snap: PageSnapshot, p: Platform, flung: boolean): void {
     const { x } = this.#cur;
+    const leaves = this.#leavesAtOnce(p, x);
     const roomy = findPlatform(snap, p.id);
-    if (flung || !this.#floorIsTransit() || this.#crowd !== null || this.#nav !== null || (roomy !== null && segmentAt(roomy, x, 1) >= 0) || this.#faceUnder(x, p.rect.y)) return;
-    const [least, more] = this.#roomNear(snap, p, x) ? PUT_BESIDE_SEC : [CROWD_STAY_SEC, CROWD_STAY_MORE_SEC];
+    if (flung || !this.#floorIsTransit() || this.#crowd !== null || this.#nav !== null || (roomy !== null && segmentAt(roomy, x, 1) >= 0 && !leaves) || this.#faceUnder(x, p.rect.y)) return;
+    const [least, more] = this.#roomNear(snap, p, x) && !leaves ? PUT_BESIDE_SEC : [CROWD_STAY_SEC, CROWD_STAY_MORE_SEC];
     this.#crowd = { id: p.id, left: least + this.#random() * more };
   }
 

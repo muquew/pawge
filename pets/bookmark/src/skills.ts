@@ -124,24 +124,31 @@ async function approachCorner(ctx: SkillExecutionContext, p: Platform, leap: boo
   }
   // coming back along the top from the end of it, it goes a step past the spot, to turn round there
   const past = on && from > 0 ? step : 0;
-  // on its own it covers no words: a stand is no good if that keeps it out of reach of the corner. Better to know before it sets out
-  const clear = ctx.origin === 'auto' ? (loco.clearGround?.() ?? null) : null;
-  const stands = cornerStands(ctx.world.getSnapshot(), p, h).filter((c) => {
-    const q = clear?.platforms.find((o) => o.id === c.id);
-    return clear === null || (q !== undefined && q.walkableSegments.some(([a, b]) => atCorner(p.rect, clamp(c.x ?? 0, a, b), q.rect.y, h)));
+  // on its own it covers no words and does not crowd a companion: a stand is no good if that keeps it out of reach of the
+  // corner. Better to know before it sets out. And it goes to the spot found clear, not on to the corner over the words
+  const auto = ctx.origin === 'auto';
+  const clear = auto ? (loco.clearGround?.() ?? null) : null;
+  const free = (id: EntityId | null, x: number): boolean => !auto || !ctx.world.getPeers().some((o) => o.anchorPlatformId === id && Math.abs(o.x - x) < h);
+  const stands = cornerStands(ctx.world.getSnapshot(), p, h).flatMap(({ id, x: want = 0 }) => {
+    const q = clear?.platforms.find((o) => o.id === id);
+    const spots = clear === null ? [want] : (q?.walkableSegments ?? []).map(([a, b]) => clamp(want, a, b)).filter((x) => q !== undefined && atCorner(p.rect, x, q.rect.y, h));
+    const [x] = spots.filter((x) => free(id, x)).sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+    return x === undefined ? [] : [{ id, x }];
   });
+  const up = (stands.find((c) => c.id === p.id)?.x ?? cornerX(p.rect, h)) - p.rect.x;
   // along the card it is on, it runs past whatever words there are on the way: where it ends up is clear of them
-  const passing = on && leap && ctx.origin === 'auto';
-  const there = await goToStand(ctx, stands.map((c) => ({ id: c.id, x: (c.x ?? 0) - past })), 10, passing ? 'only' : ctx.origin === 'user', leap);
+  const passing = on && leap && auto;
+  const there = await goToStand(ctx, stands.map((c) => ({ id: c.id, x: c.x - past })), 10, passing ? 'only' : ctx.origin === 'user', leap);
   if (aborted(ctx)) return;
   const { rect } = platformOf(ctx) ?? p;
-  const spot = cornerX(rect, h);
+  const spot = Math.min(cornerX(rect, h), rect.x + up);
   if (!there) {
     // on its own it covers no words, and there may be no way up without: along to the corner on what it stands on, if that
     // brings it near enough. A few steps to the end of some other card, to stand there and do nothing, are worse than none
     const { x, y, anchorPlatformId } = loco.getState();
-    const ends = (platformOf(ctx, anchorPlatformId)?.walkableSegments ?? []).filter(([a, b]) => x >= a - 1 && x <= b + 1).map(([a, b]) => clamp(spot, a, b));
-    if (ctx.origin === 'auto' && ends.some((at) => atCorner(rect, at, y, h)) && loco.moveToPoint(spot)) await ctx.waitUntilArrived(6);
+    const ground = (loco.clearGround?.() ?? ctx.world.getSnapshot()).platforms.find((q) => q.id === anchorPlatformId);
+    const ends = (ground?.walkableSegments ?? []).filter(([a, b]) => x >= a - 1 && x <= b + 1).map(([a, b]) => clamp(spot, a, b));
+    if (auto && ends.some((at) => atCorner(rect, at, y, h) && free(anchorPlatformId, at)) && loco.moveToPoint(spot)) await ctx.waitUntilArrived(6);
     return;
   }
   // some words over the top edge stopped it far short of the corner: asked for, it goes on past them, not folding it from there
@@ -950,7 +957,7 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
     // (a box that has only just come on screen: whether there is room on it turns out in a moment)
     return cornerShows(snap, p, h) && (snap.signals.stillReading !== false || (p.perch !== 'never' && p.walkableSegments.length > 0) || cornerStands(snap, p, h).length > 1);
   };
-  // whoever has just come back finds it on the card they were reading as often as not: that one will do as well
+  // whoever has just come back finds it on the card they were reading as often as not: that one before any other
   const back = (): boolean => reader.returnedAt !== null && reader.now - reader.returnedAt <= RETURN_FRESH_MS;
   const elsewhere = reactive(reader, ['fold'], isPaper, false, (snap, can) => (back() ? readingSpot(snap, (p) => isPaper(p) && can(p)) : null), { score: TRIGGERED_FIRST });
   return {
@@ -959,10 +966,13 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
     verbs: ['fold', 'mark'],
     scoreSuitability: (snap, loco) => {
       const r = elsewhere(snap, loco);
-      if (r.score >= TRIGGERED || !back()) return r;
-      const here = readingSpot(snap, (p) => p.id === loco.anchorPlatformId && isPaper(p));
-      const own = asTarget(['fold', 'mark'], snap, loco, here?.id, true);
-      return own === null ? r : { targetId: own, score: TRIGGERED_FIRST };
+      if (!back()) return r;
+      const under = snap.platforms.find((p) => p.id === loco.anchorPlatformId && isPaper(p));
+      const own = asTarget(['fold', 'mark'], snap, loco, under?.id, true);
+      if (under === undefined || own === null) return r;
+      // it is on the one being read, or there is no other that will do
+      const read = readingSpot({ ...snap, platforms: [under, ...snap.platforms] }, (p) => isPaper(p) && asTarget(['fold', 'mark'], snap, loco, p.id, true) !== null);
+      return read === under || (r.score < TRIGGERED && readingSpot(snap, (p) => p === under) !== null) ? { targetId: own, score: TRIGGERED_FIRST } : r;
     },
     canTarget: (id, snap, picking) => only((p) => isPaper(p) && (picking === undefined || canReach(p, snap, tallIn(picking))), 'kit.target.material')(id, snap),
     async execute(ctx) {

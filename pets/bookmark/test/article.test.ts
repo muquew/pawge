@@ -313,6 +313,53 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     }
   }, SLOW_MS);
 
+  const words = (x: number, y: number, width: number, height: number): SimBlock => ({ rect: { x, y, width, height }, over: { semantic: 'heading', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines: [{ x, y, width, height }] } });
+  const sheet = (x: number, y: number, width: number, height: number): SimBlock => ({ rect: { x, y, width, height }, over: { semantic: 'text', material: 'paper', framed: true } });
+
+  it.each([
+    // 走到不压着“更多”的地方就折，不站到它前面去
+    ['角上挨着一个“更多”', { sheet: sheet(400, 500, 600, 240), more: words(972, 465, 28, 24) }, [500, 500], null, 'fold', 935],
+    ['角上压着一行“查看全部”，够不着', { sheet: sheet(400, 500, 600, 240), all: words(940, 465, 60, 24) }, [500, 500], null, 'say', 0],
+    ['同伴正站在角上', { sheet: sheet(60, 620, 1320, 240) }, [300, 620], [1330, 620], 'say', 0],
+    ['旁边还有一张小的', { sheet: sheet(60, 300, 700, 400), side: sheet(900, 640, 400, 200) }, [300, 300], null, 'fold', 760],
+    ['并排两张一样高的，它在右边那张上', { side: sheet(60, 300, 600, 400), sheet: sheet(760, 300, 600, 400) }, [900, 300], null, 'fold', 1360],
+  ] as const)('离开又回来，它就站在你看的那张卡片上，%s：不挡字、不白跑、不去别的卡片上说“上次读到这儿”', async (_what, blocks, at, mate, how, right) => {
+    for (let seed = 1; seed <= 2; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: new SimPage({ width: 1440, height: 900, blocks }), pets: mate ? [createBookmark, createBookmark] : [createBookmark] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(25);
+          pet.command({ type: 'goToPoint', x: at[0], y: at[1] });
+          if (mate) st.pets[1]?.command({ type: 'goToPoint', x: mate[0], y: mate[1] });
+          await st.run(9);
+          expect(pet.now().anchor, `第 ${String(seed)} 回`).toBe('e:sheet');
+          if (mate) expect(st.pets[1]?.now().x, '同伴在角上').toBeGreaterThan(1280);
+          st.page.signals = { pageVisible: false };
+          await st.run(18);
+          st.page.signals = {};
+          const t = st.timeSec();
+          await st.run(14);
+          const seen = pet.frames.filter((f) => f.t > t);
+          const stages = seen.filter((f) => f.skill === 'fold-corner').map((f) => f.skillStage).filter((x, i, a) => x !== a[i - 1]);
+          const why = `第 ${String(seed)} 回：${stages.join()} ${String(Math.round(seen.at(-1)?.x ?? 0))}`;
+          expect(seen.map((f) => f.said).filter(Boolean), why).toContain('skill.fold-corner.return');
+          const during = seen.filter((f) => f.skill === 'fold-corner');
+          expect(during.every((f) => f.anchor === 'e:sheet' || f.anchor === null), why).toBe(true);
+          if (how === 'fold') {
+            expect(stages.at(-1), why).toBe('resolve');
+            expect(Math.max(...during.map((f) => f.x)), why).toBeLessThan(right);
+          } else {
+            expect(stages, why).toEqual(['windup']);
+            expect(Math.max(...during.map((f) => Math.abs(f.x - (seen[0]?.x ?? 0)))), why).toBeLessThan(20);
+          }
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+  }, SLOW_MS);
+
   it.each([0.75, 2])('站长把它放成 %s 倍大：照这个个头算哪儿站得下、够得着，出发的一样多半做得成', async (scale) => {
     const got: string[] = [];
     for (let seed = 1; seed <= 3; seed++) {

@@ -334,6 +334,32 @@ describe('MotionLocomotion：访客放在大标题上，落到下面那张卡片
     }
   });
 
+  it('同伴紧挨着卡片的头、越过它没地方落脚：不走到它跟前一遍遍地看，换个地方就安静下来', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 60, y: 520, width: 640, height: 200 }), platform('other', { x: 820, y: 560, width: 400, height: 160 }), title(420)] });
+    for (const x of [595, 600, 605, 610]) {
+      const mate = { slotId: 'b', stance: 'grounded', x, y: 520, facing: 1, anchorPlatformId: entityId('card'), bounds: { x: x - 42, y: 448, width: 84, height: 72 } } as unknown as PetPeerInfo;
+      const l = createMotionLocomotion({ heightPx: 72, paintBox: { above: 1.32, halfWidth: 0.58 }, random: seededRandom(1), params: { climbViewportWalls: false } });
+      putAt(l, snap, 300, 400);
+      const seen = watch(l, snap, 60, [mate]);
+      expect(seen.filter((s, i) => s.stirring && !seen[i - 1]?.stirring).length, String(x)).toBeLessThan(5);
+      expect(seen.slice(-20 * 60).some(moves), String(x)).toBe(false);
+    }
+  });
+
+  it('眼前一处空着的地方都没有，从高处放下来：落稳了也待上十几秒，不一落地就跳去窗口底边', () => {
+    const floor = platform('ground', { x: 0, y: 780, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ width: 390, height: 780, platforms: [floor, platform('card', { x: 16, y: 420, width: 358, height: 200 })], bareText: [{ x: 16, y: 388, width: 358, height: 20 }] });
+    for (let seed = 1; seed <= 4; seed++) {
+      const l = official(seed);
+      putAt(l, snap, 195, 160);
+      const seen = watch(l, snap, 30);
+      const down = landed(seen);
+      const go = seen.findIndex((s, i) => i > down && moves(s));
+      expect(seen[down]?.anchorPlatformId, String(seed)).toBe(entityId('card'));
+      expect((seen[go]?.t ?? 30) - (seen[down]?.t ?? 0), String(seed)).toBeGreaterThan(10);
+    }
+  });
+
   it('放在窗口底边上、旁边有字：照旧待够了再走，不站一下就挪', () => {
     const low = createSnapshot({ platforms: [{ ...ground, walkableSegments: [[700, 1280]] }, platform('card', { x: 60, y: 200, width: 1160, height: 200 })], bareText: [{ x: 300, y: 760, width: 380, height: 20 }] });
     for (let seed = 1; seed <= 6; seed++) {
@@ -434,5 +460,19 @@ describe('MotionLocomotion：访客放它上去才站得住的东西（ledges）
     };
     expect(on(false)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('bar:foot') });
     expect(on(true)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+  });
+});
+
+describe('MotionLocomotion：离开这一页（漫游到别的标签页）', () => {
+  it('同伴站在卡片的头上、越过它已经到了卡片外头：照平常飞出去走掉，不停在半空又一直往下掉', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 520, width: 560, height: 200 })] });
+    for (const x of [760, 800, 830]) {
+      const mate = { slotId: 'b', stance: 'grounded', x, y: 520, facing: 1, anchorPlatformId: entityId('card'), bounds: { x: x - 42, y: 448, width: 84, height: 72 } } as unknown as PetPeerInfo;
+      const l = official();
+      putAt(l, snap, 500, 480);
+      watch(l, snap, 2, [mate]);
+      expect(l.exitThroughEdge('right')).toBe(true);
+      expect(watch(l, snap, 2.4, [mate]).at(-1)?.roam, String(x)).toBe('gone');
+    }
   });
 });

@@ -447,6 +447,10 @@ describe('LifeMind：扔出去、放下来', () => {
     for (let seed = 1; seed <= 6; seed++) {
       expect(leaves(put(seed), 'keepClear'), `第 ${String(seed)} 回`).toBe(false);
       expect(leaves(put(seed), 'input'), `第 ${String(seed)} 回，输入框`).toBe(true);
+      const hopped = put(seed);
+      run(hopped, 1, on);
+      run(hopped, 0.6, { ...AIR, x: 300, y: 560, anchorPlatformId: null });
+      expect(leaves(hopped, 'keepClear'), `第 ${String(seed)} 回，原地蹦了一下还落在那儿`).toBe(false);
       const m = put(seed);
       run(m, 1, on);
       run(m, 1);

@@ -616,6 +616,8 @@ export class LifeMind implements MindAdapter {
     this.#swept = 0;
     this.#away = false;
     this.#stirred = false;
+    this.#stirAt = -Infinity;
+    this.#lookedAt = -Infinity;
     this.#airborneAt = -Infinity;
     this.#mishaps = [];
     this.#rousedAt = -Infinity;
@@ -962,7 +964,10 @@ export class LifeMind implements MindAdapter {
       // 掉出了画面、自己回来的，站哪儿是它自己挑的
       if (loco.flung != null) this.#putOn = null;
       else if (loco.stance === 'grounded') this.#putOn = loco.anchorPlatformId;
-    } else if (this.#putOn !== null && loco.anchorPlatformId !== this.#putOn) this.#putOn = null;
+    } else if (this.#putOn !== null && loco.stance === 'grounded' && loco.anchorPlatformId !== this.#putOn) {
+      // 在原地蹦一下（叫它、躲菜单）还落回来的不算离开
+      this.#putOn = null;
+    }
     if (this.#held && Math.hypot(loco.vx, loco.vy) > SHAKEN_SPEED) this.#shakenAt = this.#t;
     if (this.#owed > 0 && !this.#recovering()) this.#owed = 0;
     this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);

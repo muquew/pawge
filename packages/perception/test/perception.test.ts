@@ -552,7 +552,7 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
 
   it('控件的底色、描边画在铺满它的 ::before / ::after 上：和画在自己身上一样能站；还没画出来的、藏在后面的、只占一条的不算', async () => {
     const at = (i: number): string => `position:absolute;left:${String(20 + (i % 2) * 195)}px;top:${String(40 + Math.floor(i / 2) * 110)}px;width:150px;height:48px;padding:0;border:0;background:none;color:#fff;z-index:0`;
-    const ids = ['fill', 'ring', 'glow', 'gone', 'later', 'line', 'behind', 'own', 'block'];
+    const ids = ['fill', 'ring', 'glow', 'gone', 'later', 'line', 'behind', 'own', 'block', 'slid', 'edgeOn', 'turned', 'masked'];
     const controls = ids.map((id, i) => (id === 'block' ? `<div id="block" class="p" style="${at(i)}"></div>` : id === 'ring' ? `<a id="ring" class="p" href="#x" style="${at(i)};color:#111">Docs</a>` : `<button id="${id}" class="p" style="${at(i)}${id === 'behind' ? ';z-index:auto' : ''}">Go</button>`));
     fixture(`<style>
       .p::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 24px; background: #0ea5e9; }
@@ -562,6 +562,10 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
       #later::before { transform: scaleX(0); transform-origin: left; }
       #line::before { top: auto; height: 3px; }
       #own::before { background: #fff; }
+      #slid { overflow: hidden; } #slid::before { translate: 0 100%; }
+      #edgeOn::before { transform: rotateX(90deg); }
+      #turned::before { rotate: 90deg; }
+      #masked::before { -webkit-mask-image: linear-gradient(transparent, transparent); mask-image: linear-gradient(transparent, transparent); }
       </style><div style="position:absolute;inset:0;background:#fff">${controls.join('')}</div>`);
     r = rig();
     await r.settle(900);
@@ -571,10 +575,21 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
       expect(wide(`#${id}`), id).toBeLessThan(140); // 圆角是它的：两头的弧不站
       expect(r.platformOf($(`#${id}`)), id).toMatchObject({ semantic: 'control', framed: true, borderRadius: 24 });
     }
-    for (const id of ['gone', 'later', 'line', 'behind', 'own', 'block']) expect(segs(`#${id}`), id).toEqual([]);
+    for (const id of ['gone', 'later', 'line', 'behind', 'own', 'block', 'slid', 'edgeOn', 'turned', 'masked']) expect(segs(`#${id}`), id).toEqual([]);
     // 盖上去的浮层照样挡得住它
     $('#fixture').insertAdjacentHTML('beforeend', '<div id="sheet" style="position:fixed;left:0;top:0;width:95px;height:200px;background:#fff"></div>');
     await r.until(() => (segs('#fill')[0]?.[0] ?? 0) >= 90);
+  });
+
+  it('垫在按钮底下的 ::before（z-index: -1）：外面的卡片自成一层就垫在卡片的底上、看得见；不成一层的藏到卡片后面去了', async () => {
+    const card = (id: string, i: number, css: string): string => `<div style="margin:10px;width:380px;height:110px;background:#fff;border:1px solid #ddd;${css}"><button id="${id}" class="b" style="margin:30px">Buy</button></div>`;
+    fixture(`<style>.b { position: relative; width: 200px; height: 48px; border: 0; background: none; color: #fff } .b::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #1f6feb; }</style>
+      ${card('raised', 0, 'position:relative;z-index:1')}${card('apart', 1, 'isolation:isolate')}${card('hidden', 2, '')}${card('still', 3, 'z-index:1')}`);
+    r = rig();
+    await r.settle(900);
+    for (const id of ['raised', 'apart']) expect(segs(`#${id}`).reduce((n, [a, b]) => n + b - a, 0), id).toBeGreaterThan(150);
+    // 没定位的写了 z-index 也不算数
+    for (const id of ['hidden', 'still']) expect(segs(`#${id}`), id).toEqual([]);
   });
 
   it('只有自己没画框的控件才去问 ::before / ::after 画没画底色：满页的卡片、段落不多花这一份', async () => {
@@ -703,6 +718,130 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
       expect([by?.x, by?.y, by?.width, by?.height].map((v) => Math.round(v ?? -1))).toEqual([0, 0, full.width, full.height]);
       $('#full').remove();
       expect(await watch('#card', 200, () => segs('#card').length === 1)).toBe(0);
+    }, 20000);
+
+    describe('菜单、弹窗打开时，后面的网页整个点不中', () => {
+      const white = '<section style="position:absolute;inset:0;background:#e8eef5"><div id="card" style="position:absolute;left:10px;top:220px;width:380px;height:120px;background:#fff"></div><button id="go" style="position:absolute;left:20px;top:500px;width:160px;height:44px;background:#111;border:0">Go</button></section>';
+      const menu = '<div id="menu" style="position:absolute;left:220px;top:120px;width:120px;height:220px;background:#fff;border:1px solid #888;z-index:9;pointer-events:auto">x</div>';
+      it.each([
+        ['标了 inert', (on: boolean) => $('section').toggleAttribute('inert', on)],
+        ['body 不收指针事件', (on: boolean) => (document.body.style.pointerEvents = on ? 'none' : '')],
+      ] as const)('%s：露着的照样站，菜单盖着的说得出是盖住了，别处的按钮也还在', async (_name, lock) => {
+        fixture(white);
+        r = rig();
+        await r.until(() => segs('#card').length === 1 && segs('#go').length === 1);
+        await r.settle(300);
+        try {
+          lock(true);
+          $('#fixture').insertAdjacentHTML('beforeend', menu);
+          let lost = 0;
+          for (let i = 0; i < 120; i++) {
+            await r.settle(16);
+            if (!holds(segs('#card'), 60) || !holds(segs('#go'), 100) || !(holds(segs('#card'), 280) || holds(under('#card'), 280))) lost++;
+          }
+          expect(lost).toBe(0);
+          expect(holds(under('#card'), 280)).toBe(true);
+        } finally {
+          lock(false);
+        }
+        $('#menu').remove();
+        expect(await watch('#card', 280, () => segs('#card').length === 1)).toBe(0);
+      }, 20000);
+
+      it('showModal() 打开的对话框：板子后面的算盖住，两边露着的照样站', async () => {
+        fixture(`${white}<dialog id="d" style="position:fixed;left:107px;top:120px;width:200px;height:300px;margin:0;padding:0;border:1px solid #888">hi</dialog>`);
+        r = rig();
+        await r.until(() => segs('#card').length === 1);
+        await r.settle(300);
+        const d = $('#d') as HTMLDialogElement;
+        d.showModal();
+        const x = rectOf(d).x + 100;
+        expect(await watch('#card', x, () => holds(under('#card'), x))).toBe(0);
+        expect(holds(segs('#card'), 60)).toBe(true);
+        d.close();
+        expect(await watch('#card', x, () => segs('#card').length === 1)).toBe(0);
+      }, 20000);
+    });
+
+    it('照片（自己没画框）让菜单盖住将近一半：露着的那一半照样站', async () => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [380, 220];
+      const g = c.getContext('2d');
+      if (g) g.fillStyle = '#285';
+      g?.fillRect(0, 0, 380, 220);
+      fixture(`<div style="position:absolute;inset:0;background:#dbe4ee"><img id="card" src="${c.toDataURL('image/jpeg')}" style="position:absolute;left:10px;top:220px;width:380px;height:220px"></div>`);
+      r = rig();
+      await r.until(() => segs('#card').length === 1);
+      await r.settle(300);
+      $('#fixture').insertAdjacentHTML('beforeend', '<div id="menu" style="position:absolute;left:190px;top:120px;width:200px;height:200px;background:#fff;border:1px solid #888;box-sizing:border-box;z-index:9">x</div>');
+      let lost = 0;
+      for (let i = 0; i < 120; i++) {
+        await r.settle(16);
+        if (!holds(segs('#card'), 60)) lost++;
+      }
+      expect(lost).toBe(0);
+      expect(holds(under('#card'), 300)).toBe(true);
+    }, 20000);
+
+    it('菜单淡入到一半、还没变实的时候正好轮到核对：不当成没有边，等它变实了照样说得出是盖住了', async () => {
+      fixture('<div style="position:absolute;inset:0;background:#f5f5f5"><div id="card" style="position:absolute;left:10px;top:220px;width:380px;height:120px;background:#fff"></div></div>');
+      r = rig();
+      await r.until(() => segs('#card').length === 1);
+      await r.settle(1200);
+      $('#fixture').insertAdjacentHTML('beforeend', '<div id="menu" style="position:absolute;left:150px;top:120px;width:150px;height:300px;background:#fff;border:1px solid #ddd;z-index:9;opacity:.42">x</div>');
+      expect(await watch('#card', 225, (() => {
+        let n = 0;
+        return () => ++n > 60;
+      })())).toBe(0);
+      $('#menu').style.opacity = '1';
+      expect(await watch('#card', 225, () => holds(under('#card'), 225))).toBe(0);
+      $('#menu').remove();
+      expect(await watch('#card', 225, () => segs('#card').length === 1)).toBe(0);
+    }, 20000);
+
+    it('鼠标一碰就整个冒出来的菜单（:hover 里写 display: block，没有过渡）：半秒内就知道盖住了', async () => {
+      fixture(`<style>#menu { display: none }</style>${page}<div id="nav" style="position:absolute;left:180px;top:10px;width:120px;height:40px;background:#222"><div id="menu" style="position:absolute;left:0;top:40px;width:150px;height:300px;background:#fff;border:1px solid #888;z-index:9">x</div></div>`);
+      r = rig();
+      await r.until(() => segs('#card').length === 1);
+      await r.settle(1200);
+      const sheet = new CSSStyleSheet(); // :hover 没法在测试里装出来；样式表自己变了，和 :hover 一样没有任何变更记录
+      document.adoptedStyleSheets = [sheet];
+      const hover = (on: boolean): void => {
+        $('#nav').dispatchEvent(new PointerEvent(on ? 'pointerover' : 'pointerout', { bubbles: true, composed: true }));
+        sheet.replaceSync(on ? '#menu { display: block }' : '');
+      };
+      try {
+        for (const on of [true, false]) {
+          hover(on);
+          const t0 = performance.now();
+          expect(await watch('#card', 250, () => (on ? holds(under('#card'), 250) : segs('#card').length === 1))).toBe(0);
+          expect(performance.now() - t0, String(on)).toBeLessThan(1500);
+          await r.settle(600);
+        }
+      } finally {
+        document.adoptedStyleSheets = [];
+      }
+    }, 20000);
+
+    it('横在窗口当中的提示条、宽菜单（宽到算总盖在前面的条）：盖着的那一截也说得出来；贴着窗口上边的页头不算', async () => {
+      fixture(page);
+      r = rig();
+      const x = 200;
+      await r.until(() => holds(segs('#card'), x));
+      await r.settle(300);
+      const top = rectOf($('#card')).y;
+      $('#fixture').insertAdjacentHTML('beforeend', `<div id="toast" style="position:fixed;left:12px;top:${String(top - 30)}px;width:380px;height:60px;background:#fff;border:1px solid #888;box-sizing:border-box;z-index:50">Saved</div>`);
+      let lost = 0;
+      for (let i = 0; i < 90; i++) {
+        await r.settle(16);
+        if (!holds(segs('#card'), x) && !holds(under('#card'), x)) lost++;
+      }
+      expect(lost).toBe(0);
+      expect(holds(segs('#card'), x)).toBe(false);
+      expect(r.platformOf($('#card'))?.covered?.[0]?.by.height).toBeCloseTo(60, 0);
+      $('#toast').style.top = '0';
+      $('#toast').style.height = `${String(top + 30)}px`;
+      await r.until(() => under('#card') === undefined && !holds(segs('#card'), x));
     }, 20000);
 
     it('通宽的菜单、自己画的弹窗把上沿整个盖住：卡片还在快照里，一截能站的都没有；本来就压在底下的不冒出来', async () => {

@@ -181,4 +181,99 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     $('#plain').classList.add('go');
     expect(await most()).toBe(0);
   });
+
+  it('没完没了上下浮着的卡片、走马灯：鼠标划过也不去追，记着的位置不一跳一跳', async () => {
+    fixture(`<style>@keyframes pawge-test-float { 50% { transform: translateY(-20px) } } #float { animation: pawge-test-float 3s ease-in-out infinite }</style>
+      <div id="float" style="${CARD};margin:120px 40px"><p id="p">words</p><b id="b">more</b></div>`);
+    r = rig();
+    await r.until(() => stands('#float'));
+    await r.settle(300);
+    const jumps: number[] = [];
+    let last = found('#float')?.rect.y ?? 0;
+    for (let i = 0; i < 6; i++) {
+      const [from, to] = i % 2 ? [$('#p'), $('#b')] : [$('#b'), $('#p')];
+      to.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, composed: true, relatedTarget: from }));
+      for (const t0 = performance.now(); performance.now() - t0 < 350;) {
+        await frame();
+        r.p.beginFrame(performance.now());
+        const y = found('#float')?.rect.y ?? last;
+        if (Math.abs(y - last) > 1) jumps.push(y - last);
+        last = y;
+      }
+    }
+    expect(jumps).toEqual([]);
+  });
+
+  it('宠物正借这张卡片做动作，鼠标碰到里面的按钮：不把动作里的位置记成它的，做完还在原处', async () => {
+    fixture(`<div id="card" style="${CARD};margin:120px 40px;padding:10px"><button id="in" style="width:140px;height:40px;border:0;background:#1f6feb">x</button></div>`);
+    r = rig();
+    await r.until(() => stands('#card', '#in'));
+    await r.settle(300);
+    const y = rectOf($('#in')).y;
+    const id = r.idOf($('#card')) ?? expect.fail('no id');
+    r.frozen.add(id);
+    const act = $('#card').animate([{ transform: 'translateY(-14px)' }, { transform: 'translateY(-14px)' }], { duration: 5000, composite: 'add' });
+    await r.settle(100);
+    $('#in').dispatchEvent(new PointerEvent('pointerover', { bubbles: true, composed: true, relatedTarget: document.body }));
+    await r.settle(300);
+    expect(found('#in')?.rect.y).toBeCloseTo(y, 0);
+    act.cancel();
+    r.frozen.delete(id);
+    await r.settle(300);
+    expect(found('#in')?.rect.y).toBeCloseTo(y, 0);
+  });
+
+  it('在网页组件（open shadow root）里面动的也跟', async () => {
+    fixture('<div id="host" style="position:absolute;left:0;top:100px;width:400px;height:300px"></div>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>#card { transition: transform .4s }</style><div id="card" style="${CARD};margin:60px 20px"></div><button id="press" style="margin:0 20px;width:120px;height:40px;border:0;background:#1f6feb">x</button>`;
+    const [card, press] = ['#card', '#press'].map((sel) => root.querySelector<HTMLElement>(sel) ?? expect.fail(sel)) as [HTMLElement, HTMLElement];
+    r = rig();
+    const at = (el: Element): number => r?.platformOf(el)?.rect.y ?? Number.NaN;
+    await r.until(() => (r?.platformOf(card)?.walkableSegments.length ?? 0) > 0 && (r?.platformOf(press)?.walkableSegments.length ?? 0) > 0);
+    await r.settle(300);
+    const sheet = new CSSStyleSheet();
+    root.adoptedStyleSheets = [sheet];
+    press.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    sheet.replaceSync('#press { transform: translateY(5px) }');
+    await r.settle(60);
+    expect(at(press)).toBeCloseTo(rectOf(press).y, 0);
+    sheet.replaceSync('#card { transform: translateY(-20px) }');
+    let [off, moved] = [0, 0];
+    const start = rectOf(card).y;
+    for (const t0 = performance.now(); performance.now() - t0 < 600;) {
+      await frame();
+      r.p.beginFrame(performance.now());
+      off = Math.max(off, Math.abs(at(card) - rectOf(card).y));
+      moved = Math.max(moved, Math.abs(rectOf(card).y - start));
+    }
+    expect(moved).toBeGreaterThan(15);
+    expect(off).toBeLessThanOrEqual(0.5);
+  });
+
+  it('几百样东西同一帧开始动（骨架屏、一个字一个字淡入的标题）：不挨个去问，能站的照样跟', async () => {
+    fixture(`<style>@keyframes pawge-test-rise { from { transform: translateY(12px) } } .rise i, .rise .card { animation: pawge-test-rise .5s } i { display: inline-block; width: 6px; height: 6px }</style>
+      <div id="all"><div class="card" id="card" style="${CARD};margin:100px 40px 20px"></div>${Array.from({ length: 5 }, () => `<div class="card" style="display:inline-block;margin:6px;width:60px;height:40px;background:#cbd5e1"></div>`).join('')}<p>${'<i></i>'.repeat(230)}</p></div>`);
+    r = rig();
+    await r.until(() => stands('#card'));
+    await r.settle(600);
+    let asked = 0;
+    const real = Element.prototype.getAnimations; // eslint-disable-line @typescript-eslint/unbound-method
+    Element.prototype.getAnimations = function (this: Element, ...args) {
+      asked++;
+      return real.apply(this, args);
+    };
+    try {
+      // 浏览器自己有时晚一帧才说动画开始了：从它说的那一帧看起
+      const begun = new Promise((done) => $('#card').addEventListener('animationstart', done, { once: true }));
+      $('#all').classList.add('rise');
+      await begun;
+      const seen = await trail(['#card'], 700);
+      expect(seen.moved).toBeGreaterThan(8);
+      expect(seen.off).toBeLessThanOrEqual(0.5);
+      expect(asked).toBeLessThan(60);
+    } finally {
+      Element.prototype.getAnimations = real;
+    }
+  });
 });

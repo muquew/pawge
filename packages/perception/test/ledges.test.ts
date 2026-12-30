@@ -237,6 +237,8 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     shelf({
       prog: '<progress id="prog" value="60" max="100" style="display:block;width:200px"></progress>',
       busy: '<progress id="busy" style="display:block;width:120px"></progress>',
+      // Firefox 的样式里读着就是这样
+      framed: '<progress id="framed" value="60" max="100" style="display:block;width:200px;height:16px;border:2px solid #767676;background-color:#e6e6e6"></progress>',
       gauge: '<meter id="gauge" value="0.6" style="display:block;width:120px"></meter>',
       sound: '<audio id="sound" controls style="display:block;width:240px"></audio>',
       silent: '<audio id="silent" style="display:block;width:240px;height:54px"></audio>',
@@ -244,7 +246,7 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
       ctrl: '<input id="ctrl" style="width:120px;height:30px">',
     });
     r = rig();
-    const ids = ['prog', 'busy', 'gauge', 'sound', 'ctrl'];
+    const ids = ['prog', 'busy', 'framed', 'gauge', 'sound', 'ctrl'];
     await r.until(() => ids.every((id) => width(ledge(id)) > 60), 6000).catch((err: unknown) => {
       throw new Error(`没给：${ids.filter((id) => !ledge(id)).join('、')}`, { cause: err });
     });
@@ -256,6 +258,12 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     }
     expect(width(ledge('prog'))).toBeGreaterThan(180);
     for (const id of ['silent', 'over']) expect(ledge(id), id).toBeUndefined();
+  });
+
+  it('链接的照片画在 ::before 上：和画在自己身上一样放得上去', async () => {
+    fixture(`<style>.tile { display: block; width: 220px; height: 140px; margin: 20px } #before { position: relative } #before::before { content: ""; position: absolute; inset: 0; background: url(${PHOTO}) center/cover } #own { background: url(${PHOTO}) center/cover }</style><a href="#a" class="tile" id="before"></a><a href="#b" class="tile" id="own"></a>`);
+    r = rig();
+    await r.until(() => width(ledge('own')) > 200 && width(ledge('before')) > 200, 6000);
   });
 
   it('访客放着宠物的小按钮让弹出来的菜单整个盖住：还在，说得出是盖住了、盖着它的是哪一块；收起来马上接上', async () => {

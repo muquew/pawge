@@ -3,6 +3,7 @@ import { STAGE_HOST_TAG } from '@pawge/vocab';
 import { borderRadius, hasVisualBox, isRendered, parentAcrossShadow } from './classify.js';
 import { colorDistance, over, parseColor, type RGBA } from './color.js';
 import { COLOR, gradientOf, splitTop, type Spot } from './gradient.js';
+import { nativeModals } from './modal.js';
 import { arcInset, cornerInset } from './model.js';
 
 /**
@@ -364,6 +365,8 @@ const CURTAIN_OPACITY = 0.75;
 const FROST_PX = 3;
 
 const px = (v: string): number => Number.parseFloat(v) || 0;
+/** translate、rotate、scale 这三个单独的属性没写；旧内核不认识它们，读出来是空的 */
+const unset = (v: string | undefined): boolean => v === undefined || v === '' || v === 'none';
 
 /** 伪元素连内边距、边框多宽多高 */
 export function pseudoSize(s: Style): { readonly w: number; readonly h: number } {
@@ -375,8 +378,10 @@ export function pseudoSize(s: Style): { readonly w: number; readonly h: number }
 }
 
 /** 里面 z-index 为负的东西只垫到它自己的底上，不会垫到它后面去 */
-function stacks(s: Style): boolean {
-  return s.position === 'fixed' || s.position === 'sticky' || s.zIndex !== 'auto' || Number.parseFloat(s.opacity) < 1 || s.transform !== 'none' || s.filter !== 'none' || s.isolation === 'isolate' || /transform|opacity/.test(s.willChange);
+function stacks(el: Element, s: Style, styleOf: (e: Element) => Style): boolean {
+  // 没定位的写了 z-index 也不算数，除非排在弹性盒、网格里
+  const raised = s.zIndex !== 'auto' && (s.position !== 'static' || (el.parentElement !== null && /flex|grid/.test(styleOf(el.parentElement).display)));
+  return s.position === 'fixed' || s.position === 'sticky' || raised || Number.parseFloat(s.opacity) < 1 || s.transform !== 'none' || s.filter !== 'none' || s.isolation === 'isolate' || /transform|opacity/.test(s.willChange);
 }
 
 function frosted(style: Style): boolean {
@@ -386,12 +391,12 @@ function frosted(style: Style): boolean {
 
 /** 垫到外面哪一层实底的后面去了：画了也看不见 */
 function buried(el: Element, style: Style, styleOf: (e: Element) => Style): boolean {
-  if (stacks(style)) return false;
+  if (stacks(el, style, styleOf)) return false;
   for (let cur = parentAcrossShadow(el); cur && cur !== el.ownerDocument.body; cur = parentAcrossShadow(cur)) {
     const s = styleOf(cur);
+    if (stacks(cur, s, styleOf)) return false; // 它自己的底再实也垫在里面的底下
     const g = groundOf(s);
     if (g.picture || groundAt(g, null)[3] >= 128) return true;
-    if (stacks(s)) return false;
   }
   return false;
 }
@@ -406,14 +411,18 @@ export function coatOf(el: Element, style: Style, styleOf: (e: Element) => Style
   const { offsetWidth: width = 0, offsetHeight: height = 0 } = el as Partial<HTMLElement>;
   for (const which of ['::after', '::before']) {
     const s = win?.getComputedStyle(el, which);
-    if (!s || s.content === 'none' || s.content === 'normal' || s.position !== 'absolute' || !isRendered(s) || !hasVisualBox(s) || Number.parseFloat(s.opacity) < COAT_OPACITY || s.clipPath !== 'none') continue;
+    if (!s || s.content === 'none' || s.content === 'normal' || s.position !== 'absolute' || !isRendered(s) || !hasVisualBox(s) || Number.parseFloat(s.opacity) < COAT_OPACITY) continue;
+    // 裁过、蒙过、转过的说不准画在哪儿（翻到侧面去的一点也看不见）：不认
+    if (s.clipPath !== 'none' || maskOf(s) !== '' || s.transform.startsWith('matrix3d') || !unset(s.rotate)) continue;
     // 位置从控件的内边距算起；缩放、挪动按中心算
     const { w, h } = pseudoSize(s);
     const m = /^matrix\(([^)]*)\)$/.exec(s.transform)?.[1]?.split(',').map(Number) ?? [1, 0, 0, 1, 0, 0];
-    const [kx, ky] = (s.scale === 'none' || s.scale === '' ? '1' : s.scale).split(' ').map(Number);
+    const [kx, ky] = (unset(s.scale) ? '1' : s.scale).split(' ').map(Number);
     const [w1, h1] = [w * Math.abs(m[0] ?? 1) * (kx ?? 1), h * Math.abs(m[3] ?? 1) * (ky ?? kx ?? 1)];
-    const x = px(style.borderLeftWidth) + px(s.left) + px(s.marginLeft) + (m[4] ?? 0) + (w - w1) / 2;
-    const y = px(style.borderTopWidth) + px(s.top) + px(s.marginTop) + (m[5] ?? 0) + (h - h1) / 2;
+    const [tx = '0', ty = '0'] = unset(s.translate) ? [] : s.translate.split(' ');
+    const by = (v: string, size: number): number => (v.endsWith('%') ? (px(v) / 100) * size : px(v));
+    const x = px(style.borderLeftWidth) + px(s.left) + px(s.marginLeft) + (m[4] ?? 0) + by(tx, w) + (w - w1) / 2;
+    const y = px(style.borderTopWidth) + px(s.top) + px(s.marginTop) + (m[5] ?? 0) + by(ty, h) + (h - h1) / 2;
     const beyond = [-x, x + w1 - width, y + h1 - height];
     if (Math.abs(y) > COAT_WITHIN_PX || Math.min(...beyond) < -COAT_WITHIN_PX || Math.max(...beyond) > COAT_BEYOND_PX) continue;
     if (Number.parseInt(s.zIndex, 10) < 0 && buried(el, style, styleOf)) continue;
@@ -657,6 +666,8 @@ export class EdgeProbe {
   readonly #looks = new Map<Element, Look | null>();
   readonly #letters = new Map<Element, RGBA[]>();
   readonly #faces = new Map<Element, Style>();
+  readonly #inert = new Map<Element, boolean>();
+  #modals: readonly Element[] | null = null;
   /** 正在核对的那个元素四边的投影 */
   #shadows: { el: Element | null } & Partial<Record<Side, ReturnType<typeof shadowAt>>> = { el: null };
 
@@ -708,9 +719,11 @@ export class EdgeProbe {
     if (seen === 'more' || !this.#cut(test, row.xs, seen, at, r.left, progress, late)) return 'more';
     const runs = runsOf(seen.slice(0, n), progress.cuts, painted.x0 - r.left, painted.x1 - r.left);
     const lids = lidsOf(seen, row.xs.map((x) => x - r.left), progress.cuts, painted.x0 - r.left, painted.x1 - r.left);
-    const hits = row.own.filter((own, i) => own && seen[i] === true).length;
-    // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
-    if (!boxed && hits < row.own.filter(Boolean).length * 0.6) runs.length = 0;
+    // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算。让菜单盖住的那些点不算在内：
+    // 不为菜单盖了一半，露着的另一半也不认了
+    const bare = row.own.map((own, i) => own && typeof seen[i] === 'boolean');
+    const hits = bare.filter((own, i) => own && seen[i] === true).length;
+    if (!boxed && hits < bare.filter(Boolean).length * 0.6) runs.length = 0;
     // 自己没画框的两侧要从上到下都看得见：只有一截是里面那张卡片的边，别的地方是空的，爬上去就是爬一堵看不见的墙
     const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter((v) => v === true).length >= (boxed ? 2 : Math.max(2, count));
     return { top: runs, lids, left: wall(n, left.length), right: wall(n + left.length, right.length) };
@@ -936,11 +949,12 @@ export class EdgeProbe {
   #differs(el: Element, style: Style, { side, out, inside, line }: ProbePoint, stacked: readonly Element[], covered: boolean, loose: boolean): boolean {
     const least = loose ? VISIBLE_LEDGE : VISIBLE_DISTANCE;
     const own = loose ? VISIBLE_LEDGE : visibleFrom(el);
-    // 弹窗的暗幕把整页压暗了，边还在那儿：照没有它的样子比
-    const veils = stacked.slice(0, stacked.findIndex((e) => within(e, el))).filter((e) => this.#spans(e) && !within(el, e) && !this.#solid(e, inside.x, inside.y));
+    // 弹窗的暗幕把整页压暗了，边还在那儿：照没有它的样子比。正在淡入、还没变实的菜单也是：
+    // 这会儿说一声“看不见”，等它变实了就认不出那儿原来是有边的
+    const veils = stacked.slice(0, stacked.findIndex((e) => within(e, el))).filter((e) => (this.#spans(e) || this.#fade(e) < this.#fade(el)) && !within(el, e) && !this.#solid(e, inside.x, inside.y));
     const bared = (els: readonly Element[]): readonly Element[] => (veils.length === 0 ? els : els.filter((e) => !veils.includes(e)));
     const inStack = bared(stacked);
-    const outStack = bared(this.#stack(out.x, out.y, null));
+    const outStack = bared(this.#stack(out.x, out.y, parentAcrossShadow(el)));
     // 外面那一点按紧贴着边的半个像素算颜色（上面那块 1px 的下边线就在那儿）；浏览器按整像素答，问的时候要退够一格
     const k = side === 'Top' ? { x: 0, y: 0.5 } : side === 'Bottom' ? { x: 0, y: -0.5 } : { x: side === 'Left' ? 0.5 : -0.5, y: 0 };
     const a = this.#paint(outStack, out.x + k.x, out.y + k.y);
@@ -958,7 +972,7 @@ export class EdgeProbe {
     if (b.picture !== null && b.picture !== a.picture) {
       // 图片四周可能是透明的，照片的底可能和外面一个颜色：看它有没有描边、投影
       if ((l.picture === null && colorDistance(edge, outside) >= least) || colorDistance(outside, a.color) >= least) return true;
-      if (!fullyPainted(b.picture, this.#styleOf(b.picture))) return false;
+      if (!fullyPainted(b.picture, this.#face(b.picture))) return false;
       if (loose || a.picture !== null || !plain(a.color)) return true;
       // 照片就算和外面一个颜色，上面压着的那层半透明色块也分得开
       return colorDistance(this.#paint(inStack, inside.x, inside.y, a.color).color, a.color) >= VISIBLE_OVER_PICTURE || this.#lettered(b.picture, a.color);
@@ -988,7 +1002,7 @@ export class EdgeProbe {
     return known.some((c) => colorDistance(c, color) < SAME_TONE);
   }
 
-  /** 某一点从上到下叠着的元素（进 open shadow，舞台自己不算）；el 不收指针事件时浏览器不报它，补在它该在的位置 */
+  /** 某一点从上到下叠着的元素（进 open shadow，舞台自己不算）；el 这会儿点不中时浏览器不报它，补在它该在的位置：紧贴在装着它的那一层上面 */
   #stack(x: number, y: number, el: Element | null): Element[] {
     const out: Element[] = [];
     const walk = (root: Document | ShadowRoot): void => {
@@ -1001,15 +1015,27 @@ export class EdgeProbe {
     walk(this.#win.document);
     if (el && !out.includes(el)) {
       const chain: Element[] = [];
-      for (let cur: Element | null = el; cur && !out.includes(cur) && this.#styleOf(cur).pointerEvents === 'none'; cur = cur.parentElement) {
+      for (let cur: Element | null = el; cur && !out.includes(cur) && this.#unhit(cur); cur = cur.parentElement) {
         const r = this.#rect(cur);
         if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) chain.push(cur);
       }
-      const host = chain[chain.length - 1]?.parentElement;
-      const at = host ? out.indexOf(host) : -1;
+      const at = out.findIndex((e) => within(el, e));
       if (chain.length > 0) out.splice(at < 0 ? 0 : at, 0, ...chain);
     }
     return out;
+  }
+
+  /** 看得见却点不中：不收指针事件的，菜单、弹窗打开时网页（或者浏览器）锁住的那一片 */
+  #unhit(el: Element): boolean {
+    if (this.#styleOf(el).pointerEvents === 'none') return true;
+    let inert = this.#inert.get(el);
+    if (inert === undefined) {
+      this.#modals ??= nativeModals(this.#win.document);
+      inert = this.#modals.length > 0 && !this.#modals.some((d) => within(el, d));
+      for (let cur: Element | null = el; cur && !inert; cur = parentAcrossShadow(cur)) inert = cur.hasAttribute('inert');
+      this.#inert.set(el, inert);
+    }
+    return inert;
   }
 
   /** 这一点上一层层画下来是什么颜色；看不出内容的图片当成 `guess` */

@@ -32,6 +32,7 @@ import {
   NESTED_TOP_SNAP_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
+  POKE_MS,
   SCROLLBAR_MAX_PX,
   STORM_CALM_MS,
   STORM_RECORDS_PER_SEC,
@@ -186,6 +187,9 @@ export class DomPerception implements PerceptionController {
   #edgesFresh = false;
   /** 每回只抽查三分之一的点（edges.ts）：页面动过之后要连着查这么多回，才算全看过 */
   #edgesTurns = 0;
+  /** 鼠标停下来以后要把边从头看一遍的时刻（0 是不用看），和上一回这么看的时刻 */
+  #lookAt = 0;
+  #looked = 0;
   #edgesNext = 0;
   /** 一直在变的页面上，核对了几轮结果都没变就隔得久一点；结果变了、滚过、有东西进出画面就恢复 */
   #edgesEvery = EDGE_RECHECK_MS;
@@ -195,6 +199,8 @@ export class DomPerception implements PerceptionController {
   #edgesWaited = 0;
   #ledgesWaited = 0;
   #scrolledAt = -Infinity;
+  /** 听着里面的过渡、动画的 shadow root */
+  readonly #entered = new WeakSet<ShadowRoot>();
   #staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
   // 变更风暴
   #stormBucketStart = 0;
@@ -274,6 +280,12 @@ export class DomPerception implements PerceptionController {
         }
         if (gone) this.#geomVersion++;
       },
+      entered: (root) => {
+        // 里面的过渡、动画事件不出这个 shadow root
+        if (this.#entered.has(root)) return;
+        this.#entered.add(root);
+        this.#listenMoves(root);
+      },
       unseen: (el, whole) => {
         if (whole) this.#gone.add(el);
         else for (const e of [this.#byElement.get(el), this.#feet.get(el)]) if (e && !this.#leases.isFrozen(e.id)) this.#evict(e);
@@ -310,6 +322,7 @@ export class DomPerception implements PerceptionController {
     if (this.#disposed || this.#paused) return this.getSnapshot();
     if (this.#shifted && !this.#anyFrozen()) this.#idle.schedule();
     if ((this.#edgesMoved || this.#edgesTurns > 0) && this.#now() >= Math.max(this.#edgesNext, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
+    if (this.#lookAt > 0 && this.#now() >= Math.max(this.#lookAt, this.#looked + EDGE_RECHECK_MS, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
     this.#syncScroll();
     if (this.#scrolled) {
       this.#scrolled = false;
@@ -403,37 +416,16 @@ export class DomPerception implements PerceptionController {
       this.#winDirty = true;
       this.#scrolled = true;
     }, { passive: true, signal });
-    // 台面自己在动（悬停浮起、滑进来）：一帧帧跟着它，不等动完。伪元素自己动不算
-    for (const type of ['transitionstart', 'animationstart'] as const) {
-      doc.addEventListener(type, (e) => {
-        if (!this.#paused && e.target instanceof Element && e.pseudoElement === '' && changes(e, BOX_PROPERTY)) this.#follower.started(e.target);
-      }, { capture: true, passive: true, signal });
-    }
-    for (const type of ['transitioncancel', 'animationcancel'] as const) {
-      doc.addEventListener(type, (e) => {
-        if (e.target instanceof Element) this.#follower.ended(e.target);
-      }, { capture: true, passive: true, signal });
-    }
+    this.#listenMoves(doc);
     // :hover、:active 没写过渡时一步到位，什么信号都没有：点下去、松开、移上来、移开的那几帧自己看一眼
     for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointerover', 'pointerout'] as const) {
       doc.addEventListener(type, (e) => {
         // 从一处移到另一处两样都报，只认一个
-        if (!this.#paused && (type !== 'pointerout' || e.relatedTarget === null)) this.#follower.poked(type === 'pointerover' ? e.relatedTarget : null, e.target, this.#now());
-      }, { capture: true, passive: true, signal });
-    }
-    for (const type of ['transitionend', 'animationend'] as const) {
-      doc.addEventListener(type, (e) => {
-        const t = e.target;
-        if (t instanceof Element) {
-          this.#follower.ended(t);
-          this.#markDirty(t);
-          // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
-          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。
-          // 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
-          if (t.childElementCount > 0 ? changes(e, BOX_PROPERTY) || changes(e, LOOK_PROPERTY) : changes(e, LOOK_PROPERTY)) this.#dirtyRoots.add(t);
-          this.#edgesMoved = true; // 淡入淡出的浮层
-        }
-        this.#idle.schedule();
+        if (this.#paused || (type === 'pointerout' && e.relatedTarget !== null)) return;
+        this.#follower.poked(type === 'pointerover' ? e.relatedTarget : null, e.composedPath()[0] ?? e.target, this.#now());
+        // 鼠标一碰就整个冒出来的菜单（:hover 里写 display: block）没有别的信号：停下来看看有没有什么盖住了边。
+        // 不提前动用 #edgesMoved 那一回：那会儿菜单多半还没出来，看完就得再等
+        this.#lookAt = this.#now() + POKE_MS;
       }, { capture: true, passive: true, signal });
     }
     // 图片、视频刚载好：框的大小没变时没有别的信号会说，先前看它还是一块空白（只有 ledges 按它画没画满来认）
@@ -467,6 +459,36 @@ export class DomPerception implements PerceptionController {
       for (const e of this.#entities.values()) e.dirty = true;
       this.#idle.schedule();
     }, { signal });
+  }
+
+  /** 台面自己在动（悬停浮起、滑进来）：一帧帧跟着它，动完了再重测。伪元素自己动不算 */
+  #listenMoves(on: Document | ShadowRoot): void {
+    const signal = this.#ac.signal;
+    for (const type of ['transitionstart', 'animationstart'] as const) {
+      on.addEventListener(type, (e: Event) => {
+        if (!this.#paused && e.target instanceof Element && (e as TransitionEvent).pseudoElement === '' && changes(e, BOX_PROPERTY)) this.#follower.started(e.target);
+      }, { capture: true, passive: true, signal });
+    }
+    for (const type of ['transitioncancel', 'animationcancel'] as const) {
+      on.addEventListener(type, (e: Event) => {
+        if (e.target instanceof Element) this.#follower.ended(e.target);
+      }, { capture: true, passive: true, signal });
+    }
+    for (const type of ['transitionend', 'animationend'] as const) {
+      on.addEventListener(type, (e: Event) => {
+        const t = e.target;
+        if (t instanceof Element) {
+          this.#follower.ended(t);
+          this.#markDirty(t);
+          // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
+          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。
+          // 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
+          if (t.childElementCount > 0 ? changes(e, BOX_PROPERTY) || changes(e, LOOK_PROPERTY) : changes(e, LOOK_PROPERTY)) this.#dirtyRoots.add(t);
+          this.#edgesMoved = true; // 淡入淡出的浮层
+        }
+        this.#idle.schedule();
+      }, { capture: true, passive: true, signal });
+    }
   }
 
   #anyFrozen(): boolean {
@@ -871,6 +893,15 @@ export class DomPerception implements PerceptionController {
         if (e.ledge) e.ledge.stale = true;
       }
     } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
+    if (!scrolling && this.#lookAt > 0 && now >= Math.max(this.#lookAt, this.#looked + EDGE_RECHECK_MS)) {
+      [this.#lookAt, this.#looked] = [0, now];
+      // 只看这一回，每一点都问：不按 #edgesTurns 那样分三回抽查
+      for (const e of this.#entities.values()) {
+        e.edgesStale = true;
+        e.edgesProgress.last = null;
+        if (e.ledge) [e.ledge.stale, e.ledge.progress.last] = [true, null];
+      }
+    }
     const vp = this.#viewportSize();
     let probe: EdgeProbe | null = null;
     let modal: boolean | null = null;
@@ -1321,7 +1352,7 @@ export class DomPerception implements PerceptionController {
         const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
         const own = e.sticky && e.layout.y > vp.height / 2;
-        if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, own ? covers.filter((c) => c.of !== e) : covers);
+        if (!e.fixed) segs = underBars(segs, covered, ink ? ink.rect.y : e.layout.y, own ? covers.filter((c) => c.of !== e) : covers, seen);
         walkable = segs.length > 0;
         // 自己没画两侧的（只有顶上一道线的分节）没有墙：量到的是里面贴着边的卡片，那张卡片另有它自己的墙
         const walled = p.climbable && p.drawn?.sides !== false;
@@ -1387,7 +1418,7 @@ export class DomPerception implements PerceptionController {
       let segs = visibleSegments(top, e.ledge.edges ?? [], e.layout.x);
       const covered = coveredParts(top, segs, e.ledge.lids, e.layout);
       if (top.length > 0 && segs.length === 0 && covered.length === 0) continue;
-      if (!e.fixed && covers.length > 0) segs = uncovered(segs, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)));
+      if (!e.fixed && covers.length > 0) segs = underBars(segs, covered, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)), seen);
       held.push({ e, ledge: e.ledge, rect: visible, segs, covered, order: held.length });
     }
     // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
@@ -1560,6 +1591,8 @@ function stillLids(lids: ReadonlyArray<Lid>, top: EdgeRuns | null | undefined, w
     return x1 - x0 >= 1 ? [{ x0, x1, by: q.by }] : [];
   }));
 }
+
+const ORIGIN: Rect2D = { x: 0, y: 0, width: 0, height: 0 };
 
 type Covered = Array<{ readonly x0: number; readonly x1: number; readonly by: Rect2D }>;
 
@@ -1758,6 +1791,21 @@ function uncovered(segs: Array<readonly [number, number]>, top: number, covers: 
   for (const c of covers) {
     if (top < c.y - 1 || top > c.y + c.height + COVER_ROOM_PX) continue;
     out = subtractSpan(out, c.x, c.x + c.width, MIN_SEGMENT_PX);
+  }
+  return out;
+}
+
+/**
+ * 总盖在前面的条压着的那几截不给站。横在窗口当中的（提示条、宽宽的菜单，不贴着窗口上下边）过一会儿就收起来，上沿还在那儿：
+ * 记进 `covered`，说得出是让它盖住了
+ */
+function underBars(segs: Array<readonly [number, number]>, covered: Covered, top: number, covers: ReadonlyArray<Rect2D & { readonly of: Entity }>, seen: Rect2D): Array<readonly [number, number]> {
+  let out = segs;
+  for (const c of covers) {
+    const left = uncovered(out, top, [c]);
+    const passing = c.of.fixed && c.of.occluder?.alwaysFront === true && c.y > seen.y + 1 && c.y + c.height < seen.y + seen.height - 1;
+    if (passing && top >= c.y && top <= c.y + c.height) covered.push(...coveredParts(out, left, [{ x0: c.x, x1: c.x + c.width, by: { x: c.x, y: c.y, width: c.width, height: c.height } }], ORIGIN));
+    out = left;
   }
   return out;
 }

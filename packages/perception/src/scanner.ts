@@ -719,6 +719,8 @@ export interface ScanWorld {
   readonly forgetInside: (el: Element) => void;
   /** 走到它时已经看不见了（淡出后还留在页面里的提示）：`whole` 时连同里面的，false 时只有它自己（里面的可能另外看得见） */
   readonly unseen: (el: Element, whole: boolean) => void;
+  /** 走进了一个 open shadow root */
+  readonly entered: (root: ShadowRoot) => void;
 }
 
 const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, keep: false, under: [255, 255, 255, 255] };
@@ -1075,6 +1077,8 @@ export class Scanner {
     const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
     // 点了名的小图案（图标、画出来的光标）：本身不是台面，也认得它，技能好对着它演；不站上去，身子让开
     const asked = r.width <= ASKED_MAX_PX && r.height <= ASKED_MAX_PX && this.#w.asked(el);
+    // 浏览器自己画的进度条、刻度条：Firefox 把它没用上的旧样子写在样式里，读着像有底色、有边框。和别的浏览器一样，只有访客放才站
+    const native = selfDrawn(el) && style.appearance !== 'none';
     const isPlatformCandidate =
       free &&
       !floating &&
@@ -1084,7 +1088,7 @@ export class Scanner {
       (r.height >= MIN_PLATFORM_HEIGHT || rule) &&
       !isOverlay &&
       (style.display !== 'inline' || REPLACED.has(tag)) &&
-      (BLOCK_PLATFORM_TAGS.has(tag) || boxed || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button' || asked) &&
+      (BLOCK_PLATFORM_TAGS.has(tag) || (boxed && !native) || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button' || asked) &&
       !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !boxed);
     // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
@@ -1162,7 +1166,7 @@ export class Scanner {
     const field = kind === 'input' || kind === 'sensitiveInput';
     const barred = ((sensitive || ctx.inInput) && !field) || curtain || corner !== null || isRoot(el) || el.getAttribute('data-pawge-perch') === 'never';
     // 照片底下铺着什么颜色说不准，有框也可能看不出边：台面那一份核对不出上沿时还用得着这一份
-    const sure = isPlatformCandidate && !duplicate && boxed && tag !== 'IMG' && !style.backgroundImage.includes('url(');
+    const sure = isPlatformCandidate && !duplicate && boxed && tag !== 'IMG' && !face.backgroundImage.includes('url(');
     this.#keepLedge(el, r, ctx, fixed, entity, barred || sure || ctx.front ? null : this.#ledgeOf(el, tag, style, face, r, ctx, vp, { field, boxed, inline, fixed }));
 
     let foot = false;
@@ -1268,6 +1272,7 @@ export class Scanner {
   #pushChildren(el: Element, ctx: Ctx): void {
     // 逆序入栈，保证按文档顺序出栈（祖先先于后代，滚动容器先于其内容）
     const shadow = el.shadowRoot; // 只有 open 的 Shadow 可读；closed 的宿主整体视为不透明盒子
+    if (shadow) this.#w.entered(shadow);
     if (shadow) for (let c = shadow.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
     for (let c = el.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
   }

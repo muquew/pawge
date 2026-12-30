@@ -9,6 +9,8 @@ export const BOX_PROPERTY: RegExp = /^(transform|translate|rotate|scale|top|left
 
 /** 一帧里最多记这么多个刚开始动的：没人要快照时不一直攒着 */
 const FOLLOW_MAX_FRESH = 256;
+/** 一帧里要问的不多，一个个问；多了就问一回整个文档：正动着的越多，单问一个越慢，几百个一起淡入时能卡住一两百毫秒 */
+const ASK_EACH = 8;
 /** 位置差到这么多才算挪了（亚像素取整不算） */
 const MOVED_PX = 0.5;
 
@@ -52,18 +54,24 @@ interface Track {
   turn: number;
 }
 
-/** 这一段会挪动盒子，而且有个头：无限循环的（一直在跳的箭头）不追 */
-function moves(a: Animation): boolean {
+/** 这一段会挪动盒子，而且有个头：无限循环的（一直在跳的箭头、上下浮着的卡片、走马灯）不追。`endless`：倒过来，只认这一种 */
+function moves(a: Animation, endless = false): boolean {
   if (a.playState !== 'running') return false;
   const prop = (a as Partial<CSSTransition>).transitionProperty;
-  if (prop !== undefined) return BOX_PROPERTY.test(prop);
+  if (prop !== undefined) return !endless && BOX_PROPERTY.test(prop);
   const effect = a.effect as KeyframeEffect | null;
-  if (!effect || effect.getComputedTiming().iterations === Infinity) return false;
+  if (!effect || (effect.getComputedTiming().iterations === Infinity) !== endless) return false;
   return effect.getKeyframes().some((k) => Object.keys(k).some((p) => BOX_PROPERTY.test(p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`))));
 }
 
 function moving(el: Element): boolean {
-  return el.isConnected && el.getAnimations().some(moves);
+  return el.isConnected && el.getAnimations().some((a) => moves(a));
+}
+
+/** 它自己或者外面哪一层正没完没了地动着 */
+function drifting(el: Element): boolean {
+  for (let cur: Element | null = el; cur; cur = parentAcrossShadow(cur)) if (cur.getAnimations().some((a) => moves(a, true))) return true;
+  return false;
 }
 
 /** 里面滚了多少（屏幕上的像素） */
@@ -121,8 +129,7 @@ export class Follower {
   /** 每帧一次，在滚动位移补完之后；返回有没有东西挪了 */
   step(now: number): boolean {
     if (this.#fresh.size === 0 && this.#tracks.size === 0 && this.#poked === null) return false;
-    for (const el of this.#fresh) if (moving(el)) this.#track(el, now + FOLLOW_MAX_MS);
-    this.#fresh.clear();
+    this.#start(now);
     let left = FOLLOW_READS - this.#look(now);
     if (this.#regroup) this.#group();
     const vp = this.#w.viewport();
@@ -157,6 +164,29 @@ export class Follower {
     }
   }
 
+  /** 刚开始动的那些：里面（或者它自己）有登记过的东西的才看它挪不挪盒子 */
+  #start(now: number): void {
+    if (this.#fresh.size === 0) return;
+    const holds = new Set<Element>();
+    for (const e of this.#w.entities.values()) {
+      for (let cur = e.ref.deref() ?? null; cur && !holds.has(cur); cur = parentAcrossShadow(cur)) holds.add(cur);
+    }
+    const due = new Set([...this.#fresh].filter((el) => el.isConnected && holds.has(el)));
+    this.#fresh.clear();
+    const until = now + FOLLOW_MAX_MS;
+    if (due.size <= ASK_EACH) {
+      for (const el of due) if (moving(el)) this.#track(el, until);
+      return;
+    }
+    for (const root of new Set([...due].map((el) => el.getRootNode() as Document | ShadowRoot))) {
+      for (const a of root.getAnimations()) {
+        const on = a.effect as KeyframeEffect | null;
+        // 整个文档的这一份里还混着伪元素的
+        if (on?.target && on.pseudoElement === null && due.has(on.target) && moves(a)) this.#track(on.target, until);
+      }
+    }
+  }
+
   #track(el: Element, until: number): void {
     const t = this.#tracks.get(el);
     if (t) [t.until, t.check] = [until, false];
@@ -183,12 +213,17 @@ export class Follower {
       for (let cur: Element | null = el; cur && n < POKE_READS && !seen.has(cur) && !this.#tracks.has(cur); cur = parentAcrossShadow(cur)) {
         seen.add(cur);
         const e = this.#w.byElement.get(cur);
-        if (!e || !cur.isConnected || !this.#w.stands(e) || this.#w.isFrozen(e.id)) continue;
+        if (e && this.#w.isFrozen(e.id)) {
+          moved = null; // 外面那块正借去做动作：里面的是跟着动作偏过去的，不照着记
+          break;
+        }
+        if (!e || !cur.isConnected || !this.#w.stands(e)) continue;
         n++;
         const q = cur.getBoundingClientRect();
         if (Math.abs(q.x - e.layout.x) > MOVED_PX || Math.abs(q.y - e.layout.y) > MOVED_PX) moved = cur;
       }
-      if (moved) this.#track(moved, until);
+      // 没完没了浮着的本来就不追：碰它一下才追，记着的位置就一跳一跳的，宠物跟着跳
+      if (moved && !drifting(moved)) this.#track(moved, until);
     }
     return n;
   }

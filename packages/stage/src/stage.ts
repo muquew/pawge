@@ -213,37 +213,43 @@ export class DomStage implements StageController {
 
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
     const p = this.#toChrome(payload.anchorX, payload.anchorY);
-    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff: this.#rectsToChrome(payload.keepOff) }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
+    const body = payload.body && this.#rectToChrome(payload.body);
+    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff: this.#rectsToChrome(payload.keepOff), body }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
   }
 
   hideBubble(slotId: string): void {
     this.#chrome.hideBubble(slotId);
   }
 
-  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>, body?: Rect2D): void {
     const p = this.#toChrome(anchorX, anchorY);
-    this.#chrome.moveBubble?.(slotId, p.x, p.y, this.#rectsToChrome(keepOff));
+    this.#chrome.moveBubble?.(slotId, p.x, p.y, this.#rectsToChrome(keepOff), body && this.#rectToChrome(body));
   }
 
   #rectsToChrome(rects: ReadonlyArray<Rect2D> | undefined): Rect2D[] | undefined {
-    if (!rects) return undefined;
-    const k = this.#viewport.info.pinchScale;
-    return rects.map((r) => {
-      const o = this.#toChrome(r.x, r.y);
-      return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
-    });
+    return rects?.map((r) => this.#rectToChrome(r));
   }
 
-  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
+  #rectToChrome(r: Rect2D): Rect2D {
+    const k = this.#viewport.info.pinchScale;
+    const o = this.#toChrome(r.x, r.y);
+    return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
+  }
+
+  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard'; readonly keepOff?: Rect2D | undefined }): void {
     // 键盘打开时没有指针位置：放在可见区中央偏上
     const vis = this.#viewport.info.visible;
     const at = opts.via === 'keyboard' && !Number.isFinite(x) ? { x: vis.x + vis.width / 2, y: vis.y + vis.height / 3 } : { x, y };
     const p = this.#toChrome(at.x, at.y);
-    this.#chrome.openContextMenu(p.x, p.y, items, opts.theme, opts.via);
+    this.#chrome.openContextMenu(p.x, p.y, items, opts.theme, opts.via, opts.keepOff && this.#rectToChrome(opts.keepOff));
   }
 
   closeMenu(): void {
     this.#chrome.closeContextMenu();
+  }
+
+  get menuOpen(): boolean {
+    return this.#chrome.menuOpen?.() === true;
   }
 
   allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): DomSlotSurfaces {
@@ -307,7 +313,7 @@ export class DomStage implements StageController {
     if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
   }
 
-  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null> {
+  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
     const cancel = new AbortController();
@@ -318,7 +324,7 @@ export class DomStage implements StageController {
     if (opts.signal.aborted) forward();
     opts.signal.addEventListener('abort', forward, { once: true });
     try {
-      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, { timeoutMs: opts.timeoutMs, signal: cancel.signal });
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, avoid: opts.avoid, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, { timeoutMs: opts.timeoutMs, signal: cancel.signal });
     } finally {
       opts.signal.removeEventListener('abort', forward);
       if (this.#pick === cancel) this.#pick = null;

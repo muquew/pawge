@@ -39,6 +39,11 @@ export const CHROME_CSS = `
 .pawge-bubble-tail::before { background: var(--pw-edge); clip-path: polygon(2px 2px, 22px 2px, 22px 22px, 12px 15px, 2px 22px); }
 .pawge-bubble-tail::after { background: var(--pw-bg); clip-path: polygon(3.5px 0, 20.5px 0, 20.5px 19.1px, 12px 13.2px, 3.5px 19.1px); }
 .pawge-bubble[data-side]::before, .pawge-bubble[data-side] .pawge-bubble-tail { display: none; }
+.pawge-bubble[data-below] { transform-origin: var(--tail-x, 50%) 0; }
+.pawge-bubble[data-below]::before, .pawge-bubble[data-below] .pawge-bubble-tail { top: auto; bottom: calc(100% - 2px); }
+.pawge-bubble[data-below]::before { clip-path: polygon(4.5px 100%, 4.5px 6.5px, 14.5px 13.5px, 24.5px 6.5px, 24.5px 100%); }
+.pawge-bubble[data-below] .pawge-bubble-tail::before { clip-path: polygon(2px 24px, 2px 4px, 12px 11px, 22px 4px, 22px 24px); }
+.pawge-bubble[data-below] .pawge-bubble-tail::after { clip-path: polygon(3.5px 26px, 3.5px 6.9px, 12px 12.8px, 20.5px 6.9px, 20.5px 26px); }
 .pawge-bubble-icon { margin-right: 5px; }
 .pawge-menu { position: absolute; z-index: 1; user-select: none; -webkit-user-select: none; box-sizing: border-box; min-width: 188px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
 .pawge-menu[hidden] { display: none; }
@@ -55,8 +60,8 @@ export const CHROME_CSS = `
 .pawge-menuitem-badge { width: 7px; height: 7px; border-radius: 50%; background: #d4412b; margin-inline-start: 6px; flex: none; }
 .pawge-menuitem-progress { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--pw-rule); }
 .pawge-menuitem-progress > span { display: block; height: 100%; border-radius: 1px; background: var(--pw-ink); }
-.pawge-pick-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 0 0 1.5px var(--pw-edge), 3px 3px 0 1.5px var(--pw-drop); pointer-events: none; }
-.pawge-pick-hint[data-at="top"] { top: 24px; bottom: auto; }
+.pawge-pick-hint { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px) + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2 * max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))); box-sizing: border-box; padding: 9px 16px; border-radius: 28px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; box-shadow: 0 0 0 1.5px var(--pw-edge), 3px 3px 0 1.5px var(--pw-drop); pointer-events: none; }
+.pawge-pick-hint[data-at="top"] { top: max(24px, env(safe-area-inset-top, 0px) + 8px); bottom: auto; }
 .pawge-listbox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
 @media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }

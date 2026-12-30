@@ -6,22 +6,30 @@
  * Units here are character pixels (standing height 72, origin at the feet, facing right, y down) unless a name says
  * sheet pixels (shapes.ts, y up).
  */
+import type { PuppetAdapter } from '@pawge/contracts';
 import type { LocalBox, VectorBody, VectorDrawState } from '@pawge/kit-render-2d';
+import { MOTION_PARAMS } from '@pawge/kit-motion';
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { YAWN, type FaceState } from './face.js';
 import { cardAngle, corners, drawFigure, drawPaws, isTucked, onCard, PAW_OVER, placed, solve, trace, type Brush, type Figure, type XY } from './figure.js';
 import { along, carried, drawClip, drawFolded, foldedCorners, isFolded, isPaperPlane, knotAt, PLANE, SHEET, TUCKED, type Flying } from './plane.js';
-import { evalPose, FIDGET_FIRST, leading, moodRig, POSE_NAMES, POSE_TRAITS, timing } from './poses.js';
+import { evalPose, FIDGET_FIRST, leading, moodRig, POSE_NAMES, POSE_TRAITS, SEAT_HANGS, timing, TOUCHING_DOWN } from './poses.js';
 import { besideBody, K, laidOut, RIBBON_LINK, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
 import { addRig, blendRig, clamp, D2R, lerp, mirrored, REST, sm, type Rig } from './rig.js';
-import { CARD_H, CARD_HW, CLIP_AT, CLIP_TALL, COLORS, FACE_W, INK_W, RIBBON_W } from './shapes.js';
+import { CARD_H, CARD_HW, CLIP_AT, CLIP_TALL, COLORS, FACE_W, INK_W, LEG_LEN, RIBBON_W } from './shapes.js';
+import { handUp, pulledOut, throughEdge } from './slot.js';
+import { rollOut, secToLand, tumbleOn, type Tumble } from './tumble.js';
 
 const H0 = 72;
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
 
 /** Blend into a new pose over this many seconds (parameters, not pixels). */
 const POSE_BLEND_SEC = 0.22;
+/** Sat on the ground its shins point at the viewer: drawn this much shorter (sheet pixels) */
+const SHINS_IN = 30;
+/** A hand still up at its paper clip comes down first: this much longer on its way into a card (seconds) */
+const HAND_DOWN_SEC = 0.2;
 /** Folding itself into a paper plane, and back out of one, fold by fold (seconds) */
 export const FOLD_SEC = 1.3;
 export const UNFOLD_SEC = 0.75;
@@ -45,8 +53,32 @@ const KNOT_OUT = 14;
 const LEAVES_OUT = 7;
 const LEAVES_DOWN = 3;
 
+/** Its eyes on what it is working with: as far round as they go at this distance (card heights); this quick to turn to it, and to follow it; and back to their own ways once nobody has said where it is for this long (seconds) */
+const EYES_FULL = 0.55;
+const EYES_TURN_SEC = 0.28;
+const EYES_SEC = 0.09;
+const EYES_KEEP_SEC = 0.12;
+/**
+ * ... and the head with them: the face up and down the card, and across it (hardly any further forward than the pose has
+ * it: the eye on that side would go round the edge), and the card's top tipped back towards what is behind it, or over
+ * what is at its feet (degrees)
+ */
+const HEAD_UP = 11;
+const HEAD_FORE = 0.05;
+const HEAD_ROUND = 0.4;
+const HEAD_BACK = 9;
+const HEAD_OVER = 3;
+
 /** On its feet and free to give at the knees: what a start, a stop or a turn does to the whole body shows in these */
 const ON_FEET: ReadonlySet<string> = new Set(['idle', 'look', 'walk', 'run', 'wave', 'shrug', 'peek', 'cheer', 'windup', 'x-lead', 'x-adjustClip', 'x-scan', 'x-peer']);
+/** How fast falling gets faster, character pixels a second each second: when it will be down */
+const GRAVITY = MOTION_PARAMS.gravityPx;
+/** Let go of it starts going round at this many degrees a second */
+const START = 360;
+/** Thrown, it gets its feet under it this long before it is down (seconds) */
+const FEET_OUT_SEC = 0.16;
+/** In the air, on a wall or in someone's hand. In any other pose it is on the ground, and the wrong way up it rolls over that on its corners */
+const OFF_GROUND: ReadonlySet<string> = new Set(['thrown', 'dragged', 'jump', 'fall', 'climb', 'x-plane']);
 /** Turning round it hops: up for this long, then down into its knees (seconds) */
 const TURN_UP_SEC = 0.2;
 const TURN_SEC = 0.46;
@@ -73,6 +105,10 @@ interface Swing {
   turned: number;
   /** Its ribbon pulled over to the raised hand, 0..1 */
   held: number;
+  /** Its eyes on the tool it works with, 0..1, and which way that is: + ahead of it, + down (-1..1) */
+  eyes: number;
+  ahead: number;
+  down: number;
   speed: number;
   vx: number;
   topX: number;
@@ -98,7 +134,25 @@ interface Frame {
   readonly fly: Flying;
 }
 
-export function createBookmarkBody(): VectorBody {
+export interface BookmarkBody extends VectorBody {
+  /** Where the tool in its ribbon or its hand is just now (world pixels): its eyes and its head go after it. Said again every frame, for as long as it is at it. */
+  watch(at: XYPoint): void;
+}
+
+const bodies = new WeakMap<PuppetAdapter, BookmarkBody>();
+
+/** The puppet this body is in, for the skills to reach it by (`watch`) */
+export function embody(puppet: PuppetAdapter, body: BookmarkBody): PuppetAdapter {
+  bodies.set(puppet, body);
+  return puppet;
+}
+
+/** See BookmarkBody.watch; a puppet with another body in it does not mind. */
+export function watch(puppet: PuppetAdapter, at: XYPoint): void {
+  bodies.get(puppet)?.watch(at);
+}
+
+export function createBookmarkBody(): BookmarkBody {
   let current = '';
   let from: Rig = REST;
   let last: Rig = REST;
@@ -111,15 +165,45 @@ export function createBookmarkBody(): VectorBody {
   // how long it has been in this pose, and how many rests in each were long enough for one of its small things
   let age = 0;
   const turns = new Map<string, number>();
-  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false, cruise: 0, fore: 1, pitch: 0, air: 0 };
+  // how long it takes from the last pose into this one, and the share of that before the body moves
+  let over = POSE_BLEND_SEC;
+  let wait = 0;
+  // where its feet were in the last frame, and where they were when it was picked up (world pixels), and world pixels to a character pixel
+  let feetY = 0;
+  let heldAt = 0;
+  let zoom = 1;
+  // thrown: how far round it is and how fast it goes round, and what is left to turn once that is over
+  const tumble: Tumble = { angle: 0, rate: 0 };
+  let toLand: number | null = null;
+  let roll: { from: number; sec: number } = { from: 0, sec: 0 };
+  let rolled = 0;
+  const rolling = (): number => (rolled < roll.sec ? roll.from * (1 - rolled / roll.sec) ** 1.4 : 0);
+  let tool: XYPoint | null = null;
+  let toolAge = 0;
+  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, eyes: 0, ahead: 0, down: 0, speed: 0, vx: 0, topX: 0, started: false, cruise: 0, fore: 1, pitch: 0, air: 0 };
 
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
     if (s.pose !== current) {
       // whole turns are the same picture: a somersault that ended at -360° must not spin back through them
-      from = { ...last, spin: last.spin - 360 * Math.round(last.spin / 360) };
+      const spin = last.spin - rolling();
+      from = { ...last, spin: spin - 360 * Math.round(spin / 360) };
+      if (current === 'thrown') {
+        // what is left of the tumble it does in its own time, into whatever it is to be now
+        roll = rollOut(tumble.angle, tumble.rate);
+        rolled = 0;
+        from.spin = 0;
+      } else if (s.pose === 'thrown') roll.sec = 0;
       if (age > FIDGET_FIRST) turns.set(current, (turns.get(current) ?? 0) + 1);
+      over = blendSec(current, s.pose, clamp(age / over, 0, 1));
+      wait = 0;
       current = s.pose;
+      heldAt = feetY;
+      if (s.pose === 'dragged' && isTucked(from)) from = pulledOut(from);
+      else if (evalPose(s.pose, s).tuck > from.tuck + 0.5 && handUp(from)) {
+        over += HAND_DOWN_SEC;
+        wait = HAND_DOWN_SEC / over;
+      }
       moodAt = 0;
     }
     age = s.poseTime;
@@ -127,11 +211,24 @@ export function createBookmarkBody(): VectorBody {
       mood = s.expression.dominant;
       moodAt = s.poseTime;
     }
-    const target = moodRig(evalPose(s.pose, s, turns.get(s.pose)), s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
+    const posed = evalPose(s.pose, s, turns.get(s.pose));
+    // feet out for the ground when it is near, and when it isn't going round (a short way to fall, the little hop after a hard landing)
+    const ready = toLand === null ? 0 : Math.max(sm(1.25 - toLand / FEET_OUT_SEC), sm(1.25 - Math.abs(tumble.rate) / START));
+    const target = moodRig(s.pose === 'thrown' ? { ...blendRig(posed, TOUCHING_DOWN, ready), spin: tumble.angle } : posed, s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
     if (target.plane > 0) last = folding(from, target, s.poseTime);
     // out of the paper plane it has to unfold, whatever comes next
     else if (isFolded(from) && s.poseTime < UNFOLD_SEC * from.plane) last = unfolding(from.plane - s.poseTime / UNFOLD_SEC, target);
-    else last = isFolded(from) ? target : blendRig(from, target, sm(s.poseTime / (POSE_TRAITS[s.pose]?.blend ?? POSE_BLEND_SEC)));
+    else if (isFolded(from)) last = target;
+    // picked up, it goes from where it was on the page to hanging from the hand: the ground point under it jumps to the
+    // hand's and would take it down first
+    else if (s.pose === 'dragged' && s.poseTime < over) last = blendRig({ ...from, lift: from.lift + (s.input.y - heldAt) / (K * zoom) }, target, sm(s.poseTime / over));
+    else if (Math.abs(target.tuck - from.tuck) > 0.02) last = throughEdge(from, target, clamp(s.poseTime / over, 0, 1), wait);
+    else last = blendRig(from, target, sm(s.poseTime / over));
+    if (s.pose === 'thrown') last.spin = tumble.angle;
+    else if (rolled < roll.sec) {
+      last.spin += rolling();
+      if (!OFF_GROUND.has(s.pose)) last.lift -= Math.min(...corners(solve(last), false).map(([, y]) => y)) * sm(rolled / 0.05);
+    }
     return last;
   };
 
@@ -166,12 +263,21 @@ export function createBookmarkBody(): VectorBody {
       bend: sway,
       clip: over * swing.clip * (1 - flat),
     });
+    // at work it looks at that, not at the reader
+    const { down } = swing;
+    const eyes = sm(swing.eyes);
+    const ahead = over * swing.ahead;
+    if (eyes > 0) {
+      const tip = HEAD_BACK * Math.min(0, ahead) + HEAD_OVER * Math.max(0, ahead) * Math.max(0, down);
+      r = { ...r, face: lerp(r.face, ahead * (ahead > 0 ? HEAD_FORE : HEAD_ROUND), eyes), faceY: lerp(r.faceY, -down * HEAD_UP, eyes), bend: r.bend + eyes * tip };
+    }
+    r = aboveFloor(r, (s.roomBelowPx ?? Infinity) / K);
     const fig = solve(r);
     const face: FaceState = {
       moods: [...s.expression.weights],
       open: s.expression.eyeOpen * (1 - clamp(r.shut, 0, 1)),
-      gx: clamp(s.gaze.eyeX * look + r.gx, -1, 1),
-      gy: clamp(s.gaze.eyeY * look + r.gy, -1, 1),
+      gx: clamp(lerp(s.gaze.eyeX * look + r.gx, ahead, eyes), -1, 1),
+      gy: clamp(lerp(s.gaze.eyeY * look + r.gy, down, eyes), -1, 1),
       blush: r.blush,
       mouth: r.yawn > 0.01 ? YAWN : undefined,
       mouthBy: r.yawn,
@@ -198,9 +304,30 @@ export function createBookmarkBody(): VectorBody {
     // A paper sprite has no tongue: every other contact marker is emitted by some pose
     markers: CONTACT_MARKERS.filter((m) => m !== 'tongueReach' && m !== 'tongueRetract'),
     timing,
+    watch(at) {
+      tool = at;
+      toolAge = 0;
+    },
     step(dt, s, scale) {
       ticks++;
+      zoom = scale;
+      rolled += dt;
       const m = s.gaze.flip;
+      if (m !== swing.mirror) {
+        tumble.angle = -tumble.angle;
+        tumble.rate = -tumble.rate;
+        roll.from = -roll.from;
+      }
+      if (s.pose === 'thrown') {
+        const off = current !== 'thrown';
+        if (off) tumble.angle = last.spin;
+        // from what throws it, or else from what is under it just now: nothing there, and the window's bottom edge will catch it
+        const below = s.input.groundDistancePx > 0 ? s.input.groundDistancePx / scale : (s.roomBelowPx ?? 0);
+        toLand = s.input.landsInSec ?? (below > 0 ? secToLand(below, s.input.vy / scale, GRAVITY) : null);
+        // over the way it flies, whichever way it is still turned; hardly at all with next to no way to fall
+        if (off) tumble.rate = (m * s.input.vx < 0 ? -START : START) * clamp((toLand ?? 1) / 0.35, 0, 1);
+        tumbleOn(tumble, dt, toLand);
+      }
       const f = compute(s);
       const top = placed(f.fig.rig, onCard(f.fig.card, 0, CARD_H))[0] * K;
       // how fast the top of the card moves the way it faces, character pixels a second
@@ -212,7 +339,9 @@ export function createBookmarkBody(): VectorBody {
         swing.clipV = -swing.clipV;
         swing.sway = -swing.sway;
         swing.swayV = -swing.swayV;
+        swing.ahead = -swing.ahead;
       }
+      feetY = s.input.y;
       swing.mirror = m;
       swing.speed = speed;
       swing.topX = top;
@@ -221,6 +350,18 @@ export function createBookmarkBody(): VectorBody {
       swing.vx = vx;
       swing.turned = swing.started && fresh && dt > 0 ? 0 : swing.turned + dt;
       swing.held += ((s.pose === 'x-lead' ? 1 : 0) - swing.held) * (1 - Math.exp(-dt / 0.07));
+      toolAge += dt;
+      if (tool && toolAge <= EYES_KEEP_SEC) {
+        // from between its eyes to the tool, sheet pixels
+        const eye = placed(f.fig.rig, onCard(f.fig.card, 0, 340));
+        const x = (m * (tool.x - s.input.x)) / (K * scale) - eye[0];
+        const y = (tool.y - s.input.y) / (K * scale) + eye[1];
+        const far = Math.max(Math.hypot(x, y), EYES_FULL * CARD_H);
+        const follow = swing.eyes === 0 ? 1 : 1 - Math.exp(-dt / EYES_SEC);
+        swing.ahead += (x / far - swing.ahead) * follow;
+        swing.down += (y / far - swing.down) * follow;
+      } else tool = null;
+      swing.eyes = clamp(swing.eyes + (tool ? dt : -dt) / EYES_TURN_SEC, 0, 1);
       const h = Math.min(dt, 1 / 30);
       const N = 4;
       for (let i = 0; i < N; i++) {
@@ -239,8 +380,9 @@ export function createBookmarkBody(): VectorBody {
       const gliding = swing.cruise > GLIDES && fast > 20;
       const fore = gliding ? clamp(fast / (0.85 * swing.cruise), FORE_MIN, 1) : 1;
       const heading = gliding ? Math.atan2(s.input.vy, s.input.vx * s.input.facing) * sm((fore - FORE_MIN) / 0.5) : 0;
-      // (with nothing under it at all the ground is not given: then it is flying if it is moving)
-      swing.air += ((s.input.groundDistancePx > 0 ? clamp(s.input.groundDistancePx / (10 * scale), 0, 1) : fast > 30 ? 1 : 0) - swing.air) * (1 - Math.exp(-dt / 0.05));
+      // (with nothing under it at all the ground is not given: then it is flying if it is moving; down on the card and
+      // unfolding, it is only skidding to a stop)
+      swing.air += ((s.input.groundDistancePx > 0 ? clamp(s.input.groundDistancePx / (10 * scale), 0, 1) : fast > 30 && s.pose === 'x-plane' ? 1 : 0) - swing.air) * (1 - Math.exp(-dt / 0.05));
       swing.fore += (fore - swing.fore) * (1 - Math.exp(-dt / 0.03));
       swing.pitch += Math.atan2(Math.sin(heading - swing.pitch), Math.cos(heading - swing.pitch)) * (1 - Math.exp(-dt / 0.06));
       const want = f.fig.card.back ? m : -m;
@@ -295,9 +437,11 @@ export function createBookmarkBody(): VectorBody {
     },
     chainPath(_slot, nodes, scale, s) {
       const f = compute(s);
-      // the S it is drawn with, away from the body; tucked into a card it just goes in
-      if (isTucked(f.fig.rig)) return smoothChain(nodes);
       const r = f.fig.rig;
+      // the S it is drawn with, away from the body; tucked into a card it just goes in, by and by with the rest of it
+      const inside = isTucked(r) ? clamp(r.tuck, 0, 1) : 0;
+      const beside = (): ReadonlyArray<XYPoint> => besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale);
+      if (inside >= 1) return smoothChain(beside());
       const streams = isFolded(r) ? along(r.plane) : 0;
       const sway = swing.side * lerp(POSE_TRAITS[s.pose]?.ribbon ?? 1, STREAMS, streams);
       const loose = Math.abs(r.spin - 360 * Math.round(r.spin / 360)) > 45 || streams >= 1;
@@ -310,11 +454,12 @@ export function createBookmarkBody(): VectorBody {
       let path: XYPoint[];
       if (loose) path = run(nodes, r.plane > 0);
       else {
-        const laid = laidOut(besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale), RIBBON_LINK * scale);
+        const laid = laidOut(beside(), RIBBON_LINK * scale);
         path = run(laid, false);
         if (r.plane > 0) path = between(path, run(laid, true), sm(r.plane / TUCKED));
         if (streams > 0) path = between(path, run(nodes, true), streams);
       }
+      if (inside > 0) path = between(path, smoothChain(beside()), inside);
       if (swing.held < 0.01) return path;
       // taken in the raised hand
       const hand = placed(f.fig.rig, f.fig.farHand);
@@ -419,6 +564,25 @@ function backEdges(f: Figure, s: VectorDrawState, scale: number): { left: XYPoin
 function deviceScale(ctx: CanvasRenderingContext2D): number {
   const m = ctx.getTransform();
   return Math.max(1e-3, Math.hypot(m.a, m.b));
+}
+
+/**
+ * With the window's bottom edge under it there is nowhere for its legs to hang, nor its fingers: it sits on the ground
+ * instead, legs towards the viewer and the soles on that edge, and holds on just above it. `room`: what there is of the window under its feet, sheet pixels.
+ */
+function aboveFloor(r: Rig, room: number): Rig {
+  if (r.seat > 0 && room < SEAT_HANGS) {
+    const k = r.seat * (1 - room / SEAT_HANGS);
+    return addRig(r, { lift: (SEAT_HANGS - SHINS_IN) * k, nFy: SHINS_IN * k, fFy: SHINS_IN * k, nLeg: -SHINS_IN * k / LEG_LEN, fLeg: -SHINS_IN * k / LEG_LEN });
+  }
+  const over = r.paws > 0 ? Math.max(0, PAW_OVER + INK_W - room) : 0;
+  return over > 0 ? addRig(r, { nHy: over, fHy: over }) : r;
+}
+
+/** Seconds from one pose into the next: as long as the new one takes to come in, or the old one to be left (`left`: how far into that one it had got) */
+function blendSec(from: string, to: string, left: number): number {
+  const { blend, wait = blend !== undefined && blend < POSE_BLEND_SEC ? 0 : Infinity } = POSE_TRAITS[to] ?? {};
+  return Math.max(blend ?? POSE_BLEND_SEC, Math.min(wait, (POSE_TRAITS[from]?.leave ?? 0) * left));
 }
 
 // ———————————————— the knot ————————————————

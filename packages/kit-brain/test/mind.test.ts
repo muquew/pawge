@@ -422,8 +422,8 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     expect(greets(first)).toBe(1);
     // 一直在一块，过了问候的冷却：不再挥手
     expect(greets(run(m, GREET_COOLDOWN_SEC + 30, { peers: [peer] }))).toBe(0);
-    // 分开后再碰面：再打一次招呼
-    run(m, 2, { peers: [{ ...peer, x: 1200 }] });
+    // 自己走开过、又走回来碰上：再打一次招呼
+    run(m, 2, { peers: [{ ...peer, x: 1200 }], loco: { ...LOCO, vx: 60, inTransit: true } });
     expect(greets(run(m, 5, { peers: [peer] }))).toBe(1);
   });
 
@@ -549,6 +549,26 @@ describe('LifeMind：漫游入场接上实时内驱（蓝图 6.2）', () => {
     m.adoptLiveDrives({ energy: Number.NaN, mood: 1, affinity: 1, curiosity: 1 });
     expect(run(m, 0.1).at(-1)?.inspect.drives?.affinity).toBeCloseTo(61, 0);
     expect((m.serializeMemory(2000) as { affinityPeak: number }).affinityPeak).toBeGreaterThanOrEqual(61);
+  });
+});
+
+describe('LifeMind：记忆在别的标签页变过', () => {
+  it('refreshMemory 换成新的内驱、见过什么、见过谁；正睡着的接着睡', () => {
+    const other = make(7);
+    other.adoptLiveDrives({ energy: 50, mood: 60, affinity: 72, curiosity: 40 });
+    const saved = { ...(other.serializeMemory(5000) as Record<string, unknown>), semanticCounts: { code: 12 }, reunions: 2 };
+    const m = make();
+    run(m, 1);
+    m.sleep();
+    run(m, 1);
+    m.refreshMemory(saved, 6000);
+    const last = run(m, 1).at(-1);
+    expect(last?.inspect.action).toBe('sleep');
+    expect(last?.inspect.drives?.affinity).toBeCloseTo(72, 0);
+    expect(m.serializeMemory(7000)).toMatchObject({ semanticCounts: { code: 12 }, reunions: 2 });
+    // 读不懂的不换
+    m.refreshMemory({ v: 9 }, 8000);
+    expect(run(m, 0.1).at(-1)?.inspect.drives?.affinity).toBeCloseTo(72, 0);
   });
 });
 

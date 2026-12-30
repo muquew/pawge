@@ -33,6 +33,8 @@ export interface MarkOptions {
    * 没有字时是双圈加对勾的圆章
    */
   readonly label?: string | undefined;
+  /** 画到一半就停在这儿（每帧问一次，说过一次“是”就不再接着画）：拿笔的手已经收回去了，线不自己往下画 */
+  readonly until?: (() => boolean) | undefined;
 }
 
 /** 字章：落下时先大到这么多倍再压回原大 */
@@ -97,6 +99,21 @@ const DEFAULT_COLOR: Readonly<Record<DecalKind, string>> = {
   scuff: 'rgba(90, 90, 90, 0.45)',
   shine: 'rgba(255, 255, 255, 0.8)',
 };
+
+/** 黄底、橙底上的荧光笔：黄墨刷上去看不出来，只把压着的字刷淡了半截。换成薄薄一层红，底色变成橙的，字还是黑的 */
+const HIGHLIGHT_ON_YELLOW = 'rgba(236, 18, 0, 0.25)';
+
+/** 是不是鲜亮的黄、橙（色相 26–66°；浅得发白的、深得发褐的不算，黄墨在上面看得见） */
+function isYellow(r: number, g: number, b: number): boolean {
+  const chroma = r - b;
+  return r >= 190 && chroma >= 90 && g - b >= chroma * 0.43 && g - b <= chroma * 1.1;
+}
+
+/** 荧光笔在这块底色上用什么墨 */
+function highlightInk(ink: string, surface: readonly [number, number, number, number]): string {
+  const [r = 0, g = 0, b = 0] = (/^rgba?\(([^)]+)\)$/.exec(ink)?.[1] ?? '').split(',').map(Number);
+  return isYellow(r, g, b) && isYellow(surface[0], surface[1], surface[2]) ? HIGHLIGHT_ON_YELLOW : ink;
+}
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -315,7 +332,9 @@ export class PlatformDecalProjector {
     const at = o.at ?? (kind === 'footprint' || kind === 'scuff' ? { x: head.x, y: r0.y + 6 } : { x: r0.x + r0.width / 2, y: r0.y + r0.height / 2 });
     const rel = { x: clamp(at.x, r0.x, r0.x + r0.width) - r0.x, y: clamp(at.y, r0.y, r0.y + r0.height) - r0.y };
     const drawSec = clamp(o.drawSec ?? 0.6, 0.05, 4);
-    const color = o.color ?? DEFAULT_COLOR[kind];
+    const ink = o.color ?? DEFAULT_COLOR[kind];
+    const surface = fx.platform(id)?.surfaceColor;
+    const color = kind === 'highlight' && surface ? highlightInk(ink, surface) : ink;
     const seed = o.seed ?? Math.floor(r0.x * 31 + r0.y * 17 + rel.x * 7);
     // 文字行换成相对平台左上角的偏移，印记跟着平台滚动；只留落在平台可见框里的行
     const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id)) : undefined;
@@ -324,15 +343,16 @@ export class PlatformDecalProjector {
       .map((l) => ({ x: l.x - r0.x, y: l.y - r0.y, width: l.width, height: l.height }));
     // 量得出文字行、可一行都不在框里看得见：不划。照元素框均分的几道是给量不出行的环境用的，划在这儿就是横穿好几行字
     if (textLines && lines.length === 0) return fx.poseOnly(0.4);
+    let stoppedAt = Infinity;
     const spec: WorldDecalSpec = {
       platformId: id,
       ttlSec: clamp(o.ttlSec ?? 8, 0.5, 120),
-      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines, o.radiusPx, kind === 'stamp' ? o.label : undefined),
+      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, Math.min(ageSec, (stoppedAt = Math.min(stoppedAt, o.until?.() === true ? ageSec : Infinity))) / drawSec, alpha, color, seed, lines, o.radiusPx, kind === 'stamp' ? o.label : undefined),
     };
     fx.ctx.spawnDecal(spec);
     if (kind === 'shine') fx.sound('chirp', 0.2);
     else fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);
-    await fx.ctx.waitSeconds(drawSec);
+    for (let left = drawSec; left > 0 && !fx.aborted && o.until?.() !== true; left -= o.until ? 0.1 : left) await fx.ctx.waitSeconds(o.until ? Math.min(0.1, left) : left);
     return fx.outcome('overlay');
   }
 }

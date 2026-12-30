@@ -13,7 +13,8 @@ export interface PointerSample {
 
 export interface GestureSink {
   interaction(slotId: string, event: StageInteractionEvent): void;
-  menu(slotId: string, x: number, y: number): void;
+  /** held：手指（手写笔）按在它身上长按出来的，手指和菜单挤在同一处 */
+  menu(slotId: string, x: number, y: number, held: boolean): void;
   /** 进入拖拽：输入层据此开启瞬态指针捕获（蓝图 3.3） */
   dragBegan(pointerId: number): void;
   /** 本次按下序列结束（松手、取消或呼出菜单之后松手）：输入层据此复位捕获 */
@@ -62,7 +63,7 @@ export class GestureRecognizer {
   down(p: PointerSample & { readonly kind: PointerKind; readonly button: number }, slotId: string): void {
     if (this.#press) this.cancel(this.#press.pointerId, p.t);
     if (p.button === 2) {
-      this.#sink.menu(slotId, p.x, p.y);
+      this.#sink.menu(slotId, p.x, p.y, false);
       return;
     }
     if (p.button !== 0) return;
@@ -95,7 +96,7 @@ export class GestureRecognizer {
       if (held >= this.#th.mouseHoldMs) this.#grab(s);
     } else if (held >= this.#th.touchMenuHoldMs && Math.hypot(s.x - s.startX, s.y - s.startY) < this.#th.dragStartPx) {
       s.menuOpened = true;
-      this.#sink.menu(s.slotId, s.x, s.y);
+      this.#sink.menu(s.slotId, s.x, s.y, true);
     }
   }
 
@@ -104,7 +105,7 @@ export class GestureRecognizer {
     const s = this.#press;
     if (!s || s.grabbed || s.menuOpened) return;
     s.menuOpened = true;
-    this.#sink.menu(s.slotId, s.x, s.y);
+    this.#sink.menu(s.slotId, s.x, s.y, s.kind !== 'mouse');
   }
 
   up(p: PointerSample): void {

@@ -635,6 +635,55 @@ describe('PixelPuppet', () => {
     p.dispose();
   });
 
+  it('扫到一半又换色：没扫到的地方还是屏幕上原来的颜色，两道各漫各的，哪一块都不一下子跳过去', () => {
+    const p = new PixelPuppet({ character, pack: { ...PIXEL, chains: [], paletteSweepSec: 1 } });
+    p.mount(TEST_VIEWPORT);
+    const red: [number, number, number] = [230, 40, 30];
+    const tail = (): [number, number, number] => {
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      return c.rgbAt(400 + (4 - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1);
+    };
+    run(p, 'idle', 0.2, { x: 400, y: 600 });
+    const own = tail();
+    run(p, 'idle', 0.45, { x: 400, y: 600, paletteOverride: red });
+    expect(tail()).toEqual(own);
+    // 头已经红了，尾巴还没轮到，这时又要变回去
+    const seen: string[] = [];
+    for (let i = 0; i < 120; i++) {
+      run(p, 'idle', 1 / 60, { x: 400, y: 600 });
+      const now = tail().join();
+      if (now !== seen[seen.length - 1]) seen.push(now);
+    }
+    // 尾巴：原色 → 头一道漫到时一次变红 → 后一道漫到时变回来，没有别的颜色
+    expect(seen).toHaveLength(3);
+    expect([seen[0], seen[2]]).toEqual([own.join(), own.join()]);
+    expect(Number(seen[1]?.split(',')[0])).toBeGreaterThan(own[0] + 60);
+    p.dispose();
+  });
+
+  it.each([0, 1])('心情色褪掉的时候（扫色 %d 秒）：标了 mood: false 的颜色一直是原色，不沾上一点', (paletteSweepSec) => {
+    const pack: PixelPackV1 = { ...PIXEL, chains: [], paletteSweepSec, moodTints: { shy: { color: '#30ff30', strength: 0.8 } }, palette: PIXEL.palette.map((c) => ('token' in c && c.token === 'base' ? { ...c, mood: false } : c)) };
+    const p = new PixelPuppet({ character, pack });
+    p.mount(TEST_VIEWPORT);
+    const seen = new Set<string>();
+    const at = (expression: string, sec: number): void => {
+      for (let i = 0; i < sec * 60; i++) {
+        run(p, 'idle', 1 / 60, { x: 400, y: 600, expression });
+        const c = canvas();
+        p.render2D(c.ctx, TEST_VIEWPORT);
+        seen.add(c.rgbAt(400 + (4 - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1).join());
+      }
+    };
+    at('neutral', 0.1);
+    at('shy', 0.6);
+    at('neutral', 0.5);
+    at('shy', 0.5);
+    at('neutral', 1.5);
+    expect([...seen]).toHaveLength(1);
+    p.dispose();
+  });
+
   it('固定色 camo：标了 camo 的原作配色跟着拟态换色，没标的保持原样（高光白不该变色）', () => {
     const swap = (camo: boolean): PixelPackV1 => ({ ...PIXEL, palette: PIXEL.palette.map((c) => ('token' in c && c.token === 'base' && c.tone === undefined ? { color: '#7fb0d8', camo } : c)) });
     const body = (pack: PixelPackV1): [number, number, number] => {

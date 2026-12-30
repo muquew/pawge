@@ -201,10 +201,10 @@ export class SkillEffects {
     return s.liftGlyph(id, opts);
   }
 
-  /** keepOrigin：原物照常显示，代理只画进 clip 圆（放大镜） */
+  /** keepOrigin：原物照常显示，代理只画进 clip 圆（放大镜）；这种搬不动的块也给，canLease 问的是整块搬得动搬不动，不能拿它来挡 */
   region(id: EntityId, maxDurationMs: number, keepOrigin = false): RegionLease | null {
     const s = this.session();
-    if (!s || !s.canLease(id, 'region')) return null;
+    if (!s || (!keepOrigin && !s.canLease(id, 'region'))) return null;
     return s.liftRegion(id, { maxDurationMs, keepOrigin });
   }
 

@@ -33,7 +33,7 @@ import { GlyphLeaseImpl, solidBackdropOf } from './glyph.js';
 import { locateGlyph, textLineRects, typographyAllowsLift } from './glyph-read.js';
 import { HiddenGlyphStyles, highlightSupported } from './highlight.js';
 import type { LeaseBase, LeaseHost } from './lease-base.js';
-import { RegionLeaseImpl, regionStrategyOf } from './region.js';
+import { readableRegion, RegionLeaseImpl, regionStrategyOf } from './region.js';
 import { supportsCompositeAdd } from './waapi.js';
 
 export interface DomSandboxOptions {
@@ -103,7 +103,7 @@ export class DomSandbox implements DomSandboxController {
   readonly geometry: LeaseGeometryView = {
     isFrozen: (id) => {
       const l = this.#byTarget.get(id);
-      return l !== undefined && l.active && (l.kind === 'composite' || l.kind === 'region');
+      return l !== undefined && l.active && !l.intact && (l.kind === 'composite' || l.kind === 'region');
     },
     effectOffset: (id) => {
       const l = this.#byTarget.get(id);
@@ -182,8 +182,9 @@ export class DomSandbox implements DomSandboxController {
   }
 
   #tick(): void {
-    // 选区兜底：个别引擎 selectionchange 派发迟或不经 window 捕获，逐帧再核一次选区是否触及租约
-    this.#preemptBySelection();
+    // 选区兜底：个别引擎 selectionchange 派发迟或不经 window 捕获，逐帧再核一次选区是否触及租约。
+    // 原物没碰的不核：访客先选了几个字、再要放大镜，不能一上来就收走
+    this.#preemptBySelection((l) => !l.intact);
     for (const lease of [...this.#leases]) lease.frame();
     this.#wake();
   }
@@ -270,10 +271,10 @@ export class DomSandbox implements DomSandboxController {
         return this.#liftGlyph(state, targetId, el, opts);
       },
       liftRegion: (targetId, opts): RegionLease | null => {
-        const el = this.#canLease(state, targetId, 'region');
+        const el = this.#canLease(state, targetId, 'region', opts.keepOrigin);
         if (!el) return null;
+        // 原物不动的（放大镜）：整块搬不动，只把字重画一份也行（strategy 为 null）
         const strategy = regionStrategyOf(el, this.#viewportArea(), this.#view);
-        if (!strategy) return null;
         return this.#adopt(state, new RegionLeaseImpl({ ...this.#init(state, targetId, el), maxDurationMs: clampDuration(opts.maxDurationMs), strategy, keepOrigin: opts.keepOrigin }));
       },
       close: () => this.#closeSession(state, 'completed'),
@@ -295,7 +296,7 @@ export class DomSandbox implements DomSandboxController {
   }
 
   /** 签发前的全部检查；通过时返回目标元素 */
-  #canLease(state: SessionState, targetId: EntityId, kind: LeaseKindQuery): Element | null {
+  #canLease(state: SessionState, targetId: EntityId, kind: LeaseKindQuery, keepOrigin = false): Element | null {
     if (state.closed || this.#disposed || this.#open !== state) return null;
     if (state.leases.size >= SESSION_LEASE_LIMIT) return null;
     if (!policyAllows(this.#policy, kind) || this.#restricted.has(state.slotId)) return null;
@@ -314,7 +315,7 @@ export class DomSandbox implements DomSandboxController {
         return el;
       }
       case 'region':
-        return regionStrategyOf(el, this.#viewportArea(), view) ? el : null;
+        return regionStrategyOf(el, this.#viewportArea(), view) !== null || (keepOrigin && readableRegion(el, view)) ? el : null;
     }
   }
 
@@ -382,6 +383,7 @@ export class DomSandbox implements DomSandboxController {
       const doc = this.#doc;
       const broad = target === doc || target === doc.documentElement || target === doc.body;
       for (const l of this.#leases) {
+        if (l.intact) continue;
         if (composedContains(l.el, target) || (!broad && composedContains(target, l.el))) touched.add(l);
       }
     }
@@ -389,14 +391,14 @@ export class DomSandbox implements DomSandboxController {
   }
 
   /** 选区（非折叠）触及的租约整会话让位：复制、拖选时原文必须原样可见 */
-  #preemptBySelection(): void {
+  #preemptBySelection(of: (l: LeaseBase) => boolean = () => true): void {
     if (this.#leases.size === 0) return;
     const sel = this.#doc.getSelection();
     if (!sel || sel.isCollapsed) return;
     const touched = new Set<LeaseBase>();
     for (let i = 0; i < sel.rangeCount; i++) {
       const r = sel.getRangeAt(i);
-      for (const l of this.#leases) if (r.intersectsNode(l.el)) touched.add(l);
+      for (const l of this.#leases) if (of(l) && r.intersectsNode(l.el)) touched.add(l);
     }
     this.#preempt(touched);
   }
@@ -411,6 +413,7 @@ export class DomSandbox implements DomSandboxController {
   preemptAtPoint(x: number, y: number): boolean {
     const touched = new Set<LeaseBase>();
     for (const l of this.#leases) {
+      if (l.intact) continue;
       const r = l.hostRect();
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) touched.add(l);
     }

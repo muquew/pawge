@@ -1,6 +1,6 @@
 import type { PageSnapshot, Rect2D } from '@pawge/contracts';
 import { clipOf } from './bed.js';
-import { findPlatform, isBox, segmentAt, withHeadroom, type Platform } from './surfaces.js';
+import { cutOut, findPlatform, HEAD_CUT_PX, isBox, segmentAt, withHeadroom, type Platform } from './surfaces.js';
 
 type Occluder = PageSnapshot['occluders'][number];
 
@@ -39,9 +39,13 @@ export function peekSpot(page: PageSnapshot, card: Occluder, body: PeekBody, x: 
   return best === null ? null : { p: raw, x: best };
 }
 
-/** 这张卡片的上沿，只留下探着头也不挡字的几截 */
+/** 这张卡片的上沿，只留下探着头也不挡字的几截。紧挨在上面、总盖在它前面的一条（正文栏底下的面包屑）那儿也不去：头会被切掉半边 */
 function headRoom(page: PageSnapshot, id: Platform['id'], body: PeekBody): Platform | null {
-  return findPlatform(withHeadroom(page, body.show, body.half, true), id);
+  const p = findPlatform(withHeadroom(page, body.show, body.half, true), id);
+  if (!p) return null;
+  const top = p.rect.y;
+  const fronts = page.occluders.filter((o) => o.alwaysFront && o.id !== id && o.rect.y < top - 1 && o.rect.y + o.rect.height > top - body.show + HEAD_CUT_PX);
+  return { ...p, walkableSegments: cutOut(p.walkableSegments, fronts.map(({ rect: r }) => [r.x - body.half, r.x + r.width + body.half] as const)) };
 }
 
 /** 从 x 处探着的头这会儿挡不挡字：躲着的时候页面上可能又冒出一行字来 */

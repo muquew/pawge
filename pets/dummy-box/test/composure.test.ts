@@ -1,4 +1,4 @@
-import type { LocomotionComposure, LocomotionSnapshot, PetPeerInfo, PuppetFrameInput, PageSnapshot, PetWorld, SkillDefinition } from '@pawge/contracts';
+import type { BrainDecision, LocomotionComposure, LocomotionSnapshot, PetPeerInfo, PuppetFrameInput, PageSnapshot, PetWorld, SkillDefinition } from '@pawge/contracts';
 import { createModularPet } from '@pawge/kit-skills';
 import { createFakeWorld, createSnapshot, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
@@ -426,5 +426,125 @@ describe('createModularPet：身子归谁管', () => {
     expect(mind.woken).toBeGreaterThan(0);
     expect(puppet.last?.expression).not.toBe('sleepy');
     pet.unmount();
+  });
+});
+
+describe('createModularPet：照大脑的主意办', () => {
+  /** 一句一句照着念的大脑：到时候就说那个决定；去不了的记下来 */
+  class ScriptMind extends QuietMind {
+    t = 0;
+    readonly refusals: BrainDecision[] = [];
+    readonly performing: boolean[] = [];
+    readonly #script: Array<readonly [number, BrainDecision, number]>;
+    constructor(script: ReadonlyArray<readonly [at: number, decision: BrainDecision, priority?: number]>) {
+      super();
+      this.#script = script.map(([at, d, p]) => [at, d, p ?? 3]);
+    }
+    override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+      this.t += dt;
+      this.performing.push(ctx.performing === true);
+      const out = super.step(dt, ctx);
+      const due = this.#script[0];
+      if (!due || this.t < due[0]) return out;
+      this.#script.shift();
+      return { ...out, decision: due[1], interruptPriority: due[2] as 2 | 3 };
+    }
+    refused(decision: BrainDecision): void {
+      this.refusals.push(decision);
+    }
+  }
+  const pose = (name: string, durationSec: number, more: Partial<Extract<BrainDecision, { type: 'pose' }>> = {}): BrainDecision => ({ type: 'pose', pose: name, expression: 'neutral', gaze: null, durationSec, ...more });
+
+  interface Seen {
+    readonly t: number;
+    readonly pose: string | undefined;
+    readonly x: number;
+    readonly facing: 1 | -1;
+    readonly vx: number;
+  }
+  async function play(mind: ScriptMind, seconds: number, opts: { loco?: BoxLocomotion; poseSec?: Readonly<Record<string, number>>; skills?: ReadonlyArray<SkillDefinition>; each?: (t: number, pet: ReturnType<typeof createModularPet>, fw: FakeWorld) => void } = {}): Promise<Seen[]> {
+    const puppet = new SpyPuppet({ character: DUMMY_CHARACTER });
+    const loco = opts.loco ?? new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: opts.skills ?? [], ...(opts.poseSec && { poseSec: opts.poseSec }), createMind: () => mind, createLocomotion: () => loco, createPuppet: () => puppet });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    const seen: Seen[] = [];
+    for (let i = 0; i < seconds * 60; i++) {
+      opts.each?.(i / 60, pet, fw);
+      fw.advance(1 / 60);
+      pet.update(1 / 60, fw.world);
+      for (let k = 0; k < 6; k++) await Promise.resolve();
+      const at = loco.getState();
+      seen.push({ t: (i + 1) / 60, pose: puppet.last?.pose, x: at.x, facing: at.facing, vx: at.vx });
+    }
+    pet.unmount();
+    return seen;
+  }
+
+  it('坐着时想去的地方去不了：接着坐，一帧也不站起来，并且告诉大脑去不了', async () => {
+    class Stranded extends BoxLocomotion {
+      override navigateToPlatform(): boolean {
+        return false;
+      }
+    }
+    const away: BrainDecision = { type: 'navigate', targetPlatformId: createSnapshot().platforms[2]?.id ?? expect.fail('少了台面'), speed: 'walk', expression: 'curious' };
+    const mind = new ScriptMind([[1, pose('sit', 20)], [4, away], [6, { type: 'peek', occluderId: away.targetPlatformId, durationSec: 5 }]]);
+    const seen = await play(mind, 9, { loco: new Stranded({ heightPx: DUMMY_CHARACTER.heightPx }) });
+    expect(new Set(seen.filter((f) => f.t > 1.2).map((f) => f.pose))).toEqual(new Set(['sit']));
+    expect(mind.refusals.map((d) => d.type)).toEqual(['navigate', 'peek']);
+  });
+
+  it('坐着时只挪一两步的散步不值得起身；去得了的，脚一动坐姿就收起来', async () => {
+    const loco = new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+    const near: BrainDecision = { type: 'wanderPlatform', offsetRatio: 0, speed: 'walk' };
+    const far: BrainDecision = { type: 'wanderPlatform', offsetRatio: 0, speed: 'walk' };
+    const mind = new ScriptMind([[1, pose('sit', 30)], [4, near], [6, far]]);
+    const seen = await play(mind, 12, {
+      loco,
+      each: (t) => {
+        // 决定说出来之前，按它这会儿站的地方定去哪儿：前一回只差几个像素，后一回隔着半个窗口
+        const x = loco.getState().x;
+        if (t < 4) Object.assign(near, { offsetRatio: (x + 8) / 1280 });
+        else if (t < 6) Object.assign(far, { offsetRatio: x > 640 ? 0.1 : 0.9 });
+      },
+    });
+    const until = seen.findIndex((f) => f.t > 1.2 && f.pose !== 'sit');
+    expect(seen[until]?.t).toBeGreaterThan(5.9);
+    expect(Math.abs(seen[until]?.vx ?? 0), '脚动了才收').toBeGreaterThan(0);
+    expect(seen.slice(until).some((f) => f.pose === 'sit')).toBe(false);
+    expect(mind.refusals).toEqual([near]);
+  });
+
+  it('背对着同伴挥手：先转过身来再挥，挥够原来那么久；就在头顶的不转', async () => {
+    const x = createSnapshot().viewport.width;
+    const wave = pose('wave', 1.6, { gaze: { x: 0, y: 700 } });
+    const other = pose('wave', 1.6, { gaze: { x, y: 700 } });
+    const seen = await play(new ScriptMind([[1, wave, 2], [5, other, 2], [9, wave, 2]]), 13);
+    for (const [from, to, facing] of [[5, 9, 1], [9, 13, -1]] as const) {
+      const waves = seen.filter((f) => f.t > from && f.t <= to && f.pose === 'wave');
+      expect(new Set(waves.map((f) => f.facing))).toEqual(new Set([facing]));
+      expect(waves.length / 60).toBeGreaterThan(1.4);
+      expect(waves.length / 60).toBeLessThan(1.8);
+    }
+  });
+
+  it('有头有尾的姿势还没演完，大脑接着想坐下：演完再坐；访客碰它、同伴来了照旧马上换', async () => {
+    const lasts = async (priority: number): Promise<number> => (await play(new ScriptMind([[1, pose('stretch', 1.6)], [2.8, pose('sit', 6), priority]]), 6, { poseSec: { stretch: 2.4 } })).filter((f) => f.pose === 'stretch').length / 60;
+    expect(await lasts(3)).toBeCloseTo(2.4, 1);
+    expect(await lasts(2)).toBeCloseTo(1.8, 1);
+  });
+
+  it('把戏演着没有，每一帧都告诉大脑', async () => {
+    const mind = new ScriptMind([]);
+    await play(mind, 4, {
+      skills: [show(0.3, 1)],
+      each: (t, pet, fw) => {
+        if (t === 1) pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world);
+      },
+    });
+    const on = mind.performing.filter(Boolean).length / 60;
+    expect(on).toBeGreaterThan(1.2);
+    expect(on).toBeLessThan(2);
+    expect(mind.performing.at(-1)).toBe(false);
   });
 });

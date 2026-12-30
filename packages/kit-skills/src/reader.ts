@@ -208,6 +208,16 @@ export function isWritten(p: Platform): boolean {
   return p.semantic === 'text' && p.rect.height >= THINNEST_LINE_PX && (p.framed !== true || p.lines !== undefined);
 }
 
+/** Text somebody reads, not a link in a menu or a footer, a label or a caption: at least two lines, with room for a few words in them */
+export function isReading(p: Platform): boolean {
+  if (!isWritten(p) || lineCount(p) < READING_MIN_LINES) return false;
+  const last = p.lines?.at(-1)?.height ?? LINE_PX;
+  return Math.max(...(p.lines ?? [p.rect]).map((l) => l.width)) >= last * READING_MIN_WIDTH;
+}
+const READING_MIN_LINES = 2;
+/** (in line heights) */
+const READING_MIN_WIDTH = 7;
+
 /**
  * The last block of words of a section that ends on screen, read or not: right above the lowest heading that has come up,
  * or the lowest one in the upper two thirds of the window. For someone who asks for a seal without saying where.

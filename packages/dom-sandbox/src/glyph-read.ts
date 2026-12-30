@@ -185,9 +185,9 @@ export function locateGlyph(el: Element, prefer: GlyphPreference, point: { reado
 
 /**
  * 整块复绘用的文字行（蓝图 5.3 整块代理第 1 种）：按行切成若干段，各自带屏幕矩形与父元素。
- * 只服务于在 Pawge 画布上原样重画，不做任何别的用途。
+ * 只服务于在 Pawge 画布上原样重画，不做任何别的用途。within：只要和这一块相交的（整块很长、只看得见一截）。
  */
-export function readTextRuns(el: Element): TextRun[] {
+export function readTextRuns(el: Element, within?: DOMRectReadOnly): TextRun[] {
   const doc = el.ownerDocument;
   const view = doc.defaultView;
   if (!view) return [];
@@ -199,10 +199,16 @@ export function readTextRuns(el: Element): TextRun[] {
     if (!parent) continue;
     const style = view.getComputedStyle(parent);
     if (style.visibility !== 'visible') continue;
+    if (within) {
+      probe.selectNodeContents(node);
+      if (!intersects(probe.getBoundingClientRect(), within)) continue;
+    }
     const data = node.data;
+    // 代码里连着的几个空格是对齐用的，照样画出来；制表符有多宽画布上说不准，在那儿断开
+    const spaced = style.whiteSpace.startsWith('pre') && style.whiteSpace !== 'pre-line' || style.whiteSpace === 'break-spaces';
     let cur: { text: string; left: number; top: number; right: number; bottom: number } | null = null;
     const flush = (): void => {
-      if (cur && cur.text.trim() !== '') runs.push({ text: cur.text.replace(/\s+/g, ' ').trimEnd(), rect: new DOMRect(cur.left, cur.top, cur.right - cur.left, cur.bottom - cur.top), parent });
+      if (cur && cur.text.trim() !== '') runs.push({ text: (spaced ? cur.text.replace(/[\r\n]+/g, '') : cur.text.replace(/\s+/g, ' ')).trimEnd(), rect: new DOMRect(cur.left, cur.top, cur.right - cur.left, cur.bottom - cur.top), parent });
       cur = null;
     };
     for (const seg of wordSegmenter.segment(data)) {
@@ -212,9 +218,15 @@ export function readTextRuns(el: Element): TextRun[] {
       const text = applyTextTransform(seg.segment, style.textTransform === 'capitalize' ? 'none' : style.textTransform, false);
       const shown = style.textTransform === 'capitalize' && seg.isWordLike === true ? text.charAt(0).toUpperCase() + text.slice(1) : text;
       if (!r || r.height < 1) continue;
+      if (spaced && seg.segment.includes('\t')) {
+        flush();
+        continue;
+      }
+      if (within && (r.bottom <= within.top || r.top >= within.bottom)) continue;
       if (cur && Math.abs(r.top - cur.top) <= 1) {
         cur.text += shown;
-        cur.right = Math.max(cur.right, r.right);
+        // 末尾的空白不画，也不算宽；夹着从右往左的字时，后一个词可能排在左边
+        if (shown.trim() !== '') [cur.left, cur.right] = [Math.min(cur.left, r.left), Math.max(cur.right, r.right)];
         cur.bottom = Math.max(cur.bottom, r.bottom);
       } else {
         flush();
@@ -271,33 +283,49 @@ function clipWindows(doc: Document): (el: Element | null) => ClipWindow {
 /** 同一高度的两段字横向隔开超过这么多倍行高，就是两栏里的两行 */
 const LINE_GAP_EM = 1.5;
 
+/** 窗口上面、下面的行各最多记这么多：盖章要知道后面还有没有字，再多就只是白量 */
+const LINES_OFFSCREEN = 64;
+
 /**
  * 元素里文字的逐行外框（视口坐标，从上到下）：把每个文本节点的行盒按行合并（竖向重叠过半算同一行）。
- * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）没有行盒，折起来的在 textNodesOf 里就去掉了。最多 64 行。
+ * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）没有行盒，折起来的在 textNodesOf 里就去掉了。
+ * 窗口里看得见的行一行不落（很长的代码块滚到中间，要的就是那几行），上面、下面各最多再记 LINES_OFFSCREEN 行。
  */
 export function textLineRects(el: Element): Rect2D[] {
   const range = el.ownerDocument.createRange();
+  const windowHeight = el.ownerDocument.defaultView?.innerHeight ?? 0;
+  const offscreen = { above: 0, below: 0 };
   const windowOf = clipWindows(el.ownerDocument);
   const lines: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
   for (const node of textNodesOf(el)) {
     if (node.data.trim().length === 0) continue;
+    // 代码块角上的复制按钮：它的字不是一行正文，不去划线、也不拿放大镜照
+    const label = node.parentElement?.closest('button, [role="button"]');
+    if (label && label !== el && el.contains(label)) continue;
     range.selectNodeContents(node);
     const seen = windowOf(node.parentElement);
     for (const r of range.getClientRects()) {
       if (r.width < 1 || r.height < 1) continue;
       // 滚动区里滚到框外去的行看不见：不算（露出多半行高、露着一截的照算）
       if (Math.min(r.bottom, seen.y1) - Math.max(r.top, seen.y0) < r.height * 0.6 || Math.min(r.right, seen.x1) - Math.max(r.left, seen.x0) < 1) continue;
-      // 同一行：竖向大半重叠，且横向挨着（两栏、两张卡片里同一高度的字是两行，不连成一条跨过中间空白的线）
-      const line = lines.find((l) => {
-        const h = Math.min(l.y1 - l.y0, r.height);
-        return Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > h * 0.5 && Math.max(l.x0 - r.right, r.left - l.x1) <= h * LINE_GAP_EM;
-      });
+      const side = r.bottom <= 0 ? 'above' : r.top >= windowHeight ? 'below' : null;
+      if (side && offscreen[side] >= LINES_OFFSCREEN) continue;
+      // 同一行：竖向大半重叠，且横向挨着（两栏、两张卡片里同一高度的字是两行，不连成一条跨过中间空白的线）。多半就是刚记的那一行，从后往前找
+      let line: (typeof lines)[number] | undefined;
+      for (let i = lines.length - 1; i >= 0 && !line; i--) {
+        const l = lines[i];
+        const h = l ? Math.min(l.y1 - l.y0, r.height) : 0;
+        if (l && Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > h * 0.5 && Math.max(l.x0 - r.right, r.left - l.x1) <= h * LINE_GAP_EM) line = l;
+      }
       if (line) {
         line.x0 = Math.min(line.x0, r.left);
         line.x1 = Math.max(line.x1, r.right);
         line.y0 = Math.min(line.y0, r.top);
         line.y1 = Math.max(line.y1, r.bottom);
-      } else if (lines.length < 64) lines.push({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+      } else {
+        if (side) offscreen[side]++;
+        lines.push({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+      }
     }
   }
   return lines.sort((a, b) => a.y0 - b.y0).map((l) => ({ x: l.x0, y: l.y0, width: l.x1 - l.x0, height: l.y1 - l.y0 }));

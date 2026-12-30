@@ -185,6 +185,9 @@ export function themeOf(pageBg: RGBA): 'light' | 'dark' {
   return luminance(pageBg) < 0.35 ? 'dark' : 'light';
 }
 
+/** 里面有这些的，DOM 沙箱一律不碰（和它的禁碰名单一致） */
+const NEVER_TOUCHED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-sensitive], [data-pawge-ignore], [data-pawge-no-fx], iframe, video, audio, canvas, object, embed';
+
 export interface CapsContext {
   readonly area: number;
   readonly viewportArea: number;
@@ -213,11 +216,15 @@ export function domCapabilitiesOf(el: Element, style: StyleView, semantic: Platf
     }
   }
   const canComposite = ctx.compositeAdd && !positioned && descendants.length <= 200 && ctx.area <= ctx.viewportArea * 0.35 && style.position !== 'fixed' && style.position !== 'sticky';
+  const liftRegion = liftRegionOf(el, descendants, ctx);
+  // 整块搬不动（带复制按钮、着了色的长代码、太大的一篇字）：放大镜照样能把字重画大一份。底下是图是渐变也行，镜片自己垫一层玻璃
+  const magnify = liftRegion === null && (semantic === 'text' || semantic === 'heading' || semantic === 'code') && !FORBIDDEN_CLONE_TAGS.has(el.tagName.toUpperCase()) && style.writingMode === 'horizontal-tb' && style.direction !== 'rtl' && el.querySelector(NEVER_TOUCHED) === null && hasVisibleText(el);
   return {
     canComposite,
     canClip: canComposite && (style.clipPath === 'none' || style.clipPath === ''),
     canLiftGlyph: canLiftGlyph(el, style, semantic, ctx),
-    liftRegion: liftRegionOf(el, descendants, ctx),
+    liftRegion,
+    ...(magnify ? { magnify } : {}),
   };
 }
 

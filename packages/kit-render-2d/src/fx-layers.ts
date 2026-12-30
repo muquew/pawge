@@ -45,9 +45,9 @@ export interface FxLayersOptions {
  */
 export interface FxLayers {
   readonly particles: ParticlePool | null;
-  /** Pass 2：随页驻留印记（裁剪到目标平台框）；池空时不申请层 */
+  /** Pass 2：随页驻留印记（裁剪到目标平台框）；池空时不申请层，上一帧还有的当帧擦掉 */
   renderUnder(surfaces: SlotSurfaces, frame: RenderFrame): void;
-  /** Pass 4：技能前景道具与近景粒子；无内容时不申请层 */
+  /** Pass 4：技能前景道具与近景粒子；无内容时不申请层，上一帧还有的当帧擦掉 */
   renderOver(surfaces: SlotSurfaces, frame: RenderFrame): void;
   dispose(): void;
 }
@@ -58,6 +58,19 @@ export function createFxLayers(opts: FxLayersOptions = {}): FxLayers {
   /** 道具包围盒在绘制之后才知道：用上一帧的结果准备画布，首帧用整个可见区 */
   let propBounds: Rect2D | null = null;
   let lastMs: number | null = null;
+  /** 上一帧画过东西的画布和范围；null：上面什么也没有 */
+  const drawn: Record<'fxUnder' | 'fxOver', { readonly surface: SlotSurface; readonly at: Rect2D } | null> = { fxUnder: null, fxOver: null };
+  const begin = (surfaces: SlotSurfaces, name: 'fxUnder' | 'fxOver', at: Rect2D): readonly [CanvasRenderingContext2D, SlotSurface] => {
+    const surface = surfaces.acquire(name);
+    drawn[name] = { surface, at };
+    return [surface.begin(at) as CanvasRenderingContext2D, surface];
+  };
+  /** 没东西可画了，把上一帧的擦掉。画布要过 200 ms 才回收，不擦的话伸出去的丝带、举着的镜子还挂在半空，宠物早被拎走了。不用重新申请：那块画布这就该回收了 */
+  const wipe = (name: 'fxUnder' | 'fxOver'): void => {
+    const last = drawn[name];
+    drawn[name] = null;
+    last?.surface.begin(last.at);
+  };
 
   const layerRect = (s: SlotSurface): Rect2D => s.rect;
 
@@ -72,9 +85,11 @@ export function createFxLayers(opts: FxLayersOptions = {}): FxLayers {
         placed.push({ item, rect });
         bounds = union(bounds, rect);
       }
-      if (!bounds) return;
-      const layer = surfaces.acquire('fxUnder');
-      const ctx = layer.begin(bounds) as CanvasRenderingContext2D;
+      if (!bounds) {
+        wipe('fxUnder');
+        return;
+      }
+      const [ctx, layer] = begin(surfaces, 'fxUnder', bounds);
       for (const { item, rect } of placed) {
         ctx.save();
         ctx.beginPath();
@@ -94,11 +109,11 @@ export function createFxLayers(opts: FxLayersOptions = {}): FxLayers {
       const hasParticles = (particles?.alive ?? 0) > 0;
       if (layers.length === 0 && !hasParticles) {
         propBounds = null;
+        wipe('fxOver');
         return;
       }
       const vp: PetWorld['viewport']['visible'] = frame.viewport.visible;
-      const layer = surfaces.acquire('fxOver');
-      const ctx = layer.begin(propBounds ?? vp) as CanvasRenderingContext2D;
+      const [ctx, layer] = begin(surfaces, 'fxOver', propBounds ?? vp);
       let next: Rect2D | null = null;
       for (const l of layers) {
         ctx.save();
@@ -115,6 +130,7 @@ export function createFxLayers(opts: FxLayersOptions = {}): FxLayers {
     },
     dispose() {
       propBounds = null;
+      drawn.fxUnder = drawn.fxOver = null;
       lastMs = null;
       particles?.clear();
     },

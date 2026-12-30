@@ -394,6 +394,23 @@ describe('MotionLocomotion：站的台面滚走了', () => {
     expect(frames.filter((f) => f.disturbed !== null)).toEqual([]);
   });
 
+  it.each([200, 210, 230])('横着拿的手机，页面往上滚了 %s px、头顶出了画：落在下面那张卡片上，不从它前面穿过去踩一下窗口底边再跳回来', (by) => {
+    const l = loco();
+    const at = (top: number): PageSnapshot =>
+      createSnapshot({
+        width: 740,
+        height: 360,
+        platforms: [platform('ground', { x: 0, y: 360, width: 740, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[496, 740]] }), platform('a', { x: 16, y: 261 - top, width: 708, height: 130 }), platform('b', { x: 16, y: 511 - top, width: 708, height: 67 })],
+        walls: [],
+      });
+    standOn(l, at(0), 'a');
+    const { x } = l.getState();
+    const frames = watch(l, at, 0, by, 4);
+    expect(frames.slice(30).some((f) => f.y > 511 - by + 1)).toBe(false);
+    expect(frames.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: id('b') });
+    expect(Math.abs((frames.at(-1)?.x ?? 0) - x)).toBeLessThan(80);
+  });
+
   it('正跳到半空，页面滚走了一大截：不从顶上一路掉过整屏', () => {
     const cards = { a: [100, 500, 300], b: [440, 420, 300], c: [440, 2000, 300] } as const;
     const l = loco();

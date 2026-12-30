@@ -180,6 +180,10 @@ export interface SimFrame {
   readonly swept: boolean;
   /** 这一刻页面重排了：有内容块挪了位置、改了大小、多了或少了（滚动不算） */
   readonly relaid: boolean;
+  /** 另一只也站在这么高的地方时，两只身子中心隔多远：1 是正好肩挨肩，0 是整个叠着；身边没有是 null（手写的记录可以不给） */
+  readonly beside?: number | null;
+  /** 上面说的那只同伴站在哪儿（横坐标）：分得清是自己往它身上走，还是它从后面赶上来。手写的记录可以不给 */
+  readonly besideX?: number | null;
 }
 
 export interface SimPet {
@@ -228,7 +232,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
   const peerOf = (m: (typeof made)[number]): PetPeerInfo => {
     const s = m.fw.lastState();
     const performing = (m.pet.getInspectState?.().activeSkill ?? null) !== null;
-    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, performing };
+    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, landing: m.fw.states.at(-1)?.landing ?? null, performing };
   };
   const refresh = (): void => {
     for (const m of made) {
@@ -259,8 +263,21 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
     const last = fresh.at(-1);
     return last === undefined ? null : (last.key ?? last.text ?? '');
   };
+  const besideOf = (m: (typeof made)[number]): { readonly share: number; readonly x: number } | null => {
+    const at = (o: (typeof made)[number]): { x: number; y: number; half: number } | null => {
+      const s = o.fw.states.at(-1);
+      return s && (s.stance === 'grounded' || s.stance === 'sleeping') ? { x: s.x ?? 0, y: s.y ?? 0, half: (o.pet.getBounds?.()?.width ?? BODY_PX) / 2 } : null;
+    };
+    const me = at(m);
+    const near = made.flatMap((o) => {
+      const p = o === m ? null : at(o);
+      return me && p && Math.abs(p.y - me.y) < BODY_PX / 2 ? [{ share: Math.abs(p.x - me.x) / Math.max(1, p.half + me.half), x: p.x }] : [];
+    });
+    return near.sort((a, b) => a.share - b.share)[0] ?? null;
+  };
   const record = (m: (typeof made)[number]): SimFrame => {
     const s = m.fw.states.at(-1);
+    const near = besideOf(m);
     const inspect: PetInspectState | undefined = m.pet.getInspectState?.();
     const wasY = m.frames.at(-1)?.docY ?? null;
     const f: SimFrame = {
@@ -281,6 +298,8 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
       toldToSleep: m.told,
       swept: wasY !== null && page.scrollY !== lastScroll && (wasY - page.scrollY <= page.header || wasY - page.scrollY - BODY_PX >= page.height),
       relaid,
+      beside: near?.share ?? null,
+      besideX: near?.x ?? null,
       said: saidNow(m),
     };
     if (f.stance === 'sleeping') m.told = false;

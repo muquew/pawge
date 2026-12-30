@@ -56,6 +56,18 @@ describe('peekSpot：从哪儿探头', () => {
     expect(at(page([words('line', 380, 335, 440)]), 450)).toBeNull();
   });
 
+  it('上沿外头紧挨着一条总盖在它前面的（正文栏底下的面包屑）：头会被那条切掉半边，去它盖不着的那一截；整条都盖着就不躲', () => {
+    const strip = (x: number, width: number, y = CARD.y - 60, height = 60): PageSnapshot => {
+      const snap = page();
+      return { ...snap, occluders: [...snap.occluders, { id: id('strip'), scrollParentId: null, rect: { x, y, width, height }, borderRadius: 0, zOrder: 1, alwaysFront: true }] };
+    };
+    expect(at(strip(200, 400), 600)).toBe(600 + BODY.half);
+    expect(at(strip(200, 400), 500)).toBe(600 + BODY.half);
+    expect(at(strip(200, 800), 600)).toBeNull();
+    // 离得远、盖不到头的不管
+    expect(at(strip(200, 400, CARD.y - 120), 500)).toBe(500);
+  });
+
   it('藏不住身子的不行：比身子矮的、没有边的字块、大半在画面外的、吸顶的', () => {
     expect(at(page([], { ...CARD, height: 40 }), 600)).toBeNull();
     expect(at(page([], { ...CARD, y: 770 }), 600)).toBeNull();

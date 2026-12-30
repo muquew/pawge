@@ -49,7 +49,7 @@ export interface PageSnapshot {
     readonly framed?: boolean | undefined;
     /** 两侧、下沿画没画出看得见的边：只有顶上一道线的条目、分节两样都没有，身子从那儿伸过去不挡什么。不给时都算画了 */
     readonly drawn?: { readonly sides: boolean; readonly bottom: boolean } | undefined;
-    /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字；有外框的代码块不含四周的留白。不给时整个 rect 都算 */
+    /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字；一行中间空着一大截的（标题和靠在行尾的 “#”、菜名和价钱）几头各算一块；有外框的代码块不含四周的留白。不给时整个 rect 都算 */
     readonly lines?: ReadonlyArray<Rect2D> | undefined;
     readonly isFixed: boolean;
     readonly perch: 'preferred' | 'normal' | 'never'; // 来自 data-pawge-perch
@@ -60,6 +60,7 @@ export interface PageSnapshot {
       readonly canClip: boolean;                 // T1 clip-path：宿主自身无 clip-path
       readonly canLiftGlyph: boolean;            // T2 文字：见第 5.3 节适用条件
       readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
+      readonly magnify?: boolean | undefined;    // 放大镜照得出放大的字：整块搬不动的（带按钮的代码块、太大太碎的），原物不动、只把看得见的字放大重画也行
     };
   }>;
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;

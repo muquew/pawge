@@ -88,6 +88,21 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(ledges).toEqual([id('right'), id('below')]);
   });
 
+  it('点名站到哪一点（x）：一块台面有几截能站时，去离那一点最近的一截，不跑到最长的那一截上；台面挪了跟着挪', () => {
+    const wide = (left: number): PageSnapshot => createSnapshot({ platforms: [ground, platform('start', { x: 560, y: 560, width: 200, height: 60 }, { climbLeft: false, climbRight: false }), platform('wide', { x: left, y: 460, width: 1200, height: 60 }, { climbLeft: false, climbRight: false, walkableSegments: [[left + 60, left + 220], [left + 700, left + 1150]] })], walls: [] });
+    for (const [x, want] of [[150, 150], [10, 60 + 13.5], [400, 220 - 13.5], [1000, 1000]] as const) {
+      const snap = wide(0);
+      const vp = viewportFor(snap);
+      const l = make();
+      standOn(l, snap, 'start');
+      // x 说的是哪一点就是哪一点，同时给了 anchorRatio 也不看它
+      expect(l.navigateToPlatform(id('wide'), { x, anchorRatio: 0.9 })).toBe(true);
+      const r = runUntil(l, (f) => (f < 5 ? snap : wide(30)), vp, (s) => s.anchorPlatformId === id('wide') && !s.inTransit, { maxSec: 20 });
+      expect(r.ok, `x ${String(x)}`).toBe(true);
+      expect(Math.abs(r.state.x - (want + 30)), `x ${String(x)}`).toBeLessThan(4);
+    }
+  });
+
   it('不可达目标返回 false；perch: never 的平台拒绝导航', () => {
     // sky 比窗口下沿高出十个身高还多：一大跳也够不着（LEAP_MAX_RISE）
     const snap = createSnapshot({ platforms: [ground, platform('sky', { x: 600, y: 40, width: 100, height: 10 }, { climbLeft: false, climbRight: false }), platform('never', { x: 100, y: 700, width: 100, height: 100 }, { perch: 'never' })], walls: [] });
@@ -704,6 +719,125 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(Math.abs(later.squashStretch.tiltRad)).toBeLessThan(0.01);
   });
 
+  // 画成被捏着尾巴尖倒吊的宠物（变色龙）：手捏的地方比身子正中高出一截
+  const HOLD = { up: 1.3, side: -0.1 };
+  const held = (opts: { readonly holdAt?: typeof HOLD } = { holdAt: HOLD }): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, ...opts });
+
+  it.each([[1, 1], [-1, 1], [1, 0.6], [-1, 1.6]] as const)('给了捏的位置（holdAt）、面朝 %i、大小 %f：身子吊在指针下面，慢慢滑过去，不猛地一沉；没给的照旧捏着身子正中', (facing, scale) => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 500, width: 600, height: 100 })] });
+    const vp = viewportFor(snap, { scale });
+    const h = 72 * scale;
+    for (const opts of [{ holdAt: HOLD }, {}]) {
+      const l = held(opts);
+      standOn(l, snap, 'card');
+      for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
+      l.moveToPoint(l.getState().x + facing * 40);
+      for (let i = 0; i < 90; i++) l.step(1 / 60, snap, [], vp);
+      const s0 = l.getState();
+      expect(s0).toMatchObject({ facing, stance: 'grounded' });
+      // 就捏在它身子正中，手不动
+      const hand = { x: s0.x, y: s0.y - h / 2 };
+      l.beginDrag(hand.x, hand.y);
+      let y = s0.y;
+      let step = 0;
+      for (let i = 0; i < 60; i++) {
+        const s = l.step(1 / 60, snap, [], vp);
+        step = Math.max(step, Math.abs(s.y - y));
+        y = s.y;
+      }
+      const s = l.getState();
+      expect(s.y - hand.y).toBeCloseTo(h * (opts.holdAt?.up ?? 0.5), 0);
+      expect((hand.x - s.x) * facing).toBeCloseTo(h * (opts.holdAt?.side ?? 0), 0);
+      expect(step, '一帧挪了多少').toBeLessThan(h * 0.2);
+    }
+  });
+
+  it('捏着尾巴尖拎起来、差不多原地放下：身子虽然垂到了卡片上沿下面，手还在上沿上面，蹬一下站回这张卡片上，不从它前面掉下去', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 500, width: 600, height: 100 }), platform('low', { x: 200, y: 700, width: 800, height: 60 })] });
+    const vp = viewportFor(snap);
+    const drop = (lift: number, v = 0): LocomotionSnapshot => {
+      const l = held();
+      standOn(l, snap, 'card');
+      const s0 = l.getState();
+      l.beginDrag(s0.x, s0.y - 36);
+      l.moveDrag(s0.x + 8, s0.y - lift, 8, 0);
+      for (let i = 0; i < 40; i++) l.step(1 / 60, snap, [], vp);
+      expect(l.getState().y).toBeGreaterThan(500);
+      l.releaseDrag(0, v);
+      let top = Infinity;
+      const r = runUntil(l, snap, vp, (s) => {
+        top = Math.min(top, s.y);
+        return s.stance === 'grounded';
+      }, { maxSec: 2 });
+      expect(r.ok).toBe(true);
+      expect(top, '只蹬一小下').toBeGreaterThan(500 - 72 * 0.3);
+      return r.state;
+    };
+    expect(drop(40).anchorPlatformId).toBe(id('card'));
+    expect(drop(80).anchorPlatformId).toBe(id('card'));
+    // 手自己也在上沿下面：访客就是要把它放到下面去
+    expect(drop(-20).anchorPlatformId).toBe(id('low'));
+  });
+
+  // 上下两张隔得开的卡片；卡片里有字，掉下去就是从字前面掉下去
+  const text = (name: string, y: number): PageSnapshot['platforms'][number] => platform(name, { x: 320, y, width: 540, height: 60 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+  const TWO = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 300, width: 600, height: 120 }), text('words', 320), platform('low', { x: 300, y: 560, width: 600, height: 120 }), text('more', 580)], walls: [] });
+  /** 从 from 上拎到 (x, y)，停一下，松手；返回头一回站在哪儿 */
+  const putDown = (l: MotionLocomotion, snap: PageSnapshot, scale: number, from: string, x: number, y: number, v = 0): LocomotionSnapshot['anchorPlatformId'] => {
+    const vp = viewportFor(snap, { scale });
+    standOn(l, snap, from);
+    for (let i = 0; i < 30; i++) l.step(1 / 60, snap, [], vp);
+    const s0 = l.getState();
+    l.beginDrag(s0.x, s0.y - 10 * scale);
+    for (let i = 0; i < 60; i++) {
+      l.moveDrag(x, y, 0, 0);
+      l.step(1 / 60, snap, [], vp);
+    }
+    l.releaseDrag(0, v);
+    return runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 }).state.anchorPlatformId;
+  };
+
+  it.each([0.75, 1, 1.4])('大小 %f：捏着身子的哪一处拎起来，横着挪一点再轻轻放下，都站回原来那张卡片上，不从它前面掉到下面那张', (scale) => {
+    for (const opts of [{ holdAt: HOLD }, {}]) for (const grab of [0.9, 0.7, 0.5, 0.35, 0.2, 0.05]) for (const slide of [-60, 0, 60]) {
+      const l = held(opts);
+      standOn(l, TWO, 'card');
+      const at = putDown(l, TWO, scale, 'card', 600 + slide, 300 - 72 * scale * grab);
+      expect(at, `捏在 ${grab}，挪 ${slide}，${opts.holdAt ? '捏着尾巴尖' : '捏着身子正中'}`).toBe(id('card'));
+    }
+  });
+
+  it('拎到另一张卡片跟前轻轻放下：手对着它的上沿就站上去；手远远伸到上沿下面、扔出去的，照原样往下落', () => {
+    const page = { ...TWO, platforms: [...TWO.platforms, platform('start', { x: 40, y: 700, width: 200, height: 60 })] };
+    for (const opts of [{ holdAt: HOLD }, {}]) {
+      // 手离上沿多远（往下为正）
+      for (const dy of [-90, -60, -30, -10, 10, 25]) expect(putDown(held(opts), page, 1, 'start', 600, 300 + dy), `${dy}`).toBe(id('card'));
+      expect(putDown(held(opts), page, 1, 'start', 600, 300 + 100)).toBe(id('low'));
+    }
+    expect(putDown(held(), page, 1, 'start', 600, 300 - 30, 700)).toBe(id('low'));
+  });
+
+  it('拎到矮矮的一条上面，脚已经过了它、快挨着下面那张了：落在脚边那张上，不往回窜', () => {
+    const page = createSnapshot({ platforms: [ground, platform('strip', { x: 300, y: 300, width: 600, height: 20 }), platform('low', { x: 300, y: 400, width: 600, height: 120 }), platform('start', { x: 40, y: 700, width: 200, height: 60 })], walls: [] });
+    // 手在那一条上面一点点，脚离下面那张只差十来像素
+    expect(putDown(held(), page, 1, 'start', 600, 295)).toBe(id('low'));
+    // 就是从那一条上拎起来的：站回去
+    expect(putDown(held(), page, 1, 'strip', 600, 295)).toBe(id('strip'));
+  });
+
+  it('捏着尾巴尖拎到窗口底边跟前：脚碰到底边就不再往下沉，指针贴着底边时也还露着半个身子', () => {
+    const snap = createSnapshot({ platforms: [ground, box] });
+    const vp = viewportFor(snap);
+    const l = held();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.beginDrag(300, 400);
+    for (let y = 400; y <= 796; y += 6) {
+      l.moveDrag(300, y, 0, 6);
+      for (let i = 0; i < 4; i++) l.step(1 / 60, snap, [], vp);
+      expect(l.getState().y).toBeLessThanOrEqual(Math.max(800, y + 36) + 1);
+    }
+  });
+
   it.each([[2200, -400], [3900, -1200], [1500, 0], [-1500, -300], [-3900, 200]])('用力往旁边扔（%i, %i）：朝那边飞出去，落在看得见的台面上，不收住直直掉在手底下', (vx, vy) => {
     const snap = createSnapshot();
     const vp = viewportFor(snap);
@@ -727,6 +861,34 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(Math.abs(r.state.x - x0)).toBeGreaterThan(72 * 2);
     expect(r.state.anchorPlatformId).not.toBe(id('ground'));
     expect(out, '飞出去过再回来').toBeLessThan(120);
+  });
+
+  it.each([[2200, -400], [3900, -1200], [1500, 0], [-1500, -300], [-3900, 200], [-2400, -900]])('用力往旁边扔（%i, %i）：一路上说得准还有多久落地，撞墙弹回来也算在内', (vx, vy) => {
+    const snap = createSnapshot();
+    const vp = viewportFor(snap);
+    const l = make();
+    const from = vx > 0 ? 300 : 740;
+    standOn(l, snap, vx > 0 ? 'card-a' : 'card-b');
+    l.beginDrag(from, 200);
+    for (let i = 0; i < 20; i++) {
+      l.moveDrag(from, 200, 0, 0);
+      expect(l.step(1 / 60, snap, [], vp).landsInSec).toBeUndefined();
+    }
+    l.releaseDrag(vx, vy);
+    const told: number[] = [];
+    let down = false;
+    // 头一回碰到台面：落住了，或者正往下掉、突然往上弹
+    for (let i = 0, was = vy; i < 360 && !down; i++) {
+      const s = l.step(1 / 60, snap, [], vp);
+      down = s.stance === 'grounded' || (was > 200 && s.vy < 0);
+      was = s.vy;
+      if (!down) told.push(s.landsInSec ?? Infinity);
+    }
+    expect(down).toBe(true);
+    expect(told.length).toBeGreaterThan(8);
+    for (const [i, sec] of told.entries()) expect(Math.abs(sec - (told.length - i) / 60), `第 ${String(i)} 帧`).toBeLessThan(0.03);
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 6 });
+    expect(r.state.landsInSec).toBeUndefined();
   });
 
   it('可见区里没有一截站上去不压字的台面（手机上卡片挨着字）：松手后照样落在看得见的台面上，不穿过去一直往下掉', () => {
@@ -1252,6 +1414,52 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.y).toBeLessThanOrEqual(vp.height + 1);
   });
 
+  it('点名叫它去窗口下面的卡片，跳出去够得着、可那儿看不见：只跳出去一回，回来就在看得见的卡片上站住', () => {
+    // 下沿右边一大截压着字，从卡片右头跳下去，正好落到窗口下面那块卡片上
+    const floor = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[0, 280]] });
+    const snap = createSnapshot({ platforms: [floor, platform('shelf', { x: 100, y: 500, width: 500, height: 60 }), platform('deep', { x: 300, y: 920, width: 500, height: 200 })], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+    standOn(l, snap, 'shelf');
+    expect(l.navigateToPlatform(id('deep'))).toBe(true);
+    let out = false;
+    let times = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      const gone = s.y > vp.height + 30;
+      if (gone && !out) times++;
+      out = gone;
+      return false;
+    }, { maxSec: 12 });
+    expect(times).toBe(1);
+    expect(r.state.stance).toBe('grounded');
+    expect(r.state.anchorPlatformId).toBe(id('shelf'));
+    expect(r.state.inTransit).toBe(false);
+  });
+
+  it.each([
+    ['下面', 700],
+    ['上面', -700],
+  ])('点名叫它去窗口%s的卡片，网站接着就把页面滚过去：照样走到那儿，不半路作罢', (_, dist) => {
+    const flat = { climbLeft: false, climbRight: false } as const;
+    const at = (px: number): PageSnapshot =>
+      createSnapshot({
+        platforms: [
+          platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', ...flat, walkableSegments: [[0, 280]] }),
+          platform('shelf', { x: 100, y: 500 - px, width: 500, height: 60 }, flat),
+          platform('there', { x: 480, y: 450 + dist - px, width: 500, height: 60 }, flat),
+        ],
+        walls: [],
+      });
+    const vp = viewportFor(at(0));
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+    standOn(l, at(0), 'shelf');
+    l.navigateToPlatform(id('there'));
+    // 平滑滚动：0.8 秒滚到，那块卡片停在窗口中间
+    for (let i = 1; i <= 48; i++) l.step(1 / 60, at((dist * i) / 48), [], vp);
+    const r = runUntil(l, at(dist), vp, (s) => s.anchorPlatformId === id('there') && !s.inTransit, { maxSec: 8 });
+    expect(r.ok).toBe(true);
+  });
+
   it('唯一能站的那块被同伴占着：站在窗口下沿上，不一直等在画外', () => {
     const perch = platform('perch', { x: 600, y: 300, width: 90, height: 40 });
     const snap = createSnapshot({ platforms: [ground, perch], walls: [] });
@@ -1262,6 +1470,33 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === ground.id, { maxSec: 6, peers });
     expect(r.ok).toBe(true);
     expect(runUntil(l, snap, vp, (s) => s.y > 801, { maxSec: 5, peers }).ok).toBe(false);
+  });
+
+  it('高窗口里能站的只有上半截一处窄缝（两边的字各擦着身子一点），窗口下沿全是字，页面也不滚：过几秒退一步站到那儿，不一直等人滚页面；满屏都是字就一直不来', () => {
+    const flat = { climbLeft: false, climbRight: false } as const;
+    const cut = platform('ground', { x: 0, y: 1200, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+    const text = (name: string, x: number, y: number, width: number, height: number): ReturnType<typeof platform> => platform(name, { x, y, width, height }, { walkableSegments: [], semantic: 'text', framed: false, ...flat });
+    const card = platform('card', { x: 200, y: 200, width: 800, height: 330 }, flat);
+    const foot = text('foot', 0, 700, 1280, 500);
+    const go = (platforms: PageSnapshot['platforms']): { at: (sec: number) => LocomotionSnapshot } => {
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+      // 先在别处站着，页面往下滚 900 像素到了这儿，把它带出了上沿
+      const home = platform('home', { x: 300, y: 500, width: 400, height: 60 }, flat);
+      const down = (q: PageSnapshot['platforms'][number], dy: number): typeof q => (q.semantic === 'edge' ? q : { ...q, rect: { ...q.rect, y: q.rect.y + dy } });
+      const at = (px: number): PageSnapshot => createSnapshot({ platforms: [...platforms.map((q) => down(q, 900 - px)), down(home, -px)], walls: [], viewport: { width: 1280, height: 1200 } });
+      standOn(l, at(0), 'home');
+      const vp = viewportFor(at(0));
+      for (let px = 0; px <= 900; px += 30) l.step(1 / 60, at(px), [], vp);
+      return { at: (sec) => runUntil(l, at(900), vp, () => false, { maxSec: sec }).state };
+    };
+    const page = go([cut, text('a', 0, 140, 600, 16), text('b', 644, 140, 636, 16), card, foot]);
+    expect(page.at(3).y).toBeLessThan(0);
+    const s = page.at(9);
+    expect(s).toMatchObject({ stance: 'grounded', anchorPlatformId: id('card') });
+    expect(Math.abs(s.x - 622)).toBeLessThan(4);
+    // 站住了，不又走开
+    expect(page.at(20)).toMatchObject({ stance: 'grounded', anchorPlatformId: id('card'), x: s.x });
+    expect(go([cut, text('all', 0, 0, 1280, 1200)]).at(20).y).toBeLessThan(0);
   });
 
   describe('两只官方宠物', () => {

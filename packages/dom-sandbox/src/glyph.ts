@@ -41,18 +41,21 @@ export function typographyOf(style: CSSStyleDeclaration, zoom = 1): Typography {
   return { font, color: fill !== '' ? fill : style.color, fontSizePx: (parseFloat(style.fontSize) || 16) * zoom, letterSpacing: scaled(style.letterSpacing, zoom) };
 }
 
+/** 算出来的颜色有多不透明：rgb() 以外的写法（oklch()、color()）不带斜杠就是不透明的 */
+function alphaOf(color: string): number {
+  const rgb = /^rgba?\(([^)]+)\)$/.exec(color)?.[1];
+  if (rgb !== undefined) return Number(rgb.split(/[\s,/]+/).filter(Boolean)[3] ?? 1);
+  return color === '' || color === 'transparent' ? 0 : Number(/\/\s*([\d.]+)/.exec(color)?.[1] ?? 1);
+}
+
 /** 纯色背景：沿祖先找到第一个不透明背景色；途中遇到背景图则不是纯色 */
 export function solidBackdropOf(el: Element, view: Window & typeof globalThis): string | null {
   for (let cur: Element | null = el; cur; cur = composedParent(cur)) {
     const cs = view.getComputedStyle(cur);
     if (cs.backgroundImage !== 'none' && cs.backgroundImage !== '') return null;
-    const m = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor);
-    if (m?.[1]) {
-      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-      const a = parts[3] ?? 1;
-      if (a >= 0.999) return cs.backgroundColor;
-      if (a > 0.001) return null; // 半透明叠在别的颜色上，无法确定最终颜色
-    }
+    const a = alphaOf(cs.backgroundColor);
+    if (a >= 0.999) return cs.backgroundColor;
+    if (a > 0.001) return null; // 半透明叠在别的颜色上，无法确定最终颜色
   }
   // 一路透明到根：浏览器画布默认白色（深色配色方案下无法确定）
   return view.matchMedia('(prefers-color-scheme: dark)').matches ? null : 'rgb(255, 255, 255)';

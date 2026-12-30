@@ -12,8 +12,51 @@ interface Box {
   stacked?: boolean;
 }
 
+/** 气泡放在宠物的哪一边。头顶是平常的地方；另外三处只给非说不可的话，头顶放不下、或头顶全是字时才用 */
+type Spot = 'above' | 'right' | 'left' | 'below';
+
+interface Bubble {
+  readonly el: HTMLElement;
+  box: Box;
+  tailX: number;
+  dx: number;
+  spot: Spot;
+  /** 放在身子旁边时，气泡上沿离脚下多高：摊手、呼吸时身子的框一高一矮，气泡不跟着上下跳 */
+  rise: number;
+  readonly optional: boolean;
+  /** 到这一刻之前，头抬起几像素不跟（够把这句读完） */
+  readonly settledAt: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  removeTimer: ReturnType<typeof setTimeout> | null;
+}
+
 /** 头顶放不下时，气泡离头的水平距离 */
 const SIDE_GAP = 26;
+/** 气泡、菜单放在身子旁边时离它这么远 */
+const BODY_GAP = 10;
+/** 放在脚下时尾巴朝上，尾尖离脚这么远 */
+const BELOW_GAP = 24;
+/** 已经放好的，要少盖这么多（占气泡面积）才值得换到另一边去 */
+const SPOT_SWITCH = 0.1;
+/**
+ * 刚说出口的话至少留这么久（毫秒），够把一句短话读完：宠物刚站定，坐下、弯腰时头还要挪一挪，
+ * 气泡跟着蹭到旁边的标题上就收起，看着像闪了一下。长一点的话按字数算
+ */
+const SETTLE_MS = 1200;
+/** 读一个汉字、一个字母约要多久（毫秒） */
+const READ_MS = [110, 55] as const;
+function readingMs(text: string): number {
+  let ms = 0;
+  for (const ch of text) ms += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? READ_MS[0] : READ_MS[1];
+  return Math.max(SETTLE_MS, ms);
+}
+/** 这段时间里头高低变了不到这么多，气泡就停在原来的高度 */
+const SETTLE_PX = 14;
+/**
+ * 已经说着的话，头顶差这么几像素就放不下了（宠物踮了踮脚、蹦了一下）：气泡贴着窗口上沿等着，不收起来。
+ * 站在高处的宠物动一动头就把刚冒出来的一句收掉，看着像闪了一下
+ */
+const TOP_SLACK_PX = 14;
 
 /** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
 const GAP = 22;
@@ -38,15 +81,21 @@ const TAIL_INSET = 22;
  */
 const TEXT_COVER_MAX = 0.015;
 /**
- * 咬住字的一头：横着盖住 BITE_PX 以上、竖着盖住行高的 BITE_TALL 以上，就看得出少了一个字母。面积再小也按气泡面积的
- * BITE_SHARE 算：比挪到最边上的代价还大，能挪就挪，挪不开的闲话不说
+ * 咬住字的一头：横着盖住 BITE_PX 以上、竖着盖住行高的 BITE_TALL 以上，就看得出少了一个字母；比一行字高的（带底色的按钮、
+ * 插图）盖住 BITE_TALL_PX 就看得出缺了一角。面积再小也按气泡面积的 BITE_SHARE 算：比挪到最边上的代价还大，能挪就挪，挪不开的闲话不说
  */
 const BITE_PX = 2;
 const BITE_TALL = 0.35;
+const BITE_TALL_PX = 8;
 const BITE_SHARE = 0.1;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** 已经放好的菜单占的地方 */
+function boxOf(menu: HTMLElement): Box {
+  return { x: parseFloat(menu.style.left), y: parseFloat(menu.style.top), w: menu.offsetWidth, h: menu.offsetHeight };
 }
 
 /**
@@ -77,8 +126,10 @@ function swallowTap(win: Window): void {
 export class DefaultChrome implements StageChromeProvider {
   #layer: HTMLElement | null = null;
   #doc: Document | null = null;
-  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; optional: boolean; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  readonly #bubbles = new Map<string, Bubble>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
+  /** 开着的菜单要让开的宠物身子（手指长按打开的才有） */
+  #petBox: Rect2D | undefined;
   /** 菜单里最近一下用的是键盘，鼠标还停在 #mouse 没动过 */
   #byKeys = false;
   #mouse: { x: number; y: number } | null = null;
@@ -118,61 +169,63 @@ export class DefaultChrome implements StageChromeProvider {
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? [], payload.optional === true);
-    if (payload.optional === true && covered > TEXT_COVER_MAX) {
-      el.remove();
-      return;
-    }
-    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx, payload.optional === true);
-    // 可省的话：头顶放不下、或得摞在别的气泡上面，就不说（两只挨着时一只说完另一只再说，不摞成一叠）
-    if (payload.optional === true && (box.side === true || box.stacked === true || this.#overlapsOther(payload.slotId, box))) {
+    const optional = payload.optional === true;
+    const keepOff = payload.keepOff ?? [];
+    const { box, dx, spot } = this.#choose(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, keepOff, optional, payload.body);
+    // 可省的话：挪到哪儿都压着字，头顶放不下，或得摞在别的气泡上面，就不说（两只挨着时一只说完另一只再说，不摞成一叠）
+    if (optional && this.#misplaced(payload.slotId, box, keepOff, true)) {
       el.remove();
       return;
     }
     this.#clearUnder(payload.slotId, box);
-    el.toggleAttribute('data-side', box.side === true);
-    el.style.left = `${String(box.x)}px`;
-    el.style.top = `${String(box.y)}px`;
-    const tailX = Math.min(Math.max(payload.anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, w - TAIL_INSET));
-    el.style.setProperty('--tail-x', `${String(tailX)}px`);
+    const b: Bubble = { el, box, tailX: this.#tailX(payload.anchorX, box), dx, spot, rise: this.#rise(box, payload.body), optional, settledAt: performance.now() + readingMs(payload.text), timer: null, removeTimer: null };
+    this.#paint(b);
     el.setAttribute('data-shown', '');
-    const timer = payload.durationMs > 0 ? setTimeout(() => {
-      this.hideBubble(payload.slotId);
-    }, payload.durationMs) : null;
-    this.#bubbles.set(payload.slotId, { el, box, tailX, dx, optional: payload.optional === true, timer, removeTimer: null });
+    if (payload.durationMs > 0) {
+      b.timer = setTimeout(() => {
+        this.hideBubble(payload.slotId);
+      }, payload.durationMs);
+    }
+    this.#bubbles.set(payload.slotId, b);
   }
 
   hideBubble(slotId: string): void {
     this.#dropBubble(slotId, false);
   }
 
-  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff: ReadonlyArray<Rect2D> = [], body?: Rect2D): void {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
-    let box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
-    // 跟到了字上面：可省的话收起；必说的话重新挑左右（只在压住字时挑，平时沿用，免得一路左右跳）
-    if (keepOff && keepOff.length > 0 && this.#covered(box, keepOff) > TEXT_COVER_MAX) {
-      if (b.optional) {
+    const { w, h } = b.box;
+    const along = b.spot === 'above' ? this.#place(slotId, anchorX, anchorY, w, h, [], b.dx, b.optional, b.box.side === true ? 0 : TOP_SLACK_PX) : this.#beside(b.spot, anchorX, anchorY, w, h, body, b.dx, b.rise);
+    const cramped = along === null || (b.spot === 'above' && along.side === true && body !== undefined);
+    let box = along ?? b.box;
+    if (cramped || this.#misplaced(slotId, box, keepOff, b.optional)) {
+      // 跟过去就压着字：先停在原处不动，让尾巴跟着头。停不住了（宠物走开、字滚到了它底下），可省的收起，必说的重新挑地方
+      const held = this.#hold(b, anchorX, box);
+      if (held && !this.#misplaced(slotId, held, keepOff, b.optional)) {
+        box = held;
+        b.dx = held.x + w / 2 - anchorX;
+      } else if (b.optional) {
         this.#dropBubble(slotId, false);
         return;
+      } else {
+        const next = this.#choose(slotId, anchorX, anchorY, w, h, [], keepOff, false, body);
+        if (cramped || next.spot === b.spot || this.#covered(box, keepOff) - this.#covered(next.box, keepOff) > SPOT_SWITCH) {
+          box = next.box;
+          b.dx = next.dx;
+          b.spot = next.spot;
+          b.rise = this.#rise(box, body);
+        }
       }
-      b.dx = this.#leastCovering(slotId, anchorX, anchorY, b.box.w, b.box.h, [], keepOff, b.optional).dx;
-      box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
     }
-    if (b.optional && (box.side === true || box.stacked === true || this.#overlapsOther(slotId, box))) {
-      this.#dropBubble(slotId, false);
-      return;
-    }
-    const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
+    const tailX = this.#tailX(anchorX, box);
     // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
     if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX && box.side === b.box.side) return;
     this.#clearUnder(slotId, box);
-    b.el.toggleAttribute('data-side', box.side === true);
     b.box = box;
     b.tailX = tailX;
-    b.el.style.left = `${String(box.x)}px`;
-    b.el.style.top = `${String(box.y)}px`;
-    b.el.style.setProperty('--tail-x', `${String(tailX)}px`);
+    this.#paint(b);
   }
 
   bubbleAt(x: number, y: number): string | null {
@@ -180,7 +233,7 @@ export class DefaultChrome implements StageChromeProvider {
     return null;
   }
 
-  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via: 'pointer' | 'keyboard' = 'pointer'): void {
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via: 'pointer' | 'keyboard' = 'pointer', keepOff?: Rect2D): void {
     const layer = this.#layer;
     const doc = this.#doc;
     if (!layer || !doc) return;
@@ -189,13 +242,14 @@ export class DefaultChrome implements StageChromeProvider {
     const ac = new AbortController();
     this.#byKeys = false;
     this.#mouse = null;
+    this.#petBox = keepOff;
     // 主菜单与子菜单都放在同一个容器里，空白处判定只需看事件路径是否经过它
     const root = doc.createElement('div');
     root.className = 'pawge-menu-host';
     layer.append(root);
     const main = this.#buildMenu(doc, root, items, theme, ac.signal, null);
     root.append(main);
-    this.#position(main, x, y);
+    this.#position(main, x, y, keepOff);
     this.#menu = { root, ac, restore };
     // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
     const win = doc.defaultView;
@@ -242,6 +296,10 @@ export class DefaultChrome implements StageChromeProvider {
     if (hadFocus && m.restore instanceof HTMLElement && m.restore.isConnected) m.restore.focus({ preventScroll: true });
   }
 
+  menuOpen(): boolean {
+    return this.#menu !== null;
+  }
+
   dispose(): void {
     this.closeContextMenu();
     for (const id of [...this.#bubbles.keys()]) this.#dropBubble(id, true);
@@ -253,7 +311,8 @@ export class DefaultChrome implements StageChromeProvider {
 
   /**
    * 气泡在锚点上方左右挪多少（尾巴仍要够得着锚点）：挑压住 keepOff 最少的位置，挪得越远代价越大；
-   * 一点都没压住就不挪。只在显示时挑一次，跟着宠物走时沿用，免得气泡一路左右跳。
+   * 一点都没压住就不挪。除了均匀的几处，也试刚好贴着每一块字、每一个按钮旁边的那一处（中间的空只比气泡宽一点时，
+   * 均匀的几处都压着）。只在显示时挑一次，跟着宠物走时沿用，免得气泡一路左右跳。
    */
   #leastCovering(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>, optional: boolean): { dx: number; covered: number } {
     if (keepOff.length === 0) return { dx: 0, covered: 0 };
@@ -262,8 +321,8 @@ export class DefaultChrome implements StageChromeProvider {
     let best = 0;
     let bestCovered = 0;
     let bestCost = Infinity;
-    for (const at of [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
-      const dx = reach * at;
+    const beside = keepOff.flatMap((r) => [r.x + r.width + RING + 1 - ax + w / 2, r.x - DROP - 1 - w / 2 - ax]).filter((dx) => Math.abs(dx) <= reach);
+    for (const dx of [...[0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1].map((at) => reach * at), ...beside]) {
       const box = this.#place(slotId, ax, ay, w, h, peers, dx, optional);
       const covered = this.#covered(box, keepOff) * area;
       const cost = covered + (reach > 0 ? (Math.abs(dx) / reach) * 0.08 * w * h : 0);
@@ -285,12 +344,12 @@ export class DefaultChrome implements StageChromeProvider {
       const ix = Math.min(box.x + box.w + DROP, r.x + r.width) - Math.max(box.x - RING, r.x);
       const iy = Math.min(box.y + box.h + DROP, r.y + r.height) - Math.max(box.y - RING, r.y);
       if (ix <= 0 || iy <= 0) continue;
-      covered += ix > BITE_PX && iy > r.height * BITE_TALL ? Math.max(ix * iy, area * BITE_SHARE) : ix * iy;
+      covered += ix > BITE_PX && iy > Math.min(r.height * BITE_TALL, BITE_TALL_PX) ? Math.max(ix * iy, area * BITE_SHARE) : ix * iy;
     }
     return covered / area;
   }
 
-  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx: number, optional: boolean): Box {
+  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx: number, optional: boolean, slack = 0): Box {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
     const box: Box = { x: ax - w / 2 + dx, y: ay - h - GAP, w, h };
@@ -310,6 +369,7 @@ export class DefaultChrome implements StageChromeProvider {
       box.stacked = true;
     }
     const minX = EDGE + RING;
+    if (box.y < EDGE + RING && box.y >= EDGE + RING - slack) box.y = EDGE + RING;
     if (box.y < EDGE + RING) {
       // 顶部放不下：贴着上沿、放到头的旁边（哪边放得下放哪边），不带尾巴
       box.y = EDGE + RING;
@@ -319,6 +379,84 @@ export class DefaultChrome implements StageChromeProvider {
     }
     if (W > 0) box.x = Math.min(Math.max(minX, box.x), Math.max(minX, W - w - DROP - EDGE));
     return box;
+  }
+
+  /**
+   * 非说不可的话头顶不行时的另外几处：身子左边、右边（和头齐平），或脚下。放不进浮层、和别的气泡叠着的返回 null。
+   * 用身子的框而不是头的位置量：横着长的宠物，头旁边就是它自己的背
+   */
+  #beside(spot: Exclude<Spot, 'above'>, ax: number, ay: number, w: number, h: number, body: Rect2D | undefined, dx: number, rise?: number): Box | null {
+    if (!body) return null;
+    const W = this.#layer?.offsetWidth ?? 0;
+    const H = this.#layer?.offsetHeight ?? 0;
+    const [minX, maxX] = [EDGE + RING, W - w - DROP - EDGE];
+    const [minY, maxY] = [EDGE + RING, H - h - DROP - EDGE];
+    if (spot === 'below') {
+      const y = body.y + body.height + BELOW_GAP;
+      if (y < minY || y > maxY) return null;
+      return { x: Math.min(Math.max(minX, ax - w / 2 + dx), Math.max(minX, maxX)), y, w, h };
+    }
+    const x = spot === 'right' ? body.x + body.width + BODY_GAP : body.x - BODY_GAP - DROP - w;
+    if (x < minX || x > maxX) return null;
+    const y = rise === undefined ? ay + body.height / 4 - h / 2 : body.y + body.height + rise;
+    return { x, y: Math.min(Math.max(minY, y), Math.max(minY, maxY)), w, h, side: true };
+  }
+
+  #rise(box: Box, body: Rect2D | undefined): number {
+    return body ? box.y - body.y - body.height : 0;
+  }
+
+  /** 气泡放哪儿：头顶左右挪一挪（#leastCovering）；非说不可的话头顶放不下、或怎么挪都压着字，再看身子两边和脚下，挑压得最少的 */
+  #choose(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>, optional: boolean, body: Rect2D | undefined): { box: Box; dx: number; spot: Spot } {
+    const { dx, covered } = this.#leastCovering(slotId, ax, ay, w, h, peers, keepOff, optional);
+    let best: { box: Box; dx: number; spot: Spot } = { box: this.#place(slotId, ax, ay, w, h, peers, dx, optional), dx, spot: 'above' };
+    if (optional || !body || (best.box.side !== true && covered <= TEXT_COVER_MAX)) return best;
+    // 头顶放不下时退回去的那个地方盖着它自己
+    let cost = best.box.side === true ? Infinity : covered;
+    // 盖得一样多时：先看头朝着的那一边，再看另一边，最后看脚下
+    const [near, far] = ax >= body.x + body.width / 2 ? (['right', 'left'] as const) : (['left', 'right'] as const);
+    const reach = Math.max(0, w / 2 - TAIL_INSET);
+    const others: ReadonlyArray<readonly [Exclude<Spot, 'above'>, number, number]> = [[near, 0, 0.03], [far, 0, 0.04], ...[0, -0.5, 0.5, -1, 1].map((at) => ['below', reach * at, 0.05 + Math.abs(at) * 0.04] as const)];
+    for (const [side, shift, price] of others) {
+      const box = this.#beside(side, ax, ay, w, h, body, shift);
+      if (!box || [...this.#bubbles].some(([id, b]) => id !== slotId && b.removeTimer === null && !b.optional && overlap(box, b.box))) continue;
+      const c = this.#covered(box, keepOff) + price;
+      if (c >= cost) continue;
+      cost = c;
+      best = { box, dx: shift, spot: side };
+    }
+    return best;
+  }
+
+  /** 放在这儿不行：压着字；可省的话还不能放到头旁边、摞在别的气泡上、和别的气泡叠着 */
+  #misplaced(slotId: string, box: Box, keepOff: ReadonlyArray<Rect2D>, optional: boolean): boolean {
+    return this.#covered(box, keepOff) > TEXT_COVER_MAX || (optional && (box.side === true || box.stacked === true || this.#overlapsOther(slotId, box)));
+  }
+
+  /**
+   * 气泡停在原处（尾巴还够得着锚点），不跟着头挪过去；够不着就只挪到够得着为止。高低照样跟着脚下走，
+   * 只有刚冒出来那一会儿，头抬起几像素也不跟。头顶已经放不下（网页滚得它快出窗口了）、上面摞着别的气泡，就不停在原处
+   */
+  #hold(b: Bubble, ax: number, next: Box): Box | null {
+    if (b.spot !== 'above' || b.box.side === true || next.side === true || next.stacked === true) return null;
+    const { w, h } = b.box;
+    const W = this.#layer?.offsetWidth ?? 0;
+    let x = Math.min(Math.max(b.box.x, ax - w + TAIL_INSET), ax - TAIL_INSET);
+    if (W > 0) x = Math.min(Math.max(EDGE + RING, x), Math.max(EDGE + RING, W - w - DROP - EDGE));
+    const settling = performance.now() < b.settledAt && Math.abs(next.y - b.box.y) <= SETTLE_PX;
+    return { x, y: settling ? b.box.y : next.y, w, h };
+  }
+
+  #tailX(ax: number, box: Box): number {
+    return Math.min(Math.max(ax - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
+  }
+
+  #paint(b: Bubble): void {
+    b.el.toggleAttribute('data-side', b.box.side === true);
+    b.el.toggleAttribute('data-below', b.spot === 'below');
+    b.el.style.left = `${String(b.box.x)}px`;
+    b.el.style.top = `${String(b.box.y)}px`;
+    b.el.style.setProperty('--tail-x', `${String(b.tailX)}px`);
   }
 
   /** 和别的（还没在收起的）气泡叠在一起 */
@@ -358,7 +496,8 @@ export class DefaultChrome implements StageChromeProvider {
     return null;
   }
 
-  #position(menu: HTMLElement, x: number, y: number): void {
+  /** 手指按着宠物打开的菜单（keepClear）：放在它旁边、下面或上面，别盖住它；哪边都放不下，就挑盖得最少的，不行还开在按的地方 */
+  #position(menu: HTMLElement, x: number, y: number, keepClear?: Rect2D): void {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
     const H = layer?.offsetHeight ?? 0;
@@ -366,8 +505,24 @@ export class DefaultChrome implements StageChromeProvider {
     if (H > 0) menu.style.maxHeight = `${String(H - EDGE * 2)}px`;
     const w = menu.offsetWidth;
     const h = menu.offsetHeight;
-    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, Math.min(x - w, W - w - EDGE)) : W > 0 ? Math.max(EDGE, x) : x;
-    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : H > 0 ? Math.max(EDGE, y) : y;
+    let left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, Math.min(x - w, W - w - EDGE)) : W > 0 ? Math.max(EDGE, x) : x;
+    let top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : H > 0 ? Math.max(EDGE, y) : y;
+    if (keepClear && W > 0 && H > 0) {
+      const p = keepClear;
+      const hidden = (l: number, t: number): number => Math.max(0, Math.min(l + w, p.x + p.width) - Math.max(l, p.x)) * Math.max(0, Math.min(t + h, p.y + p.height) - Math.max(t, p.y));
+      const center = p.x + p.width / 2 - w / 2;
+      // 原来的位置就没盖住它（手机上原地换成子菜单）：别挪，不然顶上那条“返回”从指头底下跳开
+      let least = hidden(left, top);
+      for (const [l, t] of [[p.x + p.width + BODY_GAP, p.y], [p.x - BODY_GAP - DROP - w, p.y], [center, p.y + p.height + BODY_GAP], [center, p.y - BODY_GAP - DROP - h]] as const) {
+        const cl = Math.max(EDGE, Math.min(l, W - w - EDGE));
+        const ct = Math.max(EDGE, Math.min(t, H - h - EDGE));
+        const c = hidden(cl, ct);
+        if (c >= least) continue;
+        least = c;
+        left = cl;
+        top = ct;
+      }
+    }
     menu.style.left = `${String(left)}px`;
     menu.style.top = `${String(top)}px`;
   }
@@ -449,8 +604,10 @@ export class DefaultChrome implements StageChromeProvider {
       const left = at.x - sub.offsetWidth + SUBMENU_OVERLAP;
       const came = this.#sideOf.get(menu);
       const side = came !== 'left' && (W === 0 || right + sub.offsetWidth <= W - EDGE) ? 'right' : came !== 'right' && left >= EDGE ? 'left' : null;
-      if (side) this.#sideOf.set(sub, side);
-      const inPlace = side === null;
+      if (side) this.#position(sub, side === 'right' ? right : left, at.y + item.offsetTop - menu.scrollTop);
+      // 平板上手指长按开的：那一边正好是宠物，也换到原地，不盖到它身上
+      const inPlace = side === null || (this.#petBox !== undefined && overlap(boxOf(sub), { x: this.#petBox.x, y: this.#petBox.y, w: this.#petBox.width, h: this.#petBox.height }));
+      if (side && !inPlace) this.#sideOf.set(sub, side);
       if (inPlace && how === 'hover') {
         sub.remove();
         return;
@@ -473,9 +630,9 @@ export class DefaultChrome implements StageChromeProvider {
           leave();
         }, { signal });
         sub.prepend(back);
-        this.#position(sub, at.x, at.y);
+        this.#position(sub, at.x, at.y, this.#petBox);
         menu.hidden = true;
-      } else this.#position(sub, side === 'right' ? right : left, at.y + item.offsetTop - menu.scrollTop);
+      }
       item.setAttribute('aria-expanded', 'true');
       openChild = { menu: sub, item };
       sub.addEventListener('keydown', (e) => {

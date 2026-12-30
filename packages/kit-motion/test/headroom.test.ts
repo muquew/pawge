@@ -276,6 +276,43 @@ describe('hangSpots：倒挂在卡片下沿时不挡字', () => {
     expect(spots([110, 380, 280, 20])).toEqual(free);
   });
 
+  it('从近的那一侧爬下去：那一侧外头空不下身子（离窗口边太近、窄缝那边就是字）的那一头不挂', () => {
+    const at = (x: number, bare: ReadonlyArray<readonly [number, number, number, number]> = []): { left: number; right: number } => {
+      const c = platform('card', { x, y: 200, width: 300, height: 100 });
+      const out = hangSpots({ ...createSnapshot({ width: 600, platforms: [ground, c] }), bareText: bare.map(([bx, y, width, height]) => ({ x: bx, y, width, height })) }, c, 72, 42);
+      return { left: out.filter((q) => q < x + 150).length, right: out.filter((q) => q >= x + 150).length };
+    };
+    expect(at(150).left).toBeGreaterThan(0);
+    expect(at(150).right).toBeGreaterThan(0);
+    // 右边离窗口边 28px：爬着的身子有一半在窗口外面
+    expect(at(272)).toEqual({ left: at(150).left, right: 0 });
+    expect(at(28).left).toBe(0);
+    expect(at(28).right).toBeGreaterThan(0);
+    // 右边隔着一道 16px 的缝就是旁边卡片里的字；离得够远、高低错开的不碍事
+    expect(at(150, [[466, 230, 100, 20]]).right).toBe(0);
+    expect(at(150, [[466, 230, 100, 20]]).left).toBeGreaterThan(0);
+    expect(at(150, [[500, 230, 80, 20]]).right).toBeGreaterThan(0);
+    expect(at(150, [[466, 120, 100, 20]]).right).toBeGreaterThan(0);
+  });
+
+  it('访客点了名的放宽一步：窗口窄的两边也算；底下散着的一段字挡得最少的那几处也算，别的卡片里的字、按钮照样不挡', () => {
+    const wide = platform('card', { x: 16, y: 200, width: 358, height: 100 });
+    const page = (...more: Array<ReturnType<typeof platform>>): PageSnapshot => createSnapshot({ width: 390, height: 800, platforms: [platform('ground', { x: 0, y: 800, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), wide, ...more] });
+    expect(hangSpots(page(), wide, 64, 38, 0.25)).toEqual([]);
+    expect(hangSpots(page(), wide, 64, 38, 0.25, { tight: true }).length).toBeGreaterThan(10);
+    const words = (over: object = {}): ReturnType<typeof platform> => platform('words', { x: 16, y: 316, width: 300, height: 24 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], ...over });
+    const all = platform('more', { x: 16, y: 344, width: 358, height: 24 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+    expect(hangSpots(page(words(), all), wide, 64, 38, 0.25, { tight: true })).toEqual([]);
+    const least = hangSpots(page(words(), all), wide, 64, 38, 0.25, { tight: true, loose: true });
+    expect(least.length).toBeGreaterThan(0);
+    // 右边那一行短一截：挡住的少
+    expect(Math.min(...least)).toBeGreaterThan(300);
+    const next = platform('next', { x: 16, y: 310, width: 358, height: 100 });
+    expect(hangSpots(page(next, words(), all), wide, 64, 38, 0.25, { tight: true, loose: true })).toEqual([]);
+    const button = platform('button', { x: 16, y: 312, width: 358, height: 40 }, { semantic: 'control' });
+    expect(hangSpots(page(button), wide, 64, 38, 0.25, { tight: true, loose: true })).toEqual([]);
+  });
+
   it('drop：身子垂得更低，远一点的字也要让开；尾巴往上伸得少了，上面的小图标不碍事', () => {
     const at = (drop: number, bare: [number, number, number, number]): number =>
       hangSpots({ ...createSnapshot({ width: 600, platforms: [ground, card] }), bareText: [{ x: bare[0], y: bare[1], width: bare[2], height: bare[3] }] }, card, 72, 42, drop).length;

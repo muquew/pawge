@@ -20,13 +20,15 @@ export interface IntentContext {
   /** 作息活力 C(h) */
   readonly schedule: number;
   readonly typing: boolean;
+  /** 访客正开着它的菜单、正替它挑地方：只在歇着的几样（kind: 'rest'）里挑，别的念头先不起 */
+  readonly choosing?: boolean | undefined;
   readonly wakeProtected: boolean;
   readonly explore: ExploreMemory;
   readonly random: () => number;
   /** 宠物身体框（脚底中心原点） */
   bodyRect(x: number, y: number): Rect2D;
-  /** 按兴趣打分后抽一个想去的平台 */
-  pickInterestingPlatform(): Platform | null;
+  /** 按兴趣打分后抽一个想去的平台；刚去过没去成的那几处过几分钟再算进来。anywhere：非离开这儿不可，没去成过的也算 */
+  pickInterestingPlatform(opts?: { readonly anywhere?: boolean | undefined }): Platform | null;
   /** 站着的平台（没有则 null） */
   anchor(): Platform | null;
 }
@@ -72,6 +74,11 @@ const e = (d: Readonly<Drives>): number => d.energy / 100;
 
 /** 累了闭眼打个盹（秒） */
 const NAP_SEC = 60;
+/** 坐一回、读一回多久再想别的（秒） */
+const SIT_SEC = 24;
+const OBSERVE_SEC = 22;
+/** 坐着、读着、趴着的姿势比这一步多摆一会儿（秒）：坐到有了下一个念头为止，不先站起来愣几秒再坐回去 */
+const SEATED_OVERLAP_SEC = 2;
 
 /** 离自身最近的、醒着的同伴（< 260px，蓝图 8.4 第 4 条 P2 社交距离）。睡着的不去打扰：不朝它挥手，也不走过去 */
 export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
@@ -88,17 +95,30 @@ export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
   return best;
 }
 
+/** 走过去打招呼，停在同伴跟前这么远（以两只并排的间距计）：伸得开手，又不贴着脸 */
+const GREET_GAP = 1.4;
+
 /**
- * 同伴站的那截台面容得下两只并排、中间还空得出一只：容不下（便签、徽章那种窄条）就在原地朝它挥手，
- * 不挤上去叠成一团（之后谁要离开都得从另一只身上穿过去）
+ * 走过去跟同伴打招呼，站在它的哪儿（x；anchorRatio 是它在整块台面上的几成，给只认几成的运动层）：靠自己这一边，不从它头顶跳过去、走到老远的那一头。
+ * 它那截台面容不下两只并排、中间还空得出一只（便签、徽章那种窄条），或者这一边没地方了，就返回 null，
+ * 在原地朝它挥手，不挤上去叠成一团（之后谁要离开都得从另一只身上穿过去）
  */
-function roomBeside(ctx: IntentContext, p: PetPeerInfo): boolean {
+export function besidePeer(ctx: IntentContext, p: PetPeerInfo): { readonly x: number; readonly anchorRatio: number } | null {
   const plat = ctx.snapshot.platforms.find((q) => q.id === p.anchorPlatformId);
-  if (!plat) return false;
-  const seg = plat.walkableSegments.find(([a, b]) => p.x >= a - 1 && p.x <= b + 1);
-  if (!seg) return false;
+  const seg = plat?.walkableSegments.find(([a, b]) => p.x >= a - 1 && p.x <= b + 1);
+  if (!plat || !seg) return null;
   const w = ctx.bodyRect(0, 0).width;
-  return seg[1] - seg[0] >= (w + 24) * 3;
+  if (seg[1] - seg[0] < (w + 24) * 3) return null;
+  // 已经在同一块台面上的，离得合适就站这儿，不退开几步又转回来
+  const near = p.anchorPlatformId === ctx.loco.anchorPlatformId ? Math.max(1, Math.abs(ctx.loco.x - p.x) / (w + 24)) : GREET_GAP;
+  const x = p.x + (ctx.loco.x < p.x ? -1 : 1) * (w + 24) * Math.min(near, GREET_GAP);
+  return x < seg[0] + w / 2 || x > seg[1] - w / 2 ? null : { x, anchorRatio: (x - plat.rect.x) / Math.max(1, plat.rect.width) };
+}
+
+/** 能去跟它打招呼的同伴：醒着、站着、手上没在演 */
+function peerToGreet(ctx: IntentContext): PetPeerInfo | null {
+  const p = nearPeer(ctx, greetReach(ctx));
+  return p !== null && p.stance === 'grounded' && p.performing !== true ? p : null;
 }
 
 /** 走过去找同伴的距离：桌面上 420px；窄屏上两只几乎总在 420px 以内，按屏宽的 45% 算 */
@@ -133,7 +153,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return ctx.snapshot.avoidZones.some((z) => overlaps(body, z.rect)) ? 1.2 : 0;
     },
     decide: (ctx) => {
-      const target = ctx.pickInterestingPlatform();
+      const target = ctx.pickInterestingPlatform({ anywhere: true });
       return target ? { type: 'navigate', targetPlatformId: target.id, speed: 'run', expression: 'shy', viaOffscreen: true } : null;
     },
     holdSec: () => 8,
@@ -157,9 +177,9 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       const tired = ctx.drives.energy < 50;
       // 刚醒的不闭眼：累了就趴着歇，睁着眼
       const nap = tired && !ctx.wakeProtected;
-      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: nap ? NAP_SEC : 16 + ctx.random() * 14 };
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
     },
-    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected ? NAP_SEC : 24),
+    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected ? NAP_SEC : SIT_SEC),
     kind: 'rest',
   },
   {
@@ -213,14 +233,15 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
   },
   {
     id: 'greetPeer',
-    score: (ctx) => (nearPeer(ctx, greetReach(ctx)) ? 0.1 + ctx.personality.social * 0.45 : 0),
+    score: (ctx) => (peerToGreet(ctx) ? 0.1 + ctx.personality.social * 0.45 : 0),
     decide: (ctx) => {
-      const p = nearPeer(ctx, greetReach(ctx));
+      const p = peerToGreet(ctx);
       if (!p) return null;
       // a peer on the bottom edge of the window is waved at from here: that edge is where pets wait for want of a better place
       const onFloor = ctx.snapshot.platforms.some((q) => q.id === p.anchorPlatformId && q.semantic === 'edge');
-      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId && !onFloor && roomBeside(ctx, p)
-        ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy' }
+      const beside = p.anchorPlatformId !== ctx.loco.anchorPlatformId && !onFloor ? besidePeer(ctx, p) : null;
+      return p.anchorPlatformId !== null && beside !== null
+        ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy', ...beside }
         : { type: 'pose', pose: 'wave', expression: 'happy', gaze: { x: p.x, y: p.y - 40 }, durationSec: 1.8 };
     },
     holdSec: () => 6,
@@ -252,10 +273,10 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     score: (ctx) => 0.15 + ctx.personality.studious * 0.2 + (ctx.typing ? 0.25 + ctx.personality.studious * 0.35 : 0),
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
-      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: reading ? 9 + ctx.random() * 6 : 3 + ctx.random() * 2 };
+      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: reading ? OBSERVE_SEC + SEATED_OVERLAP_SEC : 3 + ctx.random() * 2 };
     },
-    // 看两眼就站着歇一会儿，不接着换下一个姿势
-    holdSec: () => 22,
+    // 看两眼就站着歇一会儿，不接着换下一个姿势；读书的读到有了下一个念头为止
+    holdSec: () => OBSERVE_SEC,
     kind: 'rest',
   },
 ];

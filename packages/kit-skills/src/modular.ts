@@ -42,6 +42,9 @@ export const SAFETY_POSE: Readonly<Partial<Record<SafetyMode, { readonly pose: s
   quiet: { pose: 'sit', expression: 'neutral' },
 });
 
+/** 减动效时演完了照样高兴，只是站着笑，不一下一下地蹦 */
+const CALM_CHEER = 'idle';
+
 /** 可选异步规划（外接大脑）：调用间隔与超时（蓝图 2.2 MindAdapter.plan） */
 export const PLAN_INTERVAL_SEC = 8;
 export const PLAN_TIMEOUT_MS = 5000;
@@ -93,6 +96,16 @@ const COME_PEER_GAP_PX = 72;
 /** 叫过来了先陪这么几秒，不转身就去忙自己的（大脑的走动、技能、睡觉都先放一放）；路上最多等它这么久 */
 const COME_STAY_SEC = 5;
 const COME_WAIT_SEC = 12;
+/** 只挪这么一点（以身高计）的散步不值得起身：坐着的接着坐着 */
+const WORTH_A_WALK = 0.35;
+/** 冲着谁挥手、欢呼：背对着它的先迈这么一小步转过身来（CSS px，按宠物大小放大）；就在正上方、正下方（以身高计）的不用转 */
+const GREETING_POSES: ReadonlySet<string> = new Set(['wave', 'cheer']);
+const TURN_STEP_PX = 14;
+const TURN_ASIDE = 0.3;
+/** 转身最多转这么久（秒）；还没转过来就不挥了 */
+const TURN_MAX_SEC = 1.5;
+/** 有头有尾的姿势只差这么一点（秒）就演完了，不再等 */
+const DUE_SLACK_SEC = 0.05;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
@@ -129,8 +142,13 @@ export class ModularPet implements PetModule {
   #world: PetWorld | null = null;
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
-  /** hold：摆完之前身子别动（懒腰伸到一半就起身让开，等于没伸）；nap：闭着眼打盹，看着就是睡着，身子也按睡着的规矩来 */
-  #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean; hold?: boolean; nap?: boolean; asked?: string } | null = null;
+  /**
+   * hold：摆完之前身子别动（懒腰伸到一半就起身让开，等于没伸）；nap：闭着眼打盹，看着就是睡着，身子也按睡着的规矩来；
+   * due：有头有尾的姿势（poseSec）离演完还有多久；turning：正转过身来，转好了再摆，最多转这么久
+   */
+  #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean; hold?: boolean; nap?: boolean; asked?: string; due?: number; turning?: number } | null = null;
+  /** 要动身了：脚一动，原来坐着、读着的样子就收起来 */
+  #leaving = false;
   /** 这一觉躺下前往里挪过了（#tuckIn） */
   #tucked = false;
   /** 身子连着动了多久（秒） */
@@ -164,8 +182,10 @@ export class ModularPet implements PetModule {
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
   #lastMode: SafetyMode = 'normal';
-  /** 要它捂眼、让路时还在爬墙、半空中：一落到台面上就站住，不接着走到原来要去的地方 */
+  /** 要它捂眼、让路，访客打开了它的菜单：还在爬墙、半空中的一落到台面上就站住，不接着走到原来要去的地方 */
   #halt = false;
+  /** 上一帧访客正开着它的菜单、正替它挑地方 */
+  #chosen = false;
   #wasRoaming = false;
   #hintIn: number | null = null;
   #hintWaited = 0;
@@ -266,14 +286,17 @@ export class ModularPet implements PetModule {
 
     // 2. 大脑：只在就绪表中选技能
     this.#readiness = this.#runner.readiness(world, snapshot, prev);
-    const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness, roomToSpeak: (key, x) => !this.#crowded(world, snapshot, key, x === undefined ? 0 : x - prev.x) });
+    const choosing = world.choosing === true;
+    const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness, performing: this.#runner.active !== null, choosing, roomToSpeak: (key, x) => !this.#crowded(world, snapshot, key, x === undefined ? 0 : x - prev.x) });
     this.#mindOut = mind;
     // 漫游离场途中不采纳大脑的移动决策（走出边缘、等待交接）
     const roaming = (prev.roam ?? null) !== null;
     const blocked = forced !== undefined || prev.stance === 'dragged' || roaming;
-    // 走着走着要它捂眼、让路：先站住，不捂着眼平移
-    if (forced === undefined) this.#halt = false;
-    else if (SAFETY_POSE[this.#lastMode] === undefined) this.#halt = safety.avoidRects.length === 0;
+    // 走着走着要它捂眼、让路：先站住，不捂着眼平移。访客打开了它的菜单、替它挑起了地方：自己要去哪儿的也站住，不走到菜单后面去
+    if (forced !== undefined && SAFETY_POSE[this.#lastMode] === undefined) this.#halt = safety.avoidRects.length === 0;
+    else if (choosing && !this.#chosen) this.#halt = this.#stopStrolling();
+    else if (forced === undefined && !choosing) this.#halt = false;
+    this.#chosen = choosing;
     if (this.#halt && !roaming && prev.stance === 'grounded') {
       this.#halt = false;
       if (prev.inTransit || Math.abs(prev.vx) > WALKING_PX) this.#loco.abortTransit();
@@ -285,9 +308,18 @@ export class ModularPet implements PetModule {
     if (this.#pose?.hold === true && decision !== null && decision.type !== 'sleep') {
       if (decision.type !== 'pose' || decision.pose !== 'stretch') this.#later = decision;
       decision = null;
-    } else if (this.#pose?.hold !== true && this.#later !== null) {
+    } else if (decision?.type === 'pose' && mind.interruptPriority > SKILL_INTERRUPT_PRIORITY && this.#unfinished()) {
+      // 有头有尾的姿势还没演完，大脑接着想摆下一个：演完再换，手不停在回形针上就坐下了。访客碰它、同伴来了照旧打断
+      this.#later = decision;
+      decision = null;
+    } else if (this.#pose?.hold !== true && this.#later !== null && (decision !== null || !this.#unfinished())) {
       decision ??= this.#later;
       this.#later = null;
+    }
+    // 菜单开着、正替它挑地方：自己起意要走开、要演的都不照办，跟大脑说一声
+    if (choosing && decision !== null && mind.interruptPriority > SKILL_INTERRUPT_PRIORITY && decision.type !== 'pose' && decision.type !== 'sleep') {
+      this.#mind.refused?.(decision);
+      decision = null;
     }
     // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
     const running = this.#runner.active;
@@ -335,7 +367,7 @@ export class ModularPet implements PetModule {
     this.#runner.step(this.#pose?.hold === true ? 0 : dt, world, snapshot, prev);
 
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
-    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() ? 'busy' : 'free');
+    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || choosing ? 'busy' : 'free');
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
     if (this.#dazed > 0) this.#dazed = mind.expression === 'dizzy' || this.#dazed === DAZED_MAX_SEC ? Math.max(0, this.#dazed - dt) : 0;
@@ -368,23 +400,35 @@ export class ModularPet implements PetModule {
       // 正要睡下时出了画面：大脑停着表等它回来，闭着眼的这一下也停着，不等真睡着就睁开了眼
       // 坐着、读着被摸：大脑停着表，身子也停着，不摸着摸着就到点站了起来
       const enjoying = this.#stroked > 0 && this.#pose.hold !== true && this.#pose.pose !== 'idle';
-      if ((this.#pose.nap !== true || ls.offscreenDurationSec === 0) && !enjoying) this.#pose.remaining -= dt;
+      // 正转过身来：转好了才开始摆
+      const turning = this.#pose.turning !== undefined && this.#pose.turning > 0 && (ls.inTransit || this.#afoot(ls));
+      this.#pose.turning = turning ? (this.#pose.turning ?? 0) - dt : 0;
+      if ((this.#pose.nap !== true || ls.offscreenDurationSec === 0) && !enjoying && !turning) {
+        this.#pose.remaining -= dt;
+        this.#pose.due = Math.max(0, (this.#pose.due ?? 0) - dt);
+      }
       // 睡姿睡多久摆多久：到点就收的话，后半夜成了闭着眼站着
       if (this.#pose.asleep ? !this.#lying : this.#pose.remaining <= 0) this.#pose = null;
+      // 自己动身去别处的，脚一动就收
+      else if (this.#leaving && this.#afoot(ls)) this.#pose = null;
       // 换了地方：原来那儿摆的姿势（站在卡片边里、读着那一段）就此作罢，落地后不接着摆
-      else if (this.#afootSec > POSE_LEFT_SEC && !this.#pose.asleep && !this.#pose.nap && this.#pose.pose !== 'idle') this.#pose = null;
+      else if (this.#afootSec > POSE_LEFT_SEC && !turning && !this.#pose.asleep && !this.#pose.nap && this.#pose.pose !== 'idle') this.#pose = null;
     }
+    if (!ls.inTransit) this.#leaving = false;
 
     // 5. 姿态解析与合成
     const caps = puppet.capabilities;
     // 刚被叫醒还愣着的、演出停着等它回到画面里的：先不摆技能的姿势
     const skillPose = this.#pose?.hold === true || this.#runner.active?.waiting === true ? null : this.#runner.poseOverride;
-    const wanted = this.#wantedPose(ls, forced, skillPose?.pose ?? null);
+    // 减动效时坐着不动的只有它自己的心思：访客点的戏还得是它在演，手上有动作、绳子才有手拿着，不是一根空绳子在它旁边自己画
+    const quiet = safety.mode === 'quiet';
+    const held = quiet && (skillPose !== null || (this.#runner.active !== null && !this.#runner.active.waiting)) ? undefined : forced;
+    const wanted = this.#wantedPose(ls, held, quiet && skillPose?.pose === 'cheer' ? CALM_CHEER : (skillPose?.pose ?? null));
     const pose = resolvePose(wanted, this.#config.character, caps);
     // 睡着时闭着眼就好，用不着捂；让它睡了、还没躺下的，睁着眼走过去
-    const face = this.#lying ? this.#pose?.expression : (forced?.expression ?? skillPose?.expression ?? this.#pose?.expression ?? (this.#sleeping ? 'neutral' : null));
-    // 正对访客刚做的事作出反应：盖过手上这个姿势自带的脸（坐着、读着被摸也笑得出来），睡着的闭着眼笑
-    const reacts = mind.reacting === true && forced === undefined && skillPose?.expression == null;
+    const face = this.#lying ? this.#pose?.expression : (held?.expression ?? skillPose?.expression ?? this.#pose?.expression ?? (this.#sleeping ? 'neutral' : null));
+    // 正对访客刚做的事作出反应：盖过手上这个姿势自带的脸（坐着、读着被摸也笑得出来，减动效时也是），睡着的闭着眼笑
+    const reacts = mind.reacting === true && (held === undefined || quiet) && skillPose?.expression == null;
     const mood = reacts ? mind.expression : (face ?? mind.expression);
     // 眼睛只在站稳、躺着时才闭得上：犯着困、刚伸完懒腰就走开的，睁着眼走
     const expression = resolveExpression(mood === 'sleepy' && this.#afoot(ls) ? 'neutral' : mood, caps);
@@ -403,6 +447,7 @@ export class ModularPet implements PetModule {
       ...this.#palette(dt, caps.paletteOverride, snapshot, ls, pose),
       squashStretch: ls.squashStretch,
       groundDistancePx: ls.groundDistancePx,
+      landsInSec: ls.landsInSec,
     });
     this.#pipeline?.render({ puppet, loco: ls, snapshot, decals: this.#runner.decals, props: this.#runner.props, viewport });
 
@@ -417,7 +462,7 @@ export class ModularPet implements PetModule {
     }
     // 打盹也是闭着眼睡：同伴不来招呼，菜单里给的是“叫醒”
     const stance: PetStance = this.#lying || napping ? 'sleeping' : ls.stance;
-    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, safetyAck: safety.mode };
+    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, landing: ls.landing ?? null, safetyAck: safety.mode };
     const events = this.#skillEvents.splice(0);
     if (events.length === 0) world.emitState(base);
     else for (const e of events) world.emitState({ ...base, skillEvent: e });
@@ -552,12 +597,13 @@ export class ModularPet implements PetModule {
     for (const stand of standsNear(ground, world.viewport.visible, at).slice(0, COME_TRIES)) {
       // 躲在这张卡片后面的不算已经在上面：它得先出来。头顶上有字、站不起来的话会跳到别处去，得记着是要到这张卡片上来
       if (stand.id === here.anchorPlatformId && here.peekOccluderId !== stand.id) {
-        const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
-        const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
+        const x = clear ? stand.x ?? at.x : at.x;
         if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) {
           const past = this.#pastPeer(here, stand.id, x, world);
-          if (past === 'walk') return this.#loco.moveToPoint(x, { speed: 'run' });
-          if (past === 'over' && r && this.#loco.navigateToPlatform(stand.id, { anchorRatio: (x - r.x) / Math.max(1, r.width), speed: 'run' })) return true;
+          // 中间隔着一段标题、正文（这块台面上能站的断成了几截）：光走过不去，和从同伴头顶过去一样跳过去
+          const onFoot = ground.platforms.find((p) => p.id === stand.id)?.walkableSegments.some(([a, b]) => Math.min(x, here.x) >= a - 1 && Math.max(x, here.x) <= b + 1) !== false;
+          if (past === 'walk' && onFoot) return this.#loco.moveToPoint(x, { speed: 'run' });
+          if (past !== 'blocked' && this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, x, speed: 'run' })) return true;
           // 同伴就站在访客叫它去的地方，再走也近不了：和已经在跟前一样，原地跳一下
         }
         // 正要去别处、路过这儿：就停在这儿，原来要去的地方不去了
@@ -565,7 +611,7 @@ export class ModularPet implements PetModule {
         if (here.stance === 'grounded') this.#loco.hop();
         return true;
       }
-      if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, speed: 'run' })) return true;
+      if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, x: stand.x, speed: 'run' })) return true;
     }
     return this.#loco.moveToPoint(at.x, { speed: 'run' });
   }
@@ -611,6 +657,14 @@ export class ModularPet implements PetModule {
   onResetMemory(): void {
     this.#mind.resetMemory();
     this.#wakeBody();
+  }
+
+  async onMemoryChanged(world: PetWorld): Promise<void> {
+    const data = await world.storage.readState<unknown>();
+    if (this.#puppet === null) return;
+    if (data === null) this.onResetMemory();
+    else if (this.#mind.refreshMemory) this.#mind.refreshMemory(data, wallNow(world));
+    else this.#mind.restoreMemory(data, wallNow(world));
   }
 
   getInspectState(): PetInspectState {
@@ -718,7 +772,8 @@ export class ModularPet implements PetModule {
     const posed = tint.poses?.[pose] ?? 0;
     const slept = this.#lying ? Math.min(1, this.#sleptSec / Math.max(1, tint.sleepSec)) * tint.sleepMax : 0;
     const strength = Math.max(posed, slept);
-    if (strength <= 0.01) return { paletteOverride: null };
+    // 一躺下就报台面的颜色，哪怕还一点没染上：先报没有，困了的心情色会趁空扫上身，转眼又得扫走
+    if (strength <= 0.01 && !this.#lying) return { paletteOverride: null };
     const anchor = snapshot.platforms.find((p) => p.id === ls.anchorPlatformId);
     const c = anchor?.surfaceColor;
     if (!c || c[3] < 128) return { paletteOverride: null }; // A 是 0–255
@@ -747,6 +802,14 @@ export class ModularPet implements PetModule {
     return run !== null && run.stage !== 'approach' && !run.waiting;
   }
 
+  /** 访客打开了它的菜单：正自己闲逛、正走过去要演的，都算了；被叫着去哪儿的、正演着的不管。返回要不要站住 */
+  #stopStrolling(): boolean {
+    const run = this.#runner.active;
+    if (run?.origin === 'user' || (run !== null && run.stage !== 'approach') || this.#intent === 'director' || this.#intent === 'roam') return false;
+    if (run !== null) this.#runner.abort();
+    return true;
+  }
+
   /** 摔得晕头转向，还站不稳：先在原地晕完，再从不该站的地方走开 */
   #reeling(): boolean {
     return this.#dazed > 0 || this.#pose?.pose === 'dizzy';
@@ -767,6 +830,11 @@ export class ModularPet implements PetModule {
   #wakeStretch(): { pose: string; expression: string; remaining: number; hold: true } {
     const pose = this.#styled('stretch');
     return { pose, expression: 'sleepy', remaining: this.#lasting(pose, WAKE_STRETCH_SEC), hold: true };
+  }
+
+  /** 有头有尾的姿势正演到一半 */
+  #unfinished(): boolean {
+    return (this.#pose?.due ?? 0) > DUE_SLACK_SEC;
   }
 
   /** 有头有尾的姿势（ModularPetConfig.poseSec）至少摆满一遍 */
@@ -862,31 +930,33 @@ export class ModularPet implements PetModule {
 
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
     const world = this.#world;
+    const going = this.#setOut(decision, snapshot, loco);
+    // 去不了：坐着的接着坐着，不站起来愣一下又坐回去；跟大脑说一声，它好当没起过这个念头
+    if (going === false) {
+      if (this.#sleeping) this.#wakeBody();
+      this.#mind.refused?.(decision);
+      return;
+    }
     this.#intent = decision.type;
     const held = this.#pose;
     this.#wakeBody();
+    // 去得了的，坐着的样子留到脚真的动起来再收
+    this.#leaving = going === true;
     switch (decision.type) {
       case 'pose':
         {
           // 正摆着的就是它：接着摆，不重新抽一个样子
-          const pose = held?.asked === decision.pose ? held.pose : this.#styled(decision.pose, snapshot, loco);
-          this.#pose = { pose, asked: decision.pose, expression: decision.expression, remaining: this.#lasting(pose, decision.durationSec), nap: decision.pose === 'lie' && decision.expression === 'sleepy', hold: this.#rising > 0 && decision.pose === 'stretch' };
+          const same = held?.asked === decision.pose;
+          const pose = same ? held.pose : this.#styled(decision.pose, snapshot, loco);
+          const turning = decision.gaze !== null && GREETING_POSES.has(decision.pose) && this.#turnTo(decision.gaze.x, loco) ? TURN_MAX_SEC : 0;
+          this.#pose = { pose, asked: decision.pose, expression: decision.expression, remaining: this.#lasting(pose, decision.durationSec), nap: decision.pose === 'lie' && decision.expression === 'sleepy', hold: this.#rising > 0 && decision.pose === 'stretch', due: same ? (held.due ?? 0) : (this.#config.poseSec?.[pose] ?? 0), turning };
         }
         break;
       case 'navigate':
-        this.#pose = null;
-        // 大脑闲逛想去的地方：到不了就算了，不从屏幕底边走出画再落回来（那一路都站在看不见的屏幕边上）
-        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed, viaOffscreen: decision.viaOffscreen ?? false });
+      case 'wanderPlatform':
         break;
-      case 'wanderPlatform': {
-        this.#pose = null;
-        const anchor = loco.anchorPlatformId;
-        const seg = anchor === null ? undefined : snapshot.platforms.find((p) => p.id === anchor)?.walkableSegments[0];
-        if (seg) this.#loco.moveToPoint(seg[0] + (seg[1] - seg[0]) * decision.offsetRatio, { speed: decision.speed });
-        break;
-      }
       case 'peek':
-        if (this.#hideNear(decision.occluderId, snapshot, loco)) this.#peekTimer = decision.durationSec;
+        this.#peekTimer = decision.durationSec;
         break;
       case 'castSkill':
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
@@ -896,6 +966,35 @@ export class ModularPet implements PetModule {
         this.#sleeping = true;
         break;
     }
+  }
+
+  /** 要换地方的决定：叫运动层动身，返回去不去得成；不用动身的返回 null */
+  #setOut(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean | null {
+    switch (decision.type) {
+      case 'navigate':
+        // 大脑闲逛想去的地方：到不了就算了，不从屏幕底边走出画再落回来（那一路都站在看不见的屏幕边上）
+        return this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed, viaOffscreen: decision.viaOffscreen ?? false, ...(decision.anchorRatio === undefined ? {} : { anchorRatio: decision.anchorRatio }), ...(decision.x === undefined ? {} : { x: decision.x }) });
+      case 'wanderPlatform': {
+        const anchor = loco.anchorPlatformId;
+        const seg = anchor === null ? undefined : snapshot.platforms.find((p) => p.id === anchor)?.walkableSegments[0];
+        if (!seg) return false;
+        const x = seg[0] + (seg[1] - seg[0]) * decision.offsetRatio;
+        if (this.#pose !== null && Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
+        return this.#loco.moveToPoint(x, { speed: decision.speed });
+      }
+      case 'peek':
+        return this.#hideNear(decision.occluderId, snapshot, loco);
+      default:
+        return null;
+    }
+  }
+
+  /** 背对着那一边的，迈一小步转过身来。返回转没转 */
+  #turnTo(x: number, loco: LocomotionSnapshot): boolean {
+    const scale = this.#world?.viewport.scale ?? 1;
+    const side = x - loco.x;
+    if (loco.stance !== 'grounded' || Math.sign(side) === loco.facing || Math.abs(side) < this.#config.character.heightPx * scale * TURN_ASIDE) return false;
+    return this.#loco.moveToPoint(loco.x + Math.sign(side) * TURN_STEP_PX * scale);
   }
 
   /** 躲到这张卡片后面去；那张去不了（太远、上面紧挨着字）就换最近一张去得了的 */
@@ -1024,14 +1123,14 @@ export class ModularPet implements PetModule {
     if (this.#pose?.hold === true && !this.#afoot(ls)) return this.#pose.pose;
     // 技能边走边摆站着的姿势（挥着手划重点）：脚在动就迈步，站住了再摆
     if (skillPose !== null && !forced && !(this.#afoot(ls) && this.#isStill(skillPose))) return skillPose;
-    if (ls.stance === 'climbing') return 'climb';
+    if (ls.stance === 'climbing') return ls.hanging === true ? 'hang' : 'climb';
     // 翻跟头的只有被用力扔出去的：自己跳得再远、掉得再快，也是好好地跳、好好地落
     if (ls.stance === 'airborne') return this.#tumbling ? 'thrown' : ls.vy < 0 ? 'jump' : 'fall';
     if (this.#landTimer > 0) return 'land';
     if (ls.peekOccluderId !== null) return 'peek';
     // 速度随宠物大小放大（kit-motion）：按原大比，不然放大到 2 倍的宠物散个步也甩着胳膊跑
     const speed = Math.abs(ls.vx);
-    if (speed > 150 * (this.#world?.viewport.scale ?? 1)) return 'run';
+    if (speed > 150 * (ls.scale ?? this.#world?.viewport.scale ?? 1)) return 'run';
     if (speed > WALKING_PX) return 'walk';
     return this.#pose?.pose ?? (this.#dazed > 0 ? 'dizzy' : 'idle');
   }

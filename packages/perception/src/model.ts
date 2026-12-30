@@ -51,7 +51,7 @@ export interface Ink {
   readonly lt: number;
   /** 整个框都算（贴着外层上沿的工具条），重测时按新框记，不去量里面的字 */
   readonly whole?: boolean;
-  /** 中间夹着分隔线、别的块：隔开的各是一段，段与段之间没有字（上面的 l / t / r / b 仍是整个外框） */
+  /** 中间夹着分隔线、别的块，或者一行当中空着一大截（标题和行尾的 “#”）：隔开的各是一段，段与段之间没有字（上面的 l / t / r / b 仍是整个外框） */
   readonly runs?: readonly Ink[];
 }
 

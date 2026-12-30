@@ -4,7 +4,7 @@ import type { SimFrame } from './page-sim.js';
 /** 一处说不通的举动：哪一秒开始、犯了哪条、当时什么样 */
 export interface BehaviourFault {
   readonly t: number;
-  readonly rule: 'sleeper-moved' | 'eyes-shut-moving' | 'sliding' | 'calm-in-mid-air' | 'performing-unseen' | 'teleported' | 'twitching' | 'talking-asleep' | 'asleep-again' | 'stuck' | 'off-ground' | 'hiding-too-long';
+  readonly rule: 'sleeper-moved' | 'eyes-shut-moving' | 'sliding' | 'calm-in-mid-air' | 'performing-unseen' | 'teleported' | 'twitching' | 'talking-asleep' | 'asleep-again' | 'stuck' | 'off-ground' | 'hiding-too-long' | 'through-peer';
   readonly detail: string;
 }
 
@@ -31,6 +31,9 @@ const OFF_GROUND_SEC = 0.6;
 const HIDING_SEC = 30;
 /** 演着把戏、身子在画外最多这么久（秒） */
 const UNSEEN_SEC = 1.6;
+/** 两只身子叠到只隔肩挨肩的这么多、还在往一块儿走，这么久（秒）：正从同伴身上走过去 */
+const THROUGH_SHARE = 0.6;
+const THROUGH_SEC = 0.15;
 /** 一秒挪这么多像素以上就是凭空换了位置：脚踩着东西的时候，和半空里、墙上 */
 const HELD_MAX_PX_SEC = 1100;
 const FLYING_MAX_PX_SEC = 3000;
@@ -52,6 +55,7 @@ const TWITCHES = 3;
  * - stuck：没在演把戏，却挂在卡片边上不动
  * - off-ground：站着，脚却不在脚下那块的顶边上（台面滚走了，它还停在原处；躲在卡片后面探头的不算）
  * - hiding-too-long：躲到卡片后面就一直不出来
+ * - through-peer：从同伴身上走过去（两只站在一样高的地方，身子已经叠在一起，还往它那边走；叠着往外走开的、走自己的路被同伴从后面赶上的都不算）
  */
 export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: BehaviourRules = {}): BehaviourFault[] {
   const out: BehaviourFault[] = [];
@@ -120,6 +124,11 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
     check('hiding-too-long', f.pose === 'peek' || ducked, HIDING_SEC, f);
     // 蹲在卡片后面就演起来了：看得见的只有半个头，该先出来站好
     const acting = f.skill !== null && f.skillStage !== 'approach' && f.pose !== 'peek';
+    const beside = f.beside ?? null;
+    // 离得更近了，也可能是同伴从后面赶上来：自己得是朝它那边挪的
+    const towards = was.besideX == null || (f.x - was.x - carried) * (was.besideX - was.x) > 0;
+    const into = beside !== null && beside < THROUGH_SHARE && f.stance === 'grounded' && beside < (was.beside ?? 0) && towards;
+    check('through-peer', moving && into, THROUGH_SEC, f);
     check('off-ground', offGround && (!ducked || acting) && f.inView, OFF_GROUND_SEC, f);
     check('talking-asleep', sleptAt !== null && f.t - sleptAt > 0.5 && f.said !== null, 0, f);
     check('twitching', starts.length >= TWITCHES, 0, f);

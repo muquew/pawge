@@ -115,6 +115,70 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
     expect(await tipTop([{ y: height - 160, height: 150 }])).toBeLessThan(100);
     expect(await tipTop([{ y: 0, height }])).toBe(usual);
   });
+
+  test('选目标的提示用上整屏的宽：中文一行，英文手机上最多两行、大屏一行，不出窗口；宠物站在下方就让开它', async ({ page }) => {
+    const words = { zh: '点一下想让它演的地方，点空白处取消', en: 'Pick a spot for it to perform on, or press a blank place to cancel' };
+    for (const [width, lines] of [[360, 2], [390, 2], [768, 1], [1280, 1]] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      await openFixture(page);
+      const tip = (hint: string, avoid: ReadonlyArray<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }>): Promise<{ x: number; y: number; width: number; height: number; lines: number }> =>
+        page.evaluate(async ([text, clear]) => {
+          const ac = new AbortController();
+          const done = window.__pawge.stage.pickTarget([{ id: 't' as never, rect: { x: 0, y: 200, width: 100, height: 40 }, ok: true as const }], { timeoutMs: 20_000, signal: ac.signal, hint: text, avoid: clear });
+          const el = document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-pick-hint');
+          if (!el) throw new Error('no hint');
+          const r = el.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rows = new Set([...range.getClientRects()].map((q) => Math.round(q.y))).size;
+          ac.abort();
+          await done;
+          return { x: r.x, y: r.y, width: r.width, height: r.height, lines: rows };
+        }, [hint, avoid] as const);
+      const zh = await tip(words.zh, []);
+      const en = await tip(words.en, []);
+      expect(zh.lines, `zh ${String(width)}`).toBe(1);
+      expect(en.lines, `en ${String(width)}`).toBeLessThanOrEqual(lines);
+      for (const r of [zh, en]) {
+        expect(r.x).toBeGreaterThanOrEqual(16);
+        expect(r.x + r.width).toBeLessThanOrEqual(width - 16);
+      }
+      expect(en.y).toBeGreaterThan(350);
+      const pet = { x: width / 2 - 30, y: 620, width: 60, height: 80 };
+      expect((await tip(words.en, [pet])).y).toBeLessThan(100);
+      // 上下两头都站着：往里挪，两只都不盖
+      const other = { ...pet, y: 0 };
+      const between = await tip(words.en, [pet, other]);
+      expect(between.y + between.height).toBeLessThanOrEqual(pet.y);
+      expect(between.y).toBeGreaterThanOrEqual(other.y + other.height);
+    }
+  });
+
+  test('长按宠物打开的菜单带着“手指按着”，放在它旁边，整份在窗口里；换到原地的子菜单也不盖住它', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '长按需要 CDP Input.dispatchTouchEvent，仅 Chromium 提供');
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openFixture(page);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: PET.x, y: PET.y }] });
+    await expect.poll(() => page.evaluate(() => window.__pawge.log.find((e) => e.type === 'menu')?.['held'])).toBe(true);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.evaluate(({ x, y }) => {
+      const { stage, pet } = window.__pawge;
+      const item = (id: string): { id: string; label: string; onSelect: () => void } => ({ id, label: id, onSelect: () => undefined });
+      stage.openMenu(x, y, [...['a', 'b', 'c', 'd'].map(item), { id: 'more', label: 'more', children: ['e', 'f', 'g', 'h', 'i', 'j', 'k'].map(item) }], { theme: 'light', via: 'pointer', keepOff: { x: pet.x, y: pet.y, width: pet.w, height: pet.h } });
+    }, PET);
+    const menu = page.locator('.pawge-menu:not([hidden])');
+    const clear = async (): Promise<void> => {
+      const r = await menu.boundingBox();
+      if (!r) throw new Error('no menu');
+      expect(r.x < 140 && r.x + r.width > 80 && r.y < 320 && r.y + r.height > 260, JSON.stringify(r)).toBe(false);
+      expect(r.x >= 0 && r.y >= 0 && r.x + r.width <= 390 && r.y + r.height <= 700, JSON.stringify(r)).toBe(true);
+    };
+    await clear();
+    await page.locator('.pawge-menuitem', { hasText: 'more' }).tap();
+    await expect(page.locator('.pawge-menuitem', { hasText: 'k' })).toBeVisible();
+    await clear();
+  });
 });
 
 test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {

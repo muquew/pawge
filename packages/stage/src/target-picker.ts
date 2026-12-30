@@ -12,6 +12,30 @@ export interface TargetPickerDom {
   /** 下方的一句话：现在该做什么（“点一下想让它演的地方”） */
   readonly hint?: string | undefined;
   readonly theme?: 'light' | 'dark' | undefined;
+  /** 那句话也别盖住的地方（宠物的身子），视口坐标 */
+  readonly avoid?: ReadonlyArray<Rect2D> | undefined;
+}
+
+/** 那句话离要让开的东西至少这么远 */
+const TIP_GAP = 12;
+/** 上下两头都有东西挡着时，最多往窗口里面挪到这么高的地方（占窗口高）：再往里就挡在访客眼前了 */
+const TIP_REACH = 0.4;
+
+/**
+ * 那句话放多高（上沿，视口坐标）：平时在下方（tip 现在的位置）；下方有能选的框、有宠物就挪到上方（upper）；
+ * 两头都有，就往窗口里面挪一点，挪到挡路的那样旁边的空处。没有空处，就留在盖得少的那一头，一样多还放下方
+ */
+export function hintTop(tip: Rect2D, upper: number, windowHeight: number, clear: ReadonlyArray<Rect2D>): number {
+  const cost = (y: number): number =>
+    clear.reduce((sum, r) => sum + Math.max(0, Math.min(r.x + r.width, tip.x + tip.width) - Math.max(r.x, tip.x)) * Math.max(0, Math.min(r.y + r.height, y + tip.height) - Math.max(r.y, y)), 0);
+  const least = cost(upper) < cost(tip.y) ? upper : tip.y;
+  if (cost(least) === 0) return least;
+  const away = (y: number): number => Math.min(tip.y - y, y - upper);
+  const free = clear
+    .flatMap((r) => [r.y - TIP_GAP - tip.height, r.y + r.height + TIP_GAP])
+    .filter((y) => y > upper && y < tip.y && away(y) < windowHeight * TIP_REACH && cost(y) === 0)
+    .sort((a, b) => away(a) - away(b));
+  return free[0] ?? least;
 }
 
 /**
@@ -102,19 +126,22 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       tip.dataset['theme'] = dom.theme ?? 'light';
       tip.textContent = dom.hint ?? '';
       dom.chromeLayer.append(tip);
-      // 下方正好有能选的框就挪到上方去，别盖着让人点的地方；上方盖得更多就还放下方
-      const covering = (): number => {
-        const t = tip.getBoundingClientRect();
-        return boxes.reduce((sum, b, i) => {
-          const r = b.getBoundingClientRect();
-          const area = Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) * Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top));
-          return candidates[i]?.ok === true ? sum + area : sum;
-        }, 0);
-      };
-      const below = covering();
-      if (below > 0) {
-        tip.dataset['at'] = 'top';
-        if (covering() >= below) delete tip.dataset['at'];
+      // 折成两行时，两行一样长（text-wrap: balance），牌子也收到字那么宽，不留两大截空白
+      const words = doc.createRange();
+      words.selectNodeContents(tip);
+      const wide = tip.getBoundingClientRect();
+      const side = parseFloat(win?.getComputedStyle(tip).paddingLeft ?? '');
+      if (words.getClientRects().length > 1 && side > 0) tip.style.width = `${String(Math.ceil((words.getBoundingClientRect().width * tip.offsetWidth) / wide.width) + side * 2 + 1)}px`;
+      const low = tip.getBoundingClientRect();
+      tip.dataset['at'] = 'top';
+      const { y: upper } = tip.getBoundingClientRect();
+      const layer = dom.chromeLayer.getBoundingClientRect();
+      const top = hintTop(low, upper, layer.height, [...candidates.filter((c) => c.ok === true).map((c) => c.rect), ...(dom.avoid ?? [])]);
+      if (top === low.y || top !== upper) delete tip.dataset['at'];
+      if (top !== low.y && top !== upper) {
+        // 双指放大时浮层反着缩回来：层里的 1px 不是视口里的 1px
+        tip.style.top = `${String(((top - layer.top) * tip.offsetHeight) / low.height)}px`;
+        tip.style.bottom = 'auto';
       }
     }
 

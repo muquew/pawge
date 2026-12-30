@@ -5,6 +5,7 @@ import type {
   PetInput,
   PetMeta,
   PetModule,
+  PetPeerInfo,
   PetStance,
   PetWorld,
   Rect2D,
@@ -29,6 +30,7 @@ export interface SlotPetState {
   y: number;
   facing: -1 | 1;
   holding: EntityId | null;
+  landing: PetPeerInfo['landing'];
   /** 正在演一个技能：skill 事件从 start 到 complete / 中止 */
   performing: boolean;
 }
@@ -53,7 +55,7 @@ export class Slot {
   /** 刚导入了记忆：换上新宠之前不落盘，免得旧的盖掉它 */
   holdFlush = false;
   readonly interactions: StageInteractionEvent[] = [];
-  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null, performing: false };
+  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null, landing: null, performing: false };
   bounds: Rect2D | null = null;
   /** 刚才这一小会儿身子到过的地方（hitTestTrail） */
   readonly trail: Array<{ readonly t: number; readonly b: Rect2D }> = [];
@@ -70,6 +72,8 @@ export class Slot {
   roamedOut: RoamOutRecord | null = null;
   restricted = false;
   bubbleUntil = 0;
+  /** 说了正说着的那句以后，访客又碰过它、点过它的菜单，或站长又叫过它 */
+  bubbleStale = false;
   /** 访客最近一次碰它、点它的菜单，或站长最近一次叫它 */
   addressedAt: number = -Infinity;
   bubbleAnchor: { x: number; y: number } | null = null;
@@ -79,8 +83,12 @@ export class Slot {
   bubbleLift = 0;
   /** 正说着的是可省的话 */
   bubbleOptional = false;
+  /** 说着说着宠物被滚出窗口就收起：可省的话、给访客的回话。站长让它说的、内核的提示照旧说完 */
+  bubbleLeaves = false;
   /** 上一次给气泡让位置时附近有哪些字（位置取整连起来）：网页滚过来、新画出来的字会钻到不动的气泡底下 */
   bubbleWords = '';
+  /** 正说着的话离四周的字、按钮至少多远：操作提示要多让一圈，别的话是 0 */
+  bubbleClear = 0;
   /** 首次引导（蓝图 5.8 第三部分）：hintPending 等宠物落地后提示一次；badge 为菜单“技能”小红点 */
   hintPending = false;
   /** 会自己打招呼、自己教“右键点我”的宠物：从什么时候起等它开口（帧时刻）；还没开始等时为 null */
@@ -101,7 +109,7 @@ export class Slot {
     this.flushHandlers.clear();
     this.holdFlush = false;
     this.interactions.length = 0;
-    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null, performing: false };
+    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null, landing: null, performing: false };
     this.bounds = null;
     this.trail.length = 0;
     this.verdict = null;

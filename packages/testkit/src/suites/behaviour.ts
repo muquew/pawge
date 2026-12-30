@@ -308,6 +308,22 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
       });
     }
 
+    it('同伴正坐在去下面那块的路上，左右各来一回：谁也不从谁身上走过去', async () => {
+      // 通栏的一条压在上面，下面左右各一块：往下去要穿过脚下这条，落下去的地方就在同伴脚边
+      const app = new SimPage({ width: 1440, height: 900, header: 56, blocks: { top: { rect: { x: 80, y: 300, width: 1280, height: 60 } }, left: { rect: { x: 80, y: 620, width: 330, height: 160 } }, right: { rect: { x: 1030, y: 620, width: 330, height: 160 } } } });
+      await on(async (st) => {
+        await st.run(4);
+        for (const [to, x, at] of [['left', 1200, 250], ['right', 240, 1190]] as const) {
+          subject(st).command({ type: 'goToPoint', x, y: 300 });
+          st.pets[PEER]?.command({ type: 'goToPoint', x: at, y: 300 });
+          await st.run(7);
+          subject(st).command({ type: 'goToPlatform', targetId: entityId(to) });
+          await st.run(7);
+        }
+        sound(st);
+      }, { page: app });
+    });
+
     describe('睡着的', () => {
       // 把窗口下沿当地面的宠物也先请到一块内容上再睡：这里查的是床跟着页面走
       const asleep: Step = async (st) => {
@@ -544,7 +560,8 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
           await st.run(6);
           const { t } = subject(st).now();
           await EVENTS[event]?.(st);
-          for (const p of st.pets) expect(p.frames.filter((f) => f.t > t && f.expression === 'surprised').map((f) => f.t.toFixed(1)), p.pet.meta.id).toEqual([]);
+          // 演把戏时故意瞪大眼（舌头一滑、往后一仰）是演的，不是吓的
+          for (const p of st.pets) expect(p.frames.filter((f) => f.t > t && f.expression === 'surprised' && (f.skill === null || f.skillStage === 'approach')).map((f) => f.t.toFixed(1)), p.pet.meta.id).toEqual([]);
         }, { phone });
       }
     });

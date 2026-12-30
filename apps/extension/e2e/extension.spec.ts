@@ -149,6 +149,35 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     await until(() => ext.tabStatus(a), (s) => s.page?.state === 'running', 30_000, 'A running again');
   });
 
+  test('在另一个标签页里摸过它、直接关掉那一页：回到原来的标签页，那几下还算数', async ({ ext }) => {
+    const affinity = (): Promise<number> => ext.helper.evaluate(async () => {
+      const all = await chrome.storage.local.get(null);
+      return (all['pawge:v1:bookmark:state'] as { payload?: { drives?: { affinity?: number } } } | undefined)?.payload?.drives?.affinity ?? -1;
+    });
+    const a = await ext.context.newPage();
+    await a.goto(`${SITE_A}/page.html`);
+    await until(() => ext.tabStatus(a), (s) => s.page?.state === 'running', 30_000, 'A running');
+    const b = await ext.context.newPage();
+    await b.goto(`${SITE_B}/page.html`);
+    await until(() => ext.tabStatus(b), (s) => s.page?.state === 'running', 30_000, 'B running');
+    const before = await until(affinity, (v) => v >= 0, 20_000, 'first save');
+    for (let i = 0; i < 6; i++) {
+      const pet = (await ext.stage(b)).pets[0];
+      if (pet) await b.mouse.click(pet.x, pet.y + pet.h * 0.1);
+      await b.waitForTimeout(1200);
+    }
+    const petted = await until(affinity, (v) => v > before + 0.2, 20_000, 'petting saved');
+    // 关掉这一页：没有交接包，原来那页只能自己从盘上读
+    await b.close();
+    await a.bringToFront();
+    await until(() => ext.tabStatus(a), (s) => s.page?.state === 'running', 30_000, 'A running again');
+    await a.waitForTimeout(500);
+    const c = await ext.context.newPage();
+    await c.goto(`${SITE_B}/page.html`);
+    await until(() => ext.tabStatus(c), (s) => s.page?.state === 'running', 30_000, 'C running');
+    expect(await affinity()).toBeGreaterThan(petted - 0.1);
+  });
+
   test('宠物菜单和小窗改的是同一份设置：谁后改听谁的，两边显示一样', async ({ ext }) => {
     const p = await ext.context.newPage();
     await p.goto(`${SITE_A}/page.html`);

@@ -2,7 +2,7 @@
  * LensMagnifier（蓝图 8.5 第 5 项；动词 lens）：覆盖层画镜片、镜框、镜柄与反光，镜柄朝着拿镜子的宠物。
  * 不再对真实元素施加 scale + 圆形 clip-path：clip-path 只能裁整个元素，镜片外面的内容会整块消失（代码块只剩镜片里一圈字）。
  * 镜片里的放大：向沙箱要一份原物不动的整块代理（keepOrigin），按镜片中心放大 MAGNIFY 倍、只画进镜片那个圆；
- * 要不到（策略不许、元素太复杂）就只有镜框。
+ * 要不到（策略不许、元素太复杂）就只有镜框；照到一半那一块不许碰了，镜子当场收回，不拿着空镜框接着走。
  * 镜片的路径缺省在宠物身边那一行字上来回扫，不跑到离宠物几百像素外、也不扫到没有字的空白处。纯姿态只给躯体冲量。
  */
 import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
@@ -21,6 +21,8 @@ export interface LensOptions {
   readonly onMove?: ((grip: Point2D, alpha: number, short: number) => void) | undefined;
   /** 从拿镜子的手里长出来、用完缩回手里，不是凭空浮在字上 */
   readonly fromHand?: boolean | undefined;
+  /** 每帧问一次：说了“是”就提前收起来（缩回手里、淡出），不等到 durationSec */
+  readonly until?: (() => boolean) | undefined;
   /** 镜框和镜柄的颜色；缺省是深灰镜框、木头镜柄 */
   readonly colors?: LensColors | undefined;
 }
@@ -146,12 +148,22 @@ function sweepNear(r: Rect2D, radius: number, h: Point2D, lines: ReadonlyArray<R
   return (u: number): Point2D => ({ x: (mid + span * Math.sin(u * Math.PI * 2) - r.x) / w, y: (y - r.y) / hh });
 }
 
+/** 这一块露在窗口里的部分（一点没露就是它自己）：很长的一块，正中间多半在窗口外面 */
+function shownPart(r: Rect2D, vis: Rect2D): Rect2D {
+  const [x0, y0] = [Math.max(r.x, vis.x), Math.max(r.y, vis.y)];
+  const [x1, y1] = [Math.min(r.x + r.width, vis.x + vis.width), Math.min(r.y + r.height, vis.y + vis.height)];
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : r;
+}
+
 /** 镜片缺省最大多少：拿镜子的宠物身高七十来像素，再大就把它自己盖住、伸到窗口外面去了 */
 const RADIUS_MAX = 48;
 
+/** 镜片缺省最小多少：再小就只装得下一个字，放大了也读不出什么。比一行字高一点没关系 */
+const RADIUS_MIN = 30;
+
 /** 镜片缺省多大：按目标短边取 */
 export function lensRadius(r: Rect2D): number {
-  return clamp(Math.min(r.width, r.height) * 0.45, 16, RADIUS_MAX);
+  return clamp(Math.min(r.width, r.height) * 0.45, RADIUS_MIN, RADIUS_MAX);
 }
 
 export class LensMagnifier {
@@ -174,7 +186,8 @@ export class LensMagnifier {
       return { x: s.x, y: s.y - 40 };
     });
     const h0 = holder();
-    const path = o.path ?? sweepNear(r0, radiusOf(r0), h0, fx.ctx.world.domSandbox.textLines?.(id) ?? []);
+    const lines = fx.ctx.world.domSandbox.textLines?.(id) ?? [];
+    const path = o.path ?? sweepNear(r0, radiusOf(r0), h0, lines.length > 0 ? lines : [shownPart(r0, fx.ctx.world.viewport.visible)]);
     // 镜片里那一块放大的像：原物不动的整块代理（只读复绘或克隆体），按镜片中心放大、只露镜片那个圆
     const lease: RegionLease | null = tier === 'proxy' ? fx.region(id, Math.ceil((duration + 1) * 1000), true) : null;
     const paint = lease?.strategy === 'paint';
@@ -183,6 +196,8 @@ export class LensMagnifier {
     let radius = radiusOf(r0);
     let alpha = 0;
     let hand: Point2D | null = h0;
+    /** 什么时候收完 */
+    let end = duration;
     const magnified = (ctx2d?: CanvasRenderingContext2D): void => {
       if (!lease?.active) return;
       const or = lease.getCurrentOriginRect();
@@ -207,9 +222,10 @@ export class LensMagnifier {
       radius = radiusOf(r);
       c = { x: r.x + clamp(rel.x, 0, 1) * r.width, y: r.y + clamp(rel.y, 0, 1) * r.height };
       hand = holder();
-      alpha = clamp(Math.min(t, duration - t) / (o.fromHand === true ? FADE_SEC / 2 : FADE_SEC), 0, 1);
+      if (end === duration && (o.until?.() === true || lease?.active === false)) end = Math.min(duration, t + SHRINK_SEC);
+      alpha = clamp(Math.min(t, end - t) / (o.fromHand === true ? FADE_SEC / 2 : FADE_SEC), 0, 1);
       if (o.fromHand === true) {
-        const k = Math.min(easeOutCubic(clamp01(t / GROW_SEC)), easeOutCubic(clamp01((duration - t) / SHRINK_SEC)));
+        const k = Math.min(easeOutCubic(clamp01(t / GROW_SEC)), easeOutCubic(clamp01((end - t) / SHRINK_SEC)));
         c = { x: hand.x + (c.x - hand.x) * k, y: hand.y + (c.y - hand.y) * k };
         radius *= GROW_FROM + (1 - GROW_FROM) * k;
       }
@@ -217,10 +233,11 @@ export class LensMagnifier {
       const grip = gripReach(c, radius, hand);
       o.onMove?.({ x: c.x + Math.cos(ang) * grip, y: c.y + Math.sin(ang) * grip }, alpha, Math.max(0, Math.hypot(hand.x - c.x, hand.y - c.y) - grip));
       if (lease && !paint) magnified();
-      return t < duration;
+      return t < end;
     });
+    const shown = lease?.active === true;
     lease?.release();
     removeLayer();
-    return fx.outcome(lease ? 'proxy' : 'overlay');
+    return fx.outcome(shown ? 'proxy' : 'overlay');
   }
 }

@@ -72,6 +72,8 @@ export interface PetPeerInfo {
   readonly bounds: Rect2D | null;
   /** 访客点名的技能正在哪块台面上演、或正要去哪块演：那儿挤不下两只的话由同伴先让开 */
   readonly holding?: EntityId | null | undefined;
+  /** 正在半空、正往上爬，要落在哪块台面的哪一点上：同伴这时候不往那儿走、不往那儿落 */
+  readonly landing?: { readonly platformId: EntityId; readonly x: number } | null | undefined;
   /** 正在演一个技能（自己起意的、访客点的都算）：同伴这时候先别动 */
   readonly performing?: boolean | undefined;
 }
@@ -149,6 +151,8 @@ export interface PetWorld {
   };
   /** 访客在这一页打开过菜单：“右键点我”这类话不用再教 */
   readonly menuOpened?: boolean | undefined;
+  /** 访客这会儿正开着它的菜单，或正替它挑演把戏的地方：在原地等着，自己起的念头先不动身。旧内核、说不出菜单开没开的浮层没有这一项 */
+  readonly choosing?: boolean | undefined;
   /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
   readonly safety: SafetyVerdict;
   getSnapshot(): PageSnapshot;
@@ -166,7 +170,10 @@ export interface PetWorld {
       readonly params?: Readonly<Record<string, string | number>> | undefined;
       /** 可有可无的闲话：挪到哪儿都会压住正文时就不显示（引导与站长让它说的话不要设） */
       readonly optional?: boolean | undefined;
-      /** 访客自己打开了才有的提示（技能名）：不受“一页隔一会儿才说一句”的限制，也不占那一句 */
+      /**
+       * 访客自己打开了才有的提示（技能名）、推掉访客点播时的回话：不受“一页隔一会儿才说一句”的限制，也不占那一句。
+       * 不设 optional 的回话头顶不方便也照说，宠物被滚出窗口就收起
+       */
       readonly asked?: boolean | undefined;
     }): void;
     hide(): void;
@@ -188,6 +195,8 @@ export interface PetWorld {
     readonly facing?: -1 | 1 | undefined;
     /** 见 PetPeerInfo.holding；缺省为没有 */
     readonly holding?: EntityId | null | undefined;
+    /** 见 PetPeerInfo.landing；缺省为没有 */
+    readonly landing?: PetPeerInfo['landing'];
     /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
     readonly safetyAck?: SafetyMode | undefined;
     /** 技能生命周期（实施计划 G13）：内核据此发出 PawgeEventMap['skill'] 事件（第 7.4 节） */
@@ -216,6 +225,11 @@ export interface PetModule {
   /** 选目标模式的候选表（第 5.8 节）：内核拿到后交给 StageController.pickTarget，选中后以 castSkill 指令回传 */
   getTargetCandidates?(skillId: string): ReadonlyArray<{ readonly id: EntityId; readonly ok: true | { readonly reasonKey: string } }>;
   onResetMemory?(): void;
+  /**
+   * 主权回到本页，而记忆在别处变过（别的标签页养过它，清零、导入过）：从 world.storage 重读，换掉手里旧的。
+   * 不实现的话，本页下一次落盘会拿旧的盖掉较新的
+   */
+  onMemoryChanged?(world: PetWorld): void | Promise<void>;
   getInspectState?(): PetInspectState;
   /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
   hitTest(x: number, y: number): boolean;

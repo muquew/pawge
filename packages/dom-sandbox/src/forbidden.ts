@@ -19,6 +19,9 @@ const IN_SUBTREE = [
   'iframe', 'video', 'audio', 'canvas', 'object', 'embed',
 ].join(',');
 
+/** 名单里认的属性：借来只看不动的那一块，标上了哪个也要马上放手 */
+export const FORBIDDING_ATTRS: string[] = ['contenteditable', 'role', 'data-pawge-sensitive', 'data-pawge-ignore', 'data-pawge-no-fx'];
+
 /** 表单敏感区：含密码框或支付 / 一次性验证码自动填充字段的表单 */
 const SENSITIVE_FORM_FIELDS = 'input[type="password"], [autocomplete^="cc-"], [autocomplete="one-time-code"]';
 

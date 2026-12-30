@@ -309,6 +309,61 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  /** 减动效：spy 看画到身子上的姿势和脸 */
+  async function calm(skills: ReadonlyArray<SkillDefinition>, mind: () => MindAdapter = () => new QuietMind()): Promise<{ pet: ReturnType<typeof createModularPet>; fw: FakeWorld; spy: SpyPuppet }> {
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills, createMind: mind, createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })) });
+    const fw = createFakeWorld();
+    fw.setViewport({ reducedMotion: true });
+    fw.setSafety('quiet');
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    expect(spy.inputs.at(-1)).toMatchObject({ pose: 'sit', expression: 'neutral' });
+    return { pet, fw, spy };
+  }
+
+  it('减动效时访客点的戏还是它在演：手上摆着这出戏的姿势和表情，演完接着安静坐着；最后欢呼的只站着笑，不蹦', async () => {
+    const show: SkillDefinition = {
+      ...pressSkill(),
+      async execute(ctx) {
+        ctx.setPoseAndExpr('press', 'focused');
+        await ctx.waitSeconds(1);
+        ctx.setPoseAndExpr('cheer', 'joy');
+        await ctx.waitSeconds(1);
+      },
+    };
+    const { pet, fw, spy } = await calm([show]);
+    const from = spy.inputs.length;
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    await run(pet, fw, 4);
+    const during = spy.inputs.slice(from);
+    expect(during.filter((i) => i.pose === 'press' && i.expression === 'focused').length).toBeGreaterThan(50);
+    expect(during.filter((i) => i.pose === 'idle' && i.expression === 'joy').length).toBeGreaterThan(50);
+    expect(during.filter((i) => i.pose === 'cheer')).toHaveLength(0);
+    expect(spy.inputs.at(-1)).toMatchObject({ pose: 'sit', expression: 'neutral' });
+    pet.unmount();
+  });
+
+  it('减动效时摸它：照样坐着，脸上看得出来；不是在回应访客的，脸还是安静的', async () => {
+    let feel: { expression: string; reacting: boolean } = { expression: 'joy', reacting: false };
+    class FeelingMind extends QuietMind {
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        return { ...super.step(dt, ctx), ...feel };
+      }
+    }
+    const { pet, fw, spy } = await calm([], () => new FeelingMind());
+    feel = { expression: 'love', reacting: true };
+    await run(pet, fw, 0.5);
+    expect(spy.inputs.at(-1)).toMatchObject({ pose: 'sit', expression: 'love' });
+    // 要它捂眼、让路的时候，捂眼的脸不让位
+    fw.setSafety('avertGaze');
+    await run(pet, fw, 0.5);
+    expect(spy.inputs.at(-1)?.expression).toBe('shy');
+    pet.unmount();
+  });
+
   it('睡着时被点名演技能：先醒过来，走过去和演完都不带睡脸，也不躺回睡姿', async () => {
     class WakeSpyMind extends QuietMind {
       woken = 0;
@@ -515,6 +570,51 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  it('访客打开了它的菜单：正闲逛的站住，开着的时候哪儿也不去、不自己演；关了照常；被叫着过来的不停在半路', async () => {
+    let restless = false;
+    const refused: string[] = [];
+    class RestlessMind extends BoxMind {
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        return { ...super.step(dt, ctx), decision: restless && !ctx.loco.inTransit ? { type: 'wanderPlatform', offsetRatio: ctx.loco.x > 640 ? 0.05 : 0.95, speed: 'walk' } : null };
+      }
+      refused(d: BrainDecision): void {
+        refused.push(d.type);
+      }
+    }
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new RestlessMind() });
+    const fw = createFakeWorld();
+    const choose = (on: boolean): void => void Object.assign(fw.world, { choosing: on });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('ground') }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== entityId('ground'); i++) await run(pet, fw, 0.25);
+    await run(pet, fw, 4);
+    restless = true;
+    const from = fw.lastState().x ?? 0;
+    await run(pet, fw, 1);
+    const met = fw.lastState().x ?? 0;
+    expect(Math.abs(met - from), '没走起来').toBeGreaterThan(20);
+    choose(true);
+    await run(pet, fw, 0.6);
+    const stood = fw.lastState().x ?? 0;
+    expect(Math.abs(stood - met)).toBeLessThan(40);
+    await run(pet, fw, 5);
+    expect(fw.lastState().x).toBeCloseTo(stood, 0);
+    expect(refused).toContain('wanderPlatform');
+    choose(false);
+    await run(pet, fw, 2);
+    expect(Math.abs((fw.lastState().x ?? 0) - stood)).toBeGreaterThan(20);
+    // 访客叫它去哪儿：开着菜单也照走
+    restless = false;
+    const to = (fw.lastState().x ?? 0) > 640 ? 200 : 1080;
+    pet.onDirectorCommand({ type: 'goToPoint', x: to, y: 800 }, fw.world);
+    await run(pet, fw, 0.5);
+    choose(true);
+    for (let i = 0; i < 80 && Math.abs((fw.lastState().x ?? 0) - to) > 20; i++) await run(pet, fw, 0.25);
+    expect(Math.abs((fw.lastState().x ?? 0) - to)).toBeLessThan(20);
+    pet.unmount();
+  });
+
   it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
     class SleepyMind extends QuietMind {
       woken = 0;
@@ -575,5 +675,31 @@ describe('按场合挑姿态与随台面变色', () => {
     expect(spy.inputs.at(-1)?.pose).not.toBe('coverEyes');
     expect(spy.inputs.at(-1)?.paletteOverride ?? null).toBeNull();
     pet.unmount();
+  });
+
+  it('记忆在别处变过：重读盘上的；别处清零了，这边也清零', async () => {
+    const calls: string[] = [];
+    class Refreshing extends BoxMind {
+      refreshMemory(data: unknown, nowMs: number): void {
+        calls.push('refresh');
+        this.restoreMemory(data, nowMs);
+      }
+    }
+    for (const mind of [() => new BoxMind(), () => new Refreshing()]) {
+      const pet = skilledBox([], mind);
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      await run(pet, fw, 0.2);
+      await fw.world.storage.writeState({ v: 1, interactions: 7, thrown: 2, lastSeenMs: 5 });
+      await pet.onMemoryChanged(fw.world);
+      await fw.flush();
+      expect(await fw.world.storage.readState()).toMatchObject({ interactions: 7, thrown: 2 });
+      await fw.world.storage.clear();
+      await pet.onMemoryChanged(fw.world);
+      await fw.flush();
+      expect(await fw.world.storage.readState()).toMatchObject({ interactions: 0, thrown: 0 });
+      pet.unmount();
+    }
+    expect(calls).toEqual(['refresh']);
   });
 });

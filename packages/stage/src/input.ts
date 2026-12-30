@@ -92,8 +92,8 @@ export class InputPipeline {
         else if (event.type === 'throwRelease') this.#hold(null);
         hooks.onInteraction(slotId, event);
       },
-      menu: (slotId, x, y) => {
-        hooks.onMenuRequest({ slotId, x, y, via: 'pointer' });
+      menu: (slotId, x, y, held) => {
+        hooks.onMenuRequest({ slotId, x, y, via: 'pointer', ...(held ? { held } : {}) });
       },
       dragBegan: (pointerId) => {
         this.#beginCapture(pointerId);

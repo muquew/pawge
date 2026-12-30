@@ -501,7 +501,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, face: FaceS
     drawLimb(ctx, f.nearLeg, b, paper);
   };
   // slipped into a card its arms are in there too, only the hands come over the edge (drawPaws)
-  const arms = f.rig.tuck < 0.98 || f.rig.nPut < 0.5;
+  const arms = !hasPaws(f.rig);
   if (!farFront && arms) drawLimb(ctx, f.farArm, b, far);
   if (f.rig.legTop < 0.5) legs();
   if (!nearFront && arms) drawLimb(ctx, f.nearArm, b, paper);
@@ -523,18 +523,28 @@ export function isTucked(r: { readonly tuck: number }): boolean {
   return r.tuck > 0.02;
 }
 
+/** Its hands are over the card's edge: those are drawn, the arms they belong to are not */
+export function hasPaws(r: { readonly tuck: number; readonly paws: number }): boolean {
+  return isTucked(r) && r.paws > 0.02;
+}
+
 /** Slipped into a card: both hands over the card's edge, in front of it. */
 export function drawPaws(ctx: CanvasRenderingContext2D, f: Figure, b: Brush): void {
   const r = f.rig;
-  const k = Math.min(r.nPut, r.fPut);
-  if (!isTucked(r) || k < 0.5) return;
+  if (!hasPaws(r)) return;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  // they come up over the edge as it settles in
-  const up = -24 * (1 - sm((k - 0.5) * 2));
-  // on the edge from the first: a hand on its way there from somewhere else would come up through the front of the card
-  for (const x of [Math.min(r.nHx, -84), Math.max(r.fHx, 100)]) {
-    const put = (p: XY): XY => [x + p[0], up + p[1]];
+  // up from inside the card, where the arms went, and then over its edge
+  const k = clamp(r.paws, 0, 1);
+  const up = -46 * (1 - sm(k / 0.7));
+  const over = lerp(0, -2 * PAW_OVER, sm((k - 0.35) / 0.65));
+  if (k < 1) {
+    ctx.beginPath();
+    ctx.rect(-1e4, over, 2e4, 2e4);
+    ctx.clip();
+  }
+  for (const [x, y] of [[Math.min(r.nHx, -84), r.nHy], [Math.max(r.fHx, 100), r.fHy]] as const) {
+    const put = (p: XY): XY => [x + p[0], y + up + p[1]];
     drawLimb(ctx, { line: PAW.map(put), shade: null, marks: PAW_FINGERS.map((m) => m.map(put)), closed: true }, b, COLORS.paper);
   }
 }

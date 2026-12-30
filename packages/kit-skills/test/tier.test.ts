@@ -68,6 +68,10 @@ describe('降级阶梯真值表（蓝图 5.2，实施计划 P2.2 验收）', () 
     for (const v of INTERACTION_VERBS) expect(verbCapOn(v, flat), v).toBe('overlay');
     expect(verbCapOn('fold', noClip)).toBe('overlay');
     expect(verbCapOn('lens', noClip)).toBe('overlay');
+    // 整块搬不动、里面的字照样能放大重画的（带复制按钮的代码块）：只有放大镜用得上
+    const readable = platform('m', { x: 0, y: 0, width: 100, height: 40 }, { domCapabilities: { ...noClip.domCapabilities, magnify: true } });
+    expect(verbCapOn('lens', readable)).toBe('proxy');
+    expect(verbCapOn('lift', readable)).toBe('composite');
     expect(verbCapOn('tilt', noClip)).toBe('composite');
     expect(verbCapOn('lift', noClip)).toBe('composite');
     expect(targetCap([], card)).toBe('overlay');

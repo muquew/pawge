@@ -9,6 +9,7 @@ export interface WorldHost {
   viewport(): PetWorld['viewport'];
   prefs(): PetWorld['prefs'];
   menuOpened(): boolean;
+  choosing(slot: Slot): boolean;
   now(): number;
   wallNow(): number;
   localHour(): number;
@@ -64,6 +65,9 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     },
     get menuOpened() {
       return host.menuOpened();
+    },
+    get choosing() {
+      return host.choosing(slot);
     },
     get safety() {
       return slot.verdict ?? NORMAL_VERDICT;

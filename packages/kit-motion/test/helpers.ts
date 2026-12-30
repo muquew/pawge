@@ -6,7 +6,7 @@ export function viewportFor(snap: PageSnapshot, over: Partial<PetWorld['viewport
 }
 
 export function peer(slotId: string, s: LocomotionSnapshot): PetPeerInfo {
-  return { slotId, petId: 'p', x: s.x, y: s.y, facing: s.facing, stance: s.stance === 'dragged' ? 'dragged' : s.stance === 'climbing' ? 'climbing' : s.stance === 'airborne' ? 'airborne' : 'grounded', anchorPlatformId: s.anchorPlatformId, action: 'idle', expression: 'neutral', bounds: null };
+  return { slotId, petId: 'p', x: s.x, y: s.y, facing: s.facing, stance: s.stance === 'dragged' ? 'dragged' : s.stance === 'climbing' ? 'climbing' : s.stance === 'airborne' ? 'airborne' : 'grounded', anchorPlatformId: s.anchorPlatformId, action: 'idle', expression: 'neutral', bounds: null, landing: s.landing };
 }
 
 /** 逐帧推进直到条件满足或超时；返回最后状态与途中出现过的 stance */

@@ -162,7 +162,7 @@ describe('LifeMind：什么时候不打招呼', () => {
 describe('LifeMind：点它', () => {
   it('一下看过来，接着点就不耐烦，再点就背过身去；每一样都做完', () => {
     const m = met(1, { gestures: TIDY });
-    run(m, 1);
+    run(m, 0.5); // 还站着
     const outs: Out[] = [];
     for (let i = 0; i < 8; i++) {
       tap(m);
@@ -178,12 +178,14 @@ describe('LifeMind：点它', () => {
   it('只点一下：看过来，之后几秒不忙别的', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const m = met(seed);
-      run(m, 20 + seed);
+      const before = run(m, 20 + seed);
       tap(m);
       const outs = run(m, 6);
       expect(does(outs)[0]).toBe('tapLook');
       const done = outs.findLastIndex((r) => r.inspect.action === 'tapLook');
-      expect(outs.slice(done + 1, done + 1 + 4 / DT).every((r) => r.decision === null || r.interruptPriority < 3), String(seed)).toBe(true);
+      // 坐着被点的，看完接着坐，还是原来那个姿势；这不算忙别的
+      const seat = poses(before).at(-1);
+      expect(outs.slice(done + 1, done + 1 + 4 / DT).every((r) => r.decision === null || r.interruptPriority < 3 || (r.decision.type === 'pose' && r.decision.pose === seat)), String(seed)).toBe(true);
     }
   });
 });

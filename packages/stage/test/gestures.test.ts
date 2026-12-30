@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { GestureRecognizer, HoverTracker, type GestureSink, type PointerKind } from '../src/gestures.js';
 
 function rig() {
-  const events: Array<StageInteractionEvent | { type: 'menu'; x: number; y: number } | { type: 'dragBegan' } | { type: 'ended' }> = [];
+  const events: Array<StageInteractionEvent | { type: 'menu'; x: number; y: number; held?: true } | { type: 'dragBegan' } | { type: 'ended' }> = [];
   const sink: GestureSink = {
     interaction: (_slot, e) => events.push(e),
-    menu: (_slot, x, y) => events.push({ type: 'menu', x, y }),
+    menu: (_slot, x, y, held) => events.push({ type: 'menu', x, y, ...(held ? { held } : {}) }),
     dragBegan: () => events.push({ type: 'dragBegan' }),
     sequenceEnded: () => events.push({ type: 'ended' }),
   };
@@ -63,7 +63,8 @@ describe('GestureRecognizer（蓝图 3.3 阈值表）', () => {
     r.g.tick(479);
     expect(r.types()).toEqual([]);
     r.g.tick(480);
-    expect(r.types()).toEqual(['menu']);
+    // 手指还按在它身上：菜单要让开（右键的不带这个）
+    expect(r.events).toEqual([{ type: 'menu', x: 104, y: 103, held: true }]);
     r.g.up({ pointerId: 1, x: 104, y: 103, t: 700 });
     expect(r.types()).toEqual(['menu', 'ended']);
   });

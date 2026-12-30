@@ -20,6 +20,8 @@ export interface VectorDrawState {
   readonly expression: ExpressionState;
   readonly palette: PaletteRemapper;
   readonly heightPx: number;
+  /** 脚下离窗口（看得见的那块）的下沿还有多远（角色像素）：站在窗口下沿上是 0。垂到脚底线以下的东西（坐着的腿）比这长就画不全 */
+  readonly roomBelowPx?: number | undefined;
 }
 
 /**
@@ -92,6 +94,7 @@ export class ProceduralVectorPuppet extends PuppetBase {
   protected advance(dt: number, input: PuppetFrameInput): void {
     if (this.poseTime > 0) this.#clock.step(dt, input.gaitPhase, this.#emit);
     this.#blend = Math.min(1, this.#blend + dt / BLEND_SEC);
+    const seen = this.viewport?.visible;
     this.#state = {
       pose: this.pose,
       time: this.#clock.time,
@@ -104,6 +107,7 @@ export class ProceduralVectorPuppet extends PuppetBase {
       expression: this.expression,
       palette: this.palette,
       heightPx: this.character.heightPx,
+      roomBelowPx: seen ? Math.max(0, seen.y + seen.height - input.y) / this.scaleFactor() : undefined,
     };
     this.#body.step?.(dt, this.#state, this.scaleFactor());
   }

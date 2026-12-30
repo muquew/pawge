@@ -656,6 +656,47 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(at('#empty')).toBe(false);
   });
 
+  it('安装命令后面的复制按钮（只画了图标）：那段字只量了字，按钮也要记', async () => {
+    const ICON = '<svg width="14" height="14" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="#111"/></svg>';
+    fixture(`<p id="cmd" style="width:320px;margin:60px 40px;font:16px/24px monospace;border:1px solid #ccc;padding:10px">pip install requests <button id="copy" style="width:30px;height:24px;padding:0;border:0;background:none">${ICON}</button></p>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#cmd'))));
+    const b = $('#copy').getBoundingClientRect();
+    await r.until((s) => (s.bareText ?? []).some((q) => q.x <= b.x + 1 && q.y <= b.y + 1 && q.x + q.width >= b.right - 1 && q.y + q.height >= b.bottom - 1));
+  });
+
+  it('一段里并排放着的按钮和链接（<p><a>安装</a> <a>看文档</a></p>）：有底色的按钮整个都记，不光它的字；没有底色的链接照旧只记字', async () => {
+    fixture(`<p id="go" style="margin:200px 40px 60px;font:16px/22px sans-serif"><a id="btn" href="#i" style="display:inline-flex;padding:14px 30px;border-radius:99px;background:#111;color:#fff">Install it now</a> <a id="link" href="#d" style="display:inline-block;margin-left:24px;padding:14px 30px">Read the docs</a></p>`);
+    r = rig();
+    const holds = (s: PageSnapshot, id: string): boolean => {
+      const b = $(id).getBoundingClientRect();
+      return (s.bareText ?? []).some((q) => q.x <= b.x + 1 && q.y <= b.y + 1 && q.x + q.width >= b.right - 1 && q.y + q.height >= b.bottom - 1);
+    };
+    const snap = await r.until((s) => holds(s, '#btn'));
+    expect(holds(snap, '#link')).toBe(false);
+  });
+
+  it('放大镜照得出放大的字（magnify）：带复制按钮的代码块、太长太碎的都行；底下是渐变的也行；整块搬得动的、竖排的、里面有输入框的不标', async () => {
+    const tokens = Array.from({ length: 60 }, (_, i) => `<span>f${String(i)}();</span>`).join(' ');
+    fixture(`<div style="background:#fff">
+      <pre id="copy" style="width:400px;margin:20px;font:16px/24px monospace">npm install\nnpm start<button style="float:right">Copy</button></pre>
+      <pre id="many" style="width:400px;margin:20px;font:16px/24px monospace;white-space:pre-wrap">${tokens}</pre>
+      <pre id="field" style="width:400px;margin:20px;font:16px/24px monospace"><input type="checkbox">npm install\nnpm start</pre>
+      <p id="plain" style="width:400px;margin:20px;font:16px/24px sans-serif">A few words that anyone could pick up and carry away with them.</p>
+      <pre id="down" style="width:200px;height:200px;margin:20px;writing-mode:vertical-rl;font:16px/24px monospace">npm install\nnpm start<button>Copy</button></pre></div>
+      <div style="background:linear-gradient(red, blue)"><pre id="pic" style="width:400px;margin:20px;font:16px/24px monospace">npm install\nnpm start<button style="float:right">Copy</button></pre></div>`);
+    r = rig();
+    const caps = (sel: string): PageSnapshot['platforms'][number]['domCapabilities'] | undefined => r?.platformOf($(sel))?.domCapabilities;
+    await r.until(() => ['#copy', '#many', '#field', '#plain', '#pic'].every((sel) => caps(sel) !== undefined));
+    expect(caps('#copy')).toMatchObject({ liftRegion: null, magnify: true });
+    expect(caps('#many')).toMatchObject({ liftRegion: null, magnify: true });
+    expect(caps('#plain')?.liftRegion).not.toBeNull();
+    expect(caps('#plain')?.magnify).toBeUndefined();
+    expect(caps('#field')?.magnify).toBeUndefined(); // 沙箱不碰里面有输入框的
+    expect(caps('#pic')).toMatchObject({ liftRegion: null, magnify: true }); // 镜片自己垫一层玻璃，不靠底色
+    expect(caps('#down')?.magnify).toBeUndefined();
+  });
+
   it('勾选框、单选、滑杆、开关：多小都要让开（盖住就点不着），藏起来的不算', async () => {
     fixture(`
       <div style="width:300px;overflow:auto"><table><tr><td style="padding:12px 16px"><input id="tick" type="checkbox"></td><td>#2041</td></tr></table></div>
@@ -869,6 +910,33 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(last.y).toBeCloseTo(main.y + main.height, 0);
     expect(last.y + last.height).toBeCloseTo(p.rect.y + p.rect.height, 0);
     expect(r.platformOf($('#one'))?.lines).toBeUndefined();
+  });
+
+  it('一行字两头各有一点、中间空着一大截（标题和行尾的 “#”、菜名和价钱）：两头各算一块，当中的窗口下沿照样能站', async () => {
+    const vh = document.documentElement.clientHeight;
+    fixture(`
+      <h2 id="head" style="position:absolute;margin:0;left:40px;width:340px;top:${String(vh - 40)}px;font:20px/28px sans-serif">Path<span><a href="#x" style="float:right">#</a></span></h2>
+      <p id="price" style="position:absolute;margin:0;left:40px;top:40px;width:340px;font:16px/24px monospace">A long name for a dish on the menu that wraps<span style="float:right">$9</span> twice</p>
+      <p id="near" style="position:absolute;margin:0;left:40px;top:180px;font:16px/24px monospace">two<span style="margin-left:60px">words</span></p>`);
+    r = rig();
+    await r.until(() => (r?.platformOf($('#head'))?.lines?.length ?? 0) === 2);
+    const p = r.platformOf($('#head'));
+    const [name, mark] = p?.lines ?? [];
+    if (!p || !name || !mark) throw new Error('no lines');
+    // 外框还是整行，字只有两头
+    expect(p.rect.width).toBeGreaterThan(330);
+    expect(name.x).toBeCloseTo(40, 0);
+    expect(name.width).toBeLessThan(80);
+    expect(mark.x + mark.width).toBeCloseTo(380, 0);
+    expect(mark.width).toBeLessThan(30);
+    const floor = (await r.settle(200)).platforms.find((q) => q.semantic === 'edge')?.walkableSegments ?? [];
+    expect(floor.some(([a, b]) => a < 140 && b > 340 && b < 380), JSON.stringify(floor)).toBe(true);
+    // 一行里挨得近的不拆
+    expect(r.platformOf($('#near'))?.lines).toBeUndefined();
+    // 折成几行的：只有空着一大截的那一行拆开
+    const price = r.platformOf($('#price'))?.lines ?? [];
+    expect(price.some((l) => l.x + l.width > 375 && l.width < 30), JSON.stringify(price)).toBe(true);
+    expect(price.some((l) => l.width > 200)).toBe(true);
   });
 
   it('快照说得出哪块有外框、哪块只是字：横贯整个窗口的色块两侧爬不了，也算有外框', async () => {

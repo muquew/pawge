@@ -276,6 +276,18 @@ describe('文字逐行外框（textLines）', () => {
     expect(slot.textLines?.(r.id($('#hush')))).toEqual([]);
   });
 
+  it('很长的一块（几百行）滚到中间：窗口里看得见的行一行不少', () => {
+    fixture(`<pre id="long" style="margin:0;font:16px/24px monospace">${Array.from({ length: 300 }, (_, i) => `line ${String(i)}`).join('\n')}</pre>`);
+    const r = rig();
+    $('#long').scrollIntoView({ block: 'center' });
+    const lines = r.slot('a').textLines?.(r.id($('#long'))) ?? [];
+    const shown = lines.filter((l) => l.y >= 0 && l.y + l.height <= window.innerHeight);
+    expect(shown.length).toBeGreaterThanOrEqual(Math.floor(window.innerHeight / 24) - 1);
+    // 上面、下面各再记一些，不全量完：盖章要知道后面还有没有字
+    expect(lines.some((l) => l.y > window.innerHeight)).toBe(true);
+    expect(lines.length).toBeLessThan(shown.length + 135);
+  });
+
   it('折起来看不见的字不算：<details> 收着的时候只有问题那一行，里面的答案给空；展开以后才有', () => {
     fixture('<details id="fold" style="width:300px;font:16px/24px sans-serif"><summary>Question</summary><p id="answer" style="margin:0">The answer</p></details>');
     const r = rig();
@@ -290,6 +302,15 @@ describe('文字逐行外框（textLines）', () => {
     fixture('<p id="wrapped" style="margin:0;font:16px/24px sans-serif"><span style="display:contents"><b style="display:contents">Seen</b></span></p>');
     const r = rig();
     expect(r.slot('a').textLines?.(r.id($('#wrapped')))).toHaveLength(1);
+  });
+
+  it('代码块角上的复制按钮不是一行字：不去划线，也不拿放大镜照；问的就是按钮自己时照给', () => {
+    fixture(`<pre id="code" style="position:relative;width:400px;margin:0;font:16px/24px monospace">npm install
+<button id="copy" style="position:absolute;right:0;top:48px">Copy</button><span role="button" style="position:absolute;right:0;top:80px">Wrap</span></pre>`);
+    const r = rig();
+    const slot = r.slot('a');
+    expect(slot.textLines?.(r.id($('#code')))).toHaveLength(1);
+    expect(slot.textLines?.(r.id($('#copy')))).toHaveLength(1);
   });
 
   it('两栏里同一高度的字是两行，不连成一条跨过中间空白的线', () => {

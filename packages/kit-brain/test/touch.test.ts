@@ -345,6 +345,84 @@ describe('LifeMind：点它', () => {
   });
 });
 
+describe('LifeMind：哄它', () => {
+  const POINTER = createSnapshot({ signals: { pointer: { x: 310, y: 770, speed: 0, insideViewport: true } } });
+  /** 戳到它背过身去 */
+  const sulking = (seed: number, cfg: MindConfig = {}): LifeMind => {
+    const m = met(seed, { gestures: TIDY, coolingFace: 'x-glum', ...cfg });
+    run(m, 0.5);
+    for (let i = 0; i < 6; i++) {
+      tap(m);
+      run(m, 0.45);
+    }
+    for (let i = 0; i < 40 && run(m, DT)[0]?.inspect.action !== 'sulk'; i++);
+    return m;
+  };
+  const stroke = (m: LifeMind, sec: number): Out[] => {
+    const outs: Out[] = [];
+    for (let i = 0; i < sec / DT; i++) {
+      if (i % 2 === 0) touch(m, { type: 'pet', intensity: 1, x: 300, y: 760 });
+      outs.push(...run(m, DT, LOCO, POINTER));
+    }
+    return outs;
+  };
+  const faces = (outs: Out[]): string[] => outs.map((r) => r.expression).filter((e, i, all) => e !== all[i - 1]);
+
+  it('气得背过身去了，摸它一会儿就转回来看着人，不拿背对着人摸上好几秒；消了气才陶醉', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = sulking(seed);
+      const outs = stroke(m, 6);
+      const turned = outs.findIndex((r) => r.decision?.type === 'pose');
+      expect(turned * DT, String(seed)).toBeGreaterThan(0.8);
+      expect(turned * DT, String(seed)).toBeLessThan(1.2);
+      expect(outs[turned]?.decision).toMatchObject({ pose: 'look', expression: 'x-glum', gaze: { x: 310, y: 770 } });
+      expect(faces(outs), String(seed)).toEqual(['annoyed', 'x-glum', 'love']);
+      expect(poses(outs)).not.toContain('turnAway');
+    }
+  });
+
+  it('怕生的一恼就背过身去：也一样哄得回来', () => {
+    const m = met(1, { personality: { shy: 0.9 } });
+    run(m, 0.5);
+    const poked: Out[] = [];
+    for (let i = 0; i < 4; i++) {
+      tap(m);
+      poked.push(...run(m, 0.3));
+    }
+    expect(poses(poked).at(-1)).toBe('turnAway');
+    expect(poses(stroke(m, 1.4))[0]).toBe('look');
+  });
+
+  it('哄到一半手就离开：松下来的脸不又板回去，也不忽然笑起来再闷回去，一路慢慢平复', () => {
+    for (const sec of [1.1, 1.6, 2.3]) {
+      const m = sulking(2);
+      const seen = faces([...stroke(m, sec), ...run(m, 60)]).filter((e) => e !== 'focused' && e !== 'sleepy' && e !== 'curious' && e !== 'neutral');
+      expect(seen.slice(0, 2), String(sec)).toEqual(['annoyed', 'x-glum']);
+      expect(seen.lastIndexOf('annoyed'), `${String(sec)} ${seen.join()}`).toBe(0);
+      expect(seen.lastIndexOf('x-glum'), `${String(sec)} ${seen.join()}`).toBe(1);
+    }
+  });
+
+  it('哄得松了脸，又戳它一下：脸马上板回来，要从头哄起', () => {
+    const m = sulking(3);
+    expect(stroke(m, 1.2).at(-1)?.expression).toBe('x-glum');
+    tap(m);
+    expect(run(m, DT)[0]?.expression).toBe('annoyed');
+    expect(stroke(m, 0.6).every((r) => r.expression === 'annoyed')).toBe(true);
+    expect(stroke(m, 0.6).at(-1)?.expression).toBe('x-glum');
+  });
+
+  it('摸到陶醉了就是和好了：手离开以后不又闷起来', () => {
+    const m = sulking(4);
+    const outs = stroke(m, 5);
+    const at = outs.findIndex((r) => r.expression === 'love');
+    expect(at).toBeGreaterThan(0);
+    const again = sulking(4);
+    stroke(again, at * DT + 0.1);
+    expect(faces(run(again, 30))).not.toContain('x-glum');
+  });
+});
+
 describe('LifeMind：摸它', () => {
   it('坐着、看着书的不站起来：只换一张脸，手离开接着坐', () => {
     for (let seed = 1; seed <= 6; seed++) {
@@ -410,6 +488,23 @@ describe('LifeMind：扔出去、放下来', () => {
     expect(does(run(m, 5)).filter((a) => a !== 'idle')).toEqual(['bumped', 'lookUp']);
   });
 
+  it('扔得不重，可是一回接一回：头两回还是愣一下、抬头看，再来就板起脸，气呼呼收拾；隔很久才来一回的不恼', () => {
+    const m = met(1, { gestures: TIDY });
+    run(m, 1);
+    const faces = [1, 2, 3].map(() => {
+      fling(m, 700);
+      return run(m, 6);
+    });
+    expect(faces.map((outs) => outs.some((r) => r.expression === 'annoyed'))).toEqual([false, false, true]);
+    expect(does(faces[2] ?? []).filter((a) => a !== 'idle')).toEqual(['bumped', 'lookUp', 'tidy']);
+    const calm = met(1, { gestures: TIDY });
+    for (let i = 0; i < 4; i++) {
+      run(calm, 50);
+      fling(calm, 700);
+      expect(run(calm, 6).some((r) => r.expression === 'annoyed'), String(i)).toBe(false);
+    }
+  });
+
   it('拎一阵好好放下的：收拾一下，没有收拾动作的宠物看看是谁；碰一下就松手的不算', () => {
     for (const [cfg, pose] of [[{ gestures: TIDY }, TIDY.tidy.pose], [{}, 'look']] as const) {
       const m = met(1, cfg);
@@ -456,5 +551,20 @@ describe('LifeMind：扔出去、放下来', () => {
       run(m, 1);
       expect(leaves(m, 'keepClear'), `第 ${String(seed)} 回，走开又回来`).toBe(true);
     }
+  });
+});
+
+describe('LifeMind：快待不下去的地方', () => {
+  it('访客放它来的、压着字的地方，还有几秒就得走：站着等，不刚坐下翻开书又起来走；待得久的照常坐', () => {
+    let sat = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const seated = (leavingInSec: number | null): boolean => {
+        const outs = run(met(seed), 40, { ...LOCO, leavingInSec });
+        return poses(outs).some((p) => ['sit', 'read', 'lie'].includes(p));
+      };
+      expect(seated(5), String(seed)).toBe(false);
+      if (seated(null) && seated(20)) sat++;
+    }
+    expect(sat).toBeGreaterThan(8);
   });
 });

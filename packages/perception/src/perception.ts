@@ -52,7 +52,7 @@ import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type EdgeRuns, type Lid, type Vi
 import { BOX_PROPERTY, Follower } from './follow.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { arcInset, clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Ledge, type Scroller } from './model.js';
+import { arcInset, clipOf, cornerRect, inkBox, inkRects, intersect, left, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Ledge, type Scroller } from './model.js';
 import { FOOT_SUFFIX, footOf, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
@@ -663,8 +663,9 @@ export class DomPerception implements PerceptionController {
       this.#winX = x;
       this.#winY = y;
       if (dx !== 0 || dy !== 0) {
+        // 换了一页内容、滚动位置同时归零：已经不在页面上的不跟着滚，不把站在上面的宠物一下带到老远
         for (const e of this.#entities.values()) {
-          if (e.fixed || e.scrollParent !== null) continue;
+          if (e.fixed || e.scrollParent !== null || left(e)) continue;
           e.layout.x -= dx;
           e.layout.y -= dy;
         }

@@ -106,6 +106,8 @@ export interface LocomotionSnapshot {
    * 从报出来到动身隔大约一秒，大脑趁这会儿看过去一眼，再走就不是没来由地拔腿就跑。平时为 null 或缺省
    */
   readonly stirring?: { readonly x: number; readonly y: number } | null | undefined;
+  /** 站着的这儿不能久待（压着字、在窗口底边上，访客放它来的）：还有多久（秒）就得自己走开（可选）。大脑拿它估量值不值得坐下。能久待时为 null 或缺省 */
+  readonly leavingInSec?: number | null | undefined;
   /**
    * 被访客用力扔了出去、或者脚下没了从窗口底边掉出去，这一趟走到了哪一步（可选）：'flying' 飞着、掉着，落了地还在弹；
    * 'out' 出了窗口，在外面缓着；'peeking' 从出去的那条边上探出头来看；'back' 正跳回来。落稳了、没有这回事时为 null 或缺省。

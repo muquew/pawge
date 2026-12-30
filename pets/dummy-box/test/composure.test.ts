@@ -1,6 +1,6 @@
 import type { BrainDecision, LocomotionComposure, LocomotionSnapshot, PetPeerInfo, PuppetFrameInput, PageSnapshot, PetWorld, SkillDefinition } from '@pawge/contracts';
 import { createModularPet } from '@pawge/kit-skills';
-import { createFakeWorld, createSnapshot, type FakeWorld } from '@pawge/testkit';
+import { createFakeWorld, createSnapshot, entityId, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxLocomotion, BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
@@ -82,6 +82,23 @@ async function rig(skills: ReadonlyArray<SkillDefinition> = []): Promise<Rig> {
 }
 
 describe('createModularPet：身子归谁管', () => {
+  it('脚下那块自己在动（内层滚动区在滚）：跟满帧，停下一会儿再歇', async () => {
+    const r = await rig();
+    const id = entityId('card');
+    r.loco.patch = { stance: 'grounded', anchorPlatformId: id, inTransit: false, vx: 0, y: 300 };
+    await r.run(1);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+    r.loco.patch = { ...r.loco.patch, y: 290 };
+    await r.run(1 / 60);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('active');
+    await r.run(1);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+    // 换到另一块上、自己走着去的不算
+    r.loco.patch = { ...r.loco.patch, anchorPlatformId: entityId('other'), y: 200 };
+    await r.run(1 / 60);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+  });
+
   it('睡着报 asleep；躺稳之前还醒着（睁着眼、不报 sleeping），躺稳了才摆睡姿', async () => {
     const r = await rig();
     r.loco.patch = { lying: false };

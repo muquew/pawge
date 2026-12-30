@@ -206,6 +206,36 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     expect(blink.every((s) => s.stance === 'grounded' && Math.abs(s.x - 600) < 1)).toBe(true);
   });
 
+  it('访客刚把它放在压着字的一截上，旁边就弹出菜单：让两步，还站在这张卡片上，不从它前面穿下去', () => {
+    const title = platform('title', { x: 480, y: 340, width: 300, height: 30 }, { semantic: 'heading', perch: 'never' });
+    const wordy = { ...boxed, platforms: [...boxed.platforms, title] };
+    for (const [x, width] of [[600, 220], [560, 90], [420, 260]] as const) {
+      const menu = { x, y: 160, width, height: 420 };
+      const l = official();
+      putAt(l, wordy, 640, 350);
+      expect(watch(l, wordy, 1.5).at(-1), String(x)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+      const seen = watch(l, covered([[x, x + width, menu]], [platform('menu', menu, { semantic: 'text' }), title]), 3);
+      expect(seen.every((s) => s.y <= 400.5), `${String(x)}：没掉到卡片下面`).toBe(true);
+      expect(seen.at(-1), String(x)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
+    }
+  });
+
+  it('跳到半空，要去的那块上面冒出一行字：照样先落在上面，不穿过它一路掉到底', () => {
+    const words = platform('words', { x: 300, y: 640, width: 700, height: 24 }, { semantic: 'text', perch: 'never' });
+    const l = official();
+    standing(l, calm, 'card', 600);
+    expect(l.navigateToPlatform(entityId('other'), { x: 620 })).toBe(true);
+    const up = watch(l, calm, 6);
+    expect(up.some((s) => s.stance === 'airborne')).toBe(true);
+    const k = official();
+    standing(k, calm, 'card', 600);
+    k.navigateToPlatform(entityId('other'), { x: 620 });
+    const at = up.findIndex((s) => s.stance === 'airborne');
+    const seen = watch(k, (t) => (t * 60 < at + 3 ? calm : createSnapshot({ platforms: [ground, card, other, words] })), 6);
+    const down = seen.findIndex((s, i) => i > at && s.stance === 'grounded');
+    expect(seen[down]?.anchorPlatformId).toBe(entityId('other'));
+  });
+
   it('自己画的弹窗：挡在板子前面的让到旁边（隔着那层灰还看得见的上沿照样站），不掉出窗口', () => {
     const panel = { x: 480, y: 200, width: 320, height: 380 };
     const modal = covered([[480, 800, panel]], [platform('panel', panel), platform('ok', { x: 500, y: 300, width: 280, height: 50 }, { semantic: 'control' })]);
@@ -383,6 +413,183 @@ describe('MotionLocomotion：访客放在大标题上，落到下面那张卡片
     const k = official();
     carryTo(k, tight, 380, 490);
     expect(watch(k, tight, 1).at(-1)?.y).toBe(520);
+  });
+});
+
+describe('MotionLocomotion：访客放在贴着窗口上下边的条旁边', () => {
+  /** 捏着尾巴尖拎的：脚垂得比手低一大截 */
+  const byTail = (): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, holdAt: { up: 1.15, side: 0 }, paintBox: { above: 1.32, halfWidth: 0.58 } });
+  /** 拎到 x 处、脚垂在 feet，轻轻放下 */
+  const setDown = (l: MotionLocomotion, page: PageSnapshot, x: number, feet: number): void => {
+    const vp = viewportFor(page);
+    const from = l.getState();
+    let y = from.y - 32;
+    l.beginDrag(from.x, y);
+    for (let i = 0; i < 220; i++) {
+      const s = l.getState();
+      y += Math.max(-6, Math.min(6, (feet - s.y) * 0.4));
+      const u = Math.min(1, i / 80);
+      l.moveDrag(from.x + (x - from.x) * u, y, 0, 0);
+      l.step(1 / 60, page, [], vp);
+    }
+    expect(Math.abs(l.getState().y - feet)).toBeLessThan(2);
+    l.releaseDrag(0, 0);
+  };
+  const settled = (l: MotionLocomotion, page: PageSnapshot): MotionLocomotion => {
+    l.spawn(page, [], viewportFor(page));
+    runUntil(l, page, viewportFor(page), (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    return l;
+  };
+
+  const bar = (id: string, y: number, height: number): Partial<PageSnapshot> => ({ occluders: [{ id: entityId(id), scrollParentId: null, rect: { x: 0, y, width: 1280, height }, zOrder: 9, alwaysFront: true, borderRadius: 0 }] });
+
+  it('侧栏紧挨着吸顶页头：不蹿到页头顶上去（头在窗口外面），跳到旁边的卡片上', () => {
+    const side = { ...platform('side', { x: 40, y: 130, width: 210, height: 400 }), walkableSegments: [] };
+    const cards = [282, 609, 935].map((x, i) => platform(`c${String(i)}`, { x, y: 190, width: 300, height: 310 }));
+    const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, platform('promo', { x: 0, y: 0, width: 1280, height: 34 }), side, ...cards], ledges: [platform('header', { x: 0, y: 34, width: 1280, height: 70 })] }), ...bar('header', 34, 70) };
+    for (const x of [150, 180, 210]) {
+      const l = settled(byTail(), page);
+      setDown(l, page, x, 126);
+      const seen = watch(l, page, 2);
+      expect(seen.some((s) => s.stance === 'grounded' && s.y < 100), String(x)).toBe(false);
+      expect(seen.at(-1), String(x)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('c0') });
+    }
+  });
+
+  it('底部的 Cookie 条、条里的按钮，后面有正文：站在条的上沿上，不蹦到一两百像素外的正文里', () => {
+    const cookie = platform('cookie', { x: 0, y: 720, width: 1280, height: 80 }, { semantic: 'text', isFixed: true, framed: true });
+    const ok = platform('ok', { x: 233, y: 738, width: 85, height: 44 }, { semantic: 'control', isFixed: true, perch: 'never', framed: true });
+    const text = [560, 640, 700].map((y, i) => platform(`t${String(i)}`, { x: 96, y, width: 700, height: 20 }, { semantic: 'text', perch: 'never' }));
+    const card = platform('card', { x: 96, y: 540, width: 764, height: 250 });
+    const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, card, ...text, cookie, ok] }), ...bar('cookie', 720, 80) };
+    for (const feet of [712, 736]) {
+      const l = settled(byTail(), page);
+      setDown(l, page, 270, feet);
+      expect(watch(l, page, 1.5).at(-1), String(feet)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('cookie') });
+    }
+  });
+
+  it('从提示条的下沿挪到斜下方的一列：脚贴着哪条就站哪条，不弹回原来那条', () => {
+    const foot = platform('foot', { x: 28, y: 144, width: 1224, height: 1 }, { semantic: 'media' });
+    const col = platform('col', { x: 444, y: 172, width: 392, height: 560 });
+    const page = createSnapshot({ platforms: [ground, col], ledges: [foot] });
+    const l = settled(byTail(), page);
+    setDown(l, page, 300, 140);
+    expect(watch(l, page, 1).at(-1)?.anchorPlatformId).toBe(entityId('foot'));
+    // 再拎起来：脚垂下去一截，手反倒比拎起来时高
+    setDown(l, page, 700, 168);
+    expect(watch(l, page, 1).at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('col') });
+  });
+});
+
+describe('MotionLocomotion：放下、甩出去，去的是人眼里它该去的地方', () => {
+  const floor = platform('floor', { x: 0, y: 900, width: 1440, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+  const page = (...platforms: Platform[]): PageSnapshot => createSnapshot({ viewport: { width: 1440, height: 900 }, platforms: [floor, ...platforms] });
+  /** 书签精灵的身材：头上还别着一个回形针 */
+  const clipped = (seed = 1): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(seed), params: { climbViewportWalls: false }, paintBox: { above: 1.32, halfWidth: 0.58 } });
+  /** 拎起来，手停在 (x, y) */
+  const hold = (l: MotionLocomotion, snap: PageSnapshot, x: number, y: number): LocomotionSnapshot => {
+    const vp = viewportFor(snap);
+    l.spawn(snap, [], vp);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    l.beginDrag(720, 300);
+    let s = l.getState();
+    for (let i = 0; i <= 50; i++) {
+      const u = Math.min(1, i / 30);
+      l.moveDrag(720 + (x - 720) * u, 300 + (y - 300) * u, 0, 0);
+      s = l.step(1 / 60, snap, [], vp);
+    }
+    return s;
+  };
+  /** 头一回落了地、脚沉实了的样子 */
+  const lands = (seen: Frame[]): Frame | undefined => seen[seen.findIndex((s) => s.stance === 'grounded') + 6];
+  const wordy = { semantic: 'text', framed: true } as const;
+  const shown = platform('frame', { x: 40, y: 576, width: 1360, height: 604 });
+
+  it('卡片上沿顶着一行标题，手放在卡片里头：跳到它的上沿上，不从卡片前面穿过去掉出窗口', () => {
+    const snap = page(shown, platform('title', { x: 200, y: 655, width: 736, height: 36 }, { semantic: 'heading', perch: 'never' }), platform('picture', { x: 200, y: 724, width: 492, height: 363 }, wordy));
+    for (const y of [745, 760, 775]) {
+      const l = clipped();
+      hold(l, snap, 300, y);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, snap, 3);
+      expect(lands(seen), String(y)).toMatchObject({ anchorPlatformId: entityId('picture'), y: 724 });
+      expect(seen.some((s) => s.flung != null), String(y)).toBe(false);
+    }
+  });
+
+  it('放在页头下面的大标题上：落在标题下面那张卡片上，不穿过它掉到更下面去', () => {
+    const snap = {
+      ...page(
+        platform('title', { x: 100, y: 93, width: 612, height: 94 }, { semantic: 'heading', perch: 'never' }),
+        platform('yellow', { x: 100, y: 273, width: 606, height: 113 }, wordy),
+        platform('icon', { x: 127, y: 292, width: 108, height: 75 }, { semantic: 'media', framed: true, perch: 'never' }),
+        platform('right', { x: 734, y: 273, width: 606, height: 113 }, wordy),
+        platform('big', { x: 100, y: 419, width: 1240, height: 414 }, wordy),
+      ),
+      ledges: [platform('big:foot', { x: 100, y: 833, width: 1240, height: 0 }, { semantic: 'text', drawn: { sides: false, bottom: false } })],
+      occluders: [{ id: entityId('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1440, height: 68 }, zOrder: 9, alwaysFront: true, borderRadius: 0 }],
+    };
+    for (const y of [48, 59, 90]) {
+      const l = clipped();
+      hold(l, snap, 256, y);
+      l.releaseDrag(0, 0);
+      expect(lands(watch(l, snap, 3)), String(y)).toMatchObject({ anchorPlatformId: entityId('yellow'), y: 273 });
+    }
+  });
+
+  it('甩出窗口左边：回来站在窗口图的顶上，不横插在它的标题栏里', () => {
+    const snap = page(shown, platform('title', { x: 91, y: 89, width: 758, height: 420 }, { semantic: 'heading', perch: 'never' }), platform('bar:foot', { x: 43, y: 621, width: 1354, height: 1 }, { semantic: 'media', framed: true, drawn: { sides: false, bottom: false }, walkableSegments: [[43, 1397]] }));
+    for (let seed = 1; seed <= 6; seed++) {
+      const l = clipped(seed);
+      hold(l, snap, 495, 405);
+      l.releaseDrag(-2600, -260);
+      const seen = watch(l, snap, 14);
+      const back = seen.findIndex((s) => s.flung === 'back');
+      expect(back, String(seed)).toBeGreaterThan(0);
+      expect(lands(seen.slice(back)), String(seed)).toMatchObject({ anchorPlatformId: entityId('frame'), y: 576 });
+    }
+  });
+
+  it('拎到窗口左右边外面才松手：从那边出去，从同一边探头回来，不从另一头或底下冒出来', () => {
+    const snap = page(shown);
+    for (const [x, side] of [[-30, -1], [1470, 1]] as const) {
+      const l = clipped();
+      hold(l, snap, x, 500);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, snap, 14);
+      const peeks = seen.filter((s) => s.flung === 'peeking');
+      expect(peeks.length, String(x)).toBeGreaterThan(30);
+      const last = peeks.at(-1);
+      expect(side < 0 ? (last?.x ?? 0) < 60 : (last?.x ?? 0) > 1380, `${String(x)} ${String(last?.x)}`).toBe(true);
+      expect(last?.y ?? 0).toBeLessThan(700);
+      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('frame') });
+    }
+  });
+
+  it('从窗口底边探头：头上别着东西的多露一截，露得出整张脸，不只露个回形针', () => {
+    const snap = page(shown);
+    const feet = (l: MotionLocomotion): number => {
+      hold(l, snap, 700, 680);
+      l.releaseDrag(100, 2000);
+      return watch(l, snap, 14).filter((s) => s.flung === 'peeking').at(-1)?.y ?? NaN;
+    };
+    // 露出窗口的：从画出来的头顶到窗口底边
+    expect(900 - (feet(clipped()) - 72 * 1.32)).toBeGreaterThan(72 * 0.9);
+    expect(900 - (feet(official()) - 72)).toBeLessThan(72 * 0.7);
+  });
+
+  it('放在压着字、不能久待的地方：报得出还能待多久，一点点数下去；能久待的不报', () => {
+    const l = clipped();
+    const snap = page(shown, platform('title', { x: 200, y: 505, width: 900, height: 40 }, { semantic: 'heading', perch: 'never' }));
+    hold(l, snap, 600, 540);
+    l.releaseDrag(0, 0);
+    const seen = watch(l, snap, 40);
+    const on = seen.filter((s) => s.stance === 'grounded' && s.leavingInSec != null);
+    expect(on[0]?.leavingInSec ?? 0).toBeGreaterThan(2);
+    expect(on.every((s, i) => i === 0 || (s.leavingInSec ?? 0) <= (on[i - 1]?.leavingInSec ?? 0))).toBe(true);
+    const off = seen.findIndex((s) => s.stance === 'grounded' && s.leavingInSec == null && s.t > (on.at(-1)?.t ?? 0) + 3 && !s.inTransit);
+    expect(off).toBeGreaterThan(0);
   });
 });
 

@@ -1889,6 +1889,31 @@ describe('复杂拓扑（蓝图 4.2）', () => {
     await check();
   });
 
+  it('换了一页内容、滚动位置同时归零：已经拿走的那块不跟着滚，不往下一跳几百像素', async () => {
+    const list = (id: string): string => `<div id="${id}">${Array.from({ length: 12 }, (_, i) => `<div class="m" style="width:260px;height:60px;margin:0 0 90px;background:#fff;border:1px solid #ccc">${String(i)}</div>`).join('')}</div>`;
+    for (const inner of [true, false]) {
+      fixture(inner ? `<div id="pane" style="height:420px;overflow:auto">${list('one')}</div>` : `<div id="pane">${list('one')}</div>`);
+      const scroll = (top: number): void => (inner ? ($('#pane').scrollTop = top, undefined) : window.scrollTo(0, top));
+      r = rig();
+      await r.until((s) => s.platforms.length >= 4);
+      scroll(450);
+      await r.settle(300);
+      const on = $('#one .m:nth-child(5)');
+      const id = r.idOf(on);
+      const y = rectOf(on).y;
+      expect(Math.abs((r.platformOf(on)?.rect.y ?? 0) - y)).toBeLessThan(1);
+      $('#pane').innerHTML = list('two');
+      scroll(0);
+      for (let i = 0; i < 6; i++) {
+        await new Promise((done) => requestAnimationFrame(done));
+        const p = r.p.beginFrame(performance.now()).platforms.find((q) => q.id === id);
+        if (p && !on.isConnected) expect(Math.abs(p.rect.y - y), inner ? '内层滚动区' : '整页').toBeLessThan(1);
+      }
+      r.dispose();
+      cleanup();
+    }
+  });
+
   it('sticky：随父平移与触顶吸附两态都与真实几何一致', async () => {
     fixture(`
       <div id="sc" style="height:300px;width:500px;overflow:auto">

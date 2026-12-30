@@ -189,6 +189,8 @@ export class ModularPet implements PetModule {
   #sleptSec = 0;
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
+  /** 上一帧踩在哪块上、多高；那块多久没动过了 */
+  #foot: { readonly on: LocomotionSnapshot['anchorPlatformId']; readonly y: number; readonly carriedSec: number } | null = null;
   #lastMode: SafetyMode = 'normal';
   /** 要它捂眼、让路，访客打开了它的菜单：还在爬墙、半空中的一落到台面上就站住，不接着走到原来要去的地方 */
   #halt = false;
@@ -445,8 +447,8 @@ export class ModularPet implements PetModule {
     }
     if (this.#pose) {
       // 正要睡下时出了画面：大脑停着表等它回来，闭着眼的这一下也停着，不等真睡着就睁开了眼
-      // 坐着、读着被摸：大脑停着表，身子也停着，不摸着摸着就到点站了起来
-      const enjoying = this.#stroked > 0 && this.#pose.hold !== true && this.#pose.pose !== 'idle';
+      // 坐着、读着被摸：大脑停着表，身子也停着，不摸着摸着就到点站了起来。背过身去的不停，不拿背对着人让人摸
+      const enjoying = this.#stroked > 0 && this.#pose.hold !== true && this.#pose.pose !== 'idle' && this.#pose.pose !== 'turnAway';
       // 正转过身来：转好了才开始摆
       const turning = this.#pose.turning !== undefined && this.#pose.turning > 0 && (ls.inTransit || this.#afoot(ls));
       this.#pose.turning = turning ? (this.#pose.turning ?? 0) - dt : 0;
@@ -501,7 +503,11 @@ export class ModularPet implements PetModule {
 
     // 6. 帧率档与状态上报
     const active = this.#runner.active !== null;
-    const scrolling = snapshot.signals.msSinceScroll < SCROLL_SMOOTH_MS;
+    // 脚下那块自己在动（内层滚动区在滚、卡片正浮起来）也一样跟满帧，不隔几帧才挪一次，在卡片上一抖一抖
+    const foot = this.#foot;
+    const carried = ls.stance !== 'airborne' && foot?.on === ls.anchorPlatformId && Math.abs(ls.y - foot.y) > 0.5;
+    this.#foot = { on: ls.anchorPlatformId, y: ls.y, carriedSec: carried ? 0 : (foot?.carriedSec ?? Infinity) + dt };
+    const scrolling = snapshot.signals.msSinceScroll < SCROLL_SMOOTH_MS || this.#foot.carriedSec * 1000 < SCROLL_SMOOTH_MS;
     const napping = this.#pose?.nap === true && (ls.lying ?? true);
     const rate = active || scrolling ? 'active' : this.#lying || napping ? 'sleep' : ls.stance === 'grounded' && Math.abs(ls.vx) < 1 && !ls.inTransit ? 'idle' : 'active';
     if (rate !== this.#lastFrameRate) {

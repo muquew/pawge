@@ -237,10 +237,15 @@ export function recomputeClip(s: Scroller): void {
   for (const c of s.children) recomputeClip(c);
 }
 
-/** 沿滚动树把位移传播到子树内全部非 fixed 的实体与子容器（O(k)，蓝图 4.2 第 1 条） */
+/** 元素已经离开页面，记录还没来得及清 */
+export function left(e: Entity): boolean {
+  return e.ref.deref()?.isConnected !== true;
+}
+
+/** 沿滚动树把位移传播到子树内全部非 fixed、还在页面上的实体与子容器（O(k)，蓝图 4.2 第 1 条） */
 export function translateSubtree(s: Scroller, dx: number, dy: number): void {
   for (const e of s.entities) {
-    if (e.fixed) continue;
+    if (e.fixed || left(e)) continue;
     e.layout.x -= dx;
     e.layout.y -= dy;
   }

@@ -248,12 +248,13 @@ export function isBox(q: Platform): boolean {
 }
 
 /**
- * 看得见上沿、人觉得站得住的东西：卡片、图片，也算有底色或描边的按钮、标签页、标题条。
+ * 看得见上沿、人觉得站得住的东西：卡片、图片，也算有底色或描边的按钮、标签页、标题条，还有钉在窗口上的条。
  * “身子别挡着它”（isWords）和“能不能站在它上面”是两回事：按钮上的字不能挡，站在按钮的上沿上一个字也没挡。
  * 光是一行字的（没有外框的链接、标题）看不见上沿，不算
  */
 export function hasLedge(q: Platform): boolean {
-  return isBox(q) || (isWords(q) && q.framed === true && q.rect.height > HAIRLINE_PX);
+  // 钉在窗口上的条（底部的 Cookie 条、标签栏）身子伸到它前面不算“插在卡片里”（isBox 不收），上沿照样看得见
+  return isBox(q) || (q.rect.height > HAIRLINE_PX && (isWords(q) ? q.framed === true : q.isFixed && q.semantic !== 'edge' && q.perch !== 'never'));
 }
 
 /** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */

@@ -305,13 +305,90 @@ describe('只有访客放才站的上沿（PageSnapshot.ledges）', () => {
     await r.until(() => ledge('card') === undefined, 6000);
   });
 
-  it('密密麻麻几百个小标签：最多给 MAX_LEDGES 处，画面里的先给；机器慢也核对得完', async () => {
+  it('密密麻麻几百个小标签：画面里的一个不少，画面外的最多给 MAX_LEDGES 处；机器慢也核对得完', async () => {
     fixture(`<div style="display:flex;flex-wrap:wrap;gap:12px;padding:12px">${Array.from({ length: 700 }, () => '<b class="tag" style="width:44px;height:22px;background:#cbd5e1"></b>').join('')}</div>`);
     r = rig(undefined, 3);
-    await r.until((s) => (s.ledges?.length ?? 0) >= MAX_LEDGES, 15000);
-    await r.settle(300);
-    const all = r.p.getSnapshot().ledges ?? [];
-    expect(all.length).toBe(MAX_LEDGES);
-    for (const q of all) expect(q.rect.y).toBeLessThan(window.innerHeight);
+    const on = (): Element[] => [...document.querySelectorAll('.tag')].filter((el) => rectOf(el).y >= 2 && rectOf(el).y < window.innerHeight - 2);
+    const missing = (): number => {
+      const have = new Set(r?.p.getSnapshot().ledges?.filter((q) => q.walkableSegments.length > 0).map((q) => q.id));
+      return on().filter((el) => !have.has(r?.idOf(el) ?? ('' as Ledge['id']))).length;
+    };
+    expect(on().length).toBeGreaterThan(MAX_LEDGES * 1.5);
+    await r.until(() => missing() === 0, 15000);
+    // 滑下去一截，刚才看过的有十二排滑出了画面（滑动的这一帧就看：测试页在 iframe 里，浏览器下一帧就说画面外的不在附近了）
+    const seen = on();
+    window.scrollTo(0, 420);
+    window.dispatchEvent(new Event('scroll'));
+    const now = r.p.beginFrame(performance.now()).ledges ?? [];
+    const away = now.filter((q) => q.rect.y + q.rect.height <= 0);
+    expect(seen.filter((el) => rectOf(el).y + rectOf(el).height <= 0).length).toBeGreaterThan(MAX_LEDGES);
+    expect(away.length).toBe(MAX_LEDGES);
+    expect(now.length - away.length).toBe(seen.filter((el) => rectOf(el).y + rectOf(el).height > 0).length);
+    expect(Math.min(...away.map((q) => -q.rect.y))).toBeLessThan(40); // 离得近的留着
+    await r.until(() => missing() === 0, 15000);
+  }, 40000);
+
+  it('网页每帧都在 <html> 上写样式（跟着指针走的光晕、滚动进度），机器又慢：反复重扫，按钮一个也不丢', async () => {
+    fixture(`<div style="display:flex;flex-wrap:wrap;gap:22px;padding:20px">${Array.from({ length: 40 }, () => '<button class="mini" style="width:44px;height:28px;border:0;background:#1f6feb"></button>').join('')}</div>${'<p style="margin:4px 20px">some <b>words</b> in a <a href="#x">line</a></p>'.repeat(200)}`);
+    r = rig(undefined, 4);
+    const count = (): number => r?.p.getSnapshot().ledges?.length ?? 0;
+    await r.until(() => count() === 40, 8000);
+    let least = 40;
+    try {
+      for (let i = 0; i < 200; i++) {
+        document.documentElement.style.setProperty('--glow', `${String(i)}px`);
+        await r.settle(16);
+        least = Math.min(least, count());
+      }
+    } finally {
+      document.documentElement.style.removeProperty('--glow');
+    }
+    expect(least).toBe(40);
+    await r.settle(600);
+    expect(count()).toBe(40);
+  }, 30000);
+
+  it.each([1, 4])('框架把表单、工具条、页头原地重画：还是同一个 id，一帧都不会没法站（机器慢 %i 倍）', async (slow) => {
+    const draw = (n: number): string => `
+      <header id="head" style="position:fixed;left:0;right:0;top:0;height:56px;background:#24292f;color:#fff">${String(n)}</header>
+      <input id="field" style="display:block;margin:100px 20px 20px;width:200px;height:36px">
+      <button id="mini" style="display:block;margin:20px;width:44px;height:30px;border:0;background:#1f6feb;color:#fff;overflow:hidden;white-space:nowrap"><span>Go ${String(n)}</span></button>
+      <span id="chip" style="display:block;margin:20px;width:40px;height:20px;border-radius:10px;background:#cf222e;color:#fff;font-size:12px">New</span>
+      <img id="photo" src="${PHOTO}" style="display:block;margin:20px;width:120px;height:60px">`;
+    const names = ['field', 'mini', 'chip', 'photo'];
+    fixture(`<div id="form">${draw(0)}</div>`);
+    r = rig(undefined, slow);
+    await r.until(() => names.every((id) => width(ledge(id)) > 0) && width(ledge('head', true)) > 0, 8000);
+    const ids = [...names.map((id) => ledge(id)?.id), ledge('head', true)?.id];
+    const lost = new Set<string>();
+    for (let n = 1; n <= 3; n++) {
+      $('#form').innerHTML = draw(n);
+      for (let i = 0; i < 40; i++) {
+        const s = await r.settle(16);
+        for (const [k, id] of ids.entries()) if ((s.ledges?.find((q) => q.id === id)?.walkableSegments.length ?? 0) === 0) lost.add(`${String(n)}:${names[k] ?? 'head'}`);
+      }
+    }
+    expect([...lost]).toEqual([]);
+    expect([...names.map((id) => ledge(id)?.id), ledge('head', true)?.id]).toEqual(ids);
+    // 同一个元素只有一个 id：回避区、裁剪容器里的也是它
+    const s = r.p.getSnapshot();
+    expect(s.avoidZones.filter((z) => z.reason === 'input').map((z) => z.id)).toEqual([r.idOf($('#field'))]);
+    for (const c of s.scrollContainers) expect(r.ids.get(c.id)?.isConnected, c.id).toBe(true);
+    // 真拿走了就没有了
+    $('#form').innerHTML = '';
+    await r.until((x) => x.ledges === undefined);
+  }, 30000);
+
+  it('一排小标签一起滑到吸顶页头后面：每一个都还在，只是没有能站的一截', async () => {
+    fixture(`
+      <header style="position:sticky;top:0;height:60px;background:#fff;border-bottom:1px solid #ccc;z-index:5">Site</header>
+      <div style="display:flex;gap:20px;margin:300px 20px 0">${['a', 'b', 'c'].map((id) => `<b id="${id}" style="width:44px;height:22px;background:#cbd5e1"></b>`).join('')}</div><div style="height:2000px"></div>`);
+    r = rig();
+    const all = (n: number): boolean => ['a', 'b', 'c'].every((id) => ledge(id)?.walkableSegments.length === n);
+    await r.until(() => all(1));
+    window.scrollTo(0, rectOf($('#a')).y - 30);
+    await r.until(() => all(0));
+    await r.settle(800);
+    expect(all(0)).toBe(true);
   });
 });

@@ -137,9 +137,11 @@ export const LEDGE_LINE_MIN_HEIGHT = 2;
 export const LEDGE_EMBED_MIN_PX = 48;
 /** 占了窗口这么大一片的输入区是整个编辑器，不是一个框 */
 export const LEDGE_EDITOR_MAX_AREA = 0.5;
-/** 快照里最多给这么多处，离画面近的先给；扫描时多记一倍，超出的只记画面里看得见的 */
+/** 快照里画面外的最多给这么多处，离画面近的先给。画面里看得见的都给：访客放在哪一个上都该接得住 */
 export const MAX_LEDGES = 80;
 /** 通栏的条、顶边离页面（窗口）顶不到这么高的条：宠物在它上沿站不直，能站的是它的下沿（页头） */
 export const BAR_HEADROOM_PX = 96;
-/** 换页的几个信号隔这么久以内算同一次：地址先变、内容过一会儿才换上来（反过来也一样） */
+/** 换页的几个信号隔这么久以内算同一次：内容先换上来、地址随后才变，或者地址变了紧接着又改写一回 */
 export const ROUTE_MERGE_MS = 1500;
+/** 地址变了以后这么久以内换上来的内容，换几回都是那一次的（先摆个占位的骨架，数据到了再换成真的） */
+export const ROUTE_CONTENT_MS = 5000;

@@ -83,6 +83,13 @@ const SHIFT_EPS_PX = 0.5;
 const CROSSING_MIN_PX = 8;
 const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
 
+const MAIN = 'main, [role="main"]';
+
+/** 拿走的这一块就是主内容，或者里面装着它 */
+function holdsMain(n: Node): boolean {
+  return n instanceof Element && (n.matches(MAIN) || n.querySelector(MAIN) !== null);
+}
+
 function percentile(sorted: ReadonlyArray<number>, p: number): number {
   if (sorted.length === 0) return 0;
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
@@ -473,19 +480,27 @@ export class DomPerception implements PerceptionController {
   #onMutations(records: MutationRecord[]): void {
     const now = this.#now();
     this.#countStorm(records.length, now);
+    let swapped = false;
+    let lostMain = false;
     for (const r of records) {
       const target = r.target instanceof Element ? r.target : r.target.parentElement;
       if (!target) continue;
       if (r.type === 'attributes' && r.attributeName?.startsWith('data-pawge-') === true && !KNOWN_PAWGE_ATTRS.has(r.attributeName)) continue;
       if (r.type === 'childList') {
-        this.#detectRouteSwap(target, r);
+        swapped ||= this.#swapsMain(target, r);
         if (r.removedNodes.length > 0) {
+          lostMain ||= [...r.removedNodes].some(holdsMain);
           if (!this.#needsSweep) this.#removedAt = now;
           this.#needsSweep = true;
         }
       }
       this.#pageStateDirty = true;
       this.#dirtyRoots.add(target);
+    }
+    // 主内容换掉了就是切页（蓝图 4.2 第 5 条），不读取任何 URL。地址算过这一次的不再多算，换上来的内容照样从头看
+    if (swapped || (lostMain && this.#mainReplaced(records)) || (this.#needsSweep && this.#signals.renamed && this.#mostGone())) {
+      this.#signals.noteSwap();
+      this.#readAnew();
     }
     if (this.#dirtyRoots.size > 64) {
       this.#dirtyRoots.clear();
@@ -494,17 +509,35 @@ export class DomPerception implements PerceptionController {
     this.#idle.schedule();
   }
 
-
-  /** 主 landmark 容器大面积节点更替视为切页（蓝图 4.2 第 5 条），不读取任何 URL。地址刚算过这一次换页时不再多算，换上来的内容照样从头看 */
-  #detectRouteSwap(target: Element, r: MutationRecord): void {
-    const isMain = target.tagName === 'MAIN' || target.getAttribute('role') === 'main' || target === this.#win.document.body;
-    if (!isMain) return;
+  /** 主 landmark 容器里大面积节点更替，或者 body 里的它自己被拿走 */
+  #swapsMain(target: Element, r: MutationRecord): boolean {
+    const isMain = target.matches(MAIN) || target === this.#win.document.body;
+    if (!isMain) return false;
     const changed = r.addedNodes.length + r.removedNodes.length;
-    const removedMain = [...r.removedNodes].some((n) => n instanceof Element && (n.tagName === 'MAIN' || n.getAttribute('role') === 'main'));
-    if (removedMain || (target.tagName !== 'BODY' && changed >= Math.max(4, target.childElementCount))) {
-      this.#signals.noteSwap();
-      this.#readAnew();
+    const removedMain = [...r.removedNodes].some((n) => n instanceof Element && n.matches(MAIN));
+    return removedMain || (target.tagName !== 'BODY' && changed >= Math.max(4, target.childElementCount));
+  }
+
+  /**
+   * 应用装在一层外壳里（`<div id="root">`）时，主内容连着外壳一起拿走、另换一份上来。
+   * 页面里原来那个主内容还在的不算：关掉的是一个自己也写着 main 的预览窗、弹窗
+   */
+  #mainReplaced(records: ReadonlyArray<MutationRecord>): boolean {
+    const main = this.#win.document.querySelector(MAIN);
+    return main === null || records.some((r) => [...r.addedNodes].some((n) => n.contains(main)));
+  }
+
+  /** 眼前认得的东西一大半都从页面里拿走了：没写 main 的应用换了一页。只在路径刚原地改写过时才问（SignalTracker.renamed） */
+  #mostGone(): boolean {
+    const height = this.#snapshot?.viewport.height ?? 0; // 用上一帧量到的：这会儿问窗口多高，浏览器得先把改过的版面算完
+    let seen = 0;
+    let gone = 0;
+    for (const e of this.#entities.values()) {
+      if (e.foot || e.fixed || e.layout.y >= height || e.layout.y + e.layout.height <= 0) continue;
+      seen++;
+      if (e.ref.deref()?.isConnected !== true) gone++;
     }
+    return gone * 2 > seen;
   }
 
   #countStorm(n: number, now: number): void {
@@ -947,7 +980,7 @@ export class DomPerception implements PerceptionController {
       for (const [id, e] of this.#entities) {
         if (e.seenPass >= this.#scanner.pass || this.#leases.isFrozen(id)) continue;
         // 不再是台面、留白区了，上沿访客还看得见：只留下那一份
-        if (e.ledge && e.ledge.seenPass >= this.#scanner.pass) Object.assign(e, { platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, ledgeOnly: true, seenPass: this.#scanner.pass, dirty: true });
+        if (e.ledge && e.ledge.seenPass >= this.#scanner.pass) Object.assign(e, JUST_LEDGE, { seenPass: this.#scanner.pass, dirty: true });
         else this.#evict(e);
       }
       this.#refreshPageState();
@@ -958,8 +991,11 @@ export class DomPerception implements PerceptionController {
       this.#needsSweep = false;
       for (const e of this.#entities.values()) {
         if (e.ref.deref()?.isConnected === true) continue;
-        if (replacing && e.edges !== null) this.#needsSweep = true;
-        else this.#evict(e);
+        if (replacing && (e.edges !== null || holds(e))) {
+          this.#needsSweep = true;
+          // 输入框、小按钮留着的只是访客放宠物的那道上沿，别的（回避区、字）照旧马上撤
+          if (e.edges === null) Object.assign(e, JUST_LEDGE);
+        } else this.#evict(e);
       }
       for (const s of this.#scrollers.values()) {
         if (s.ref.deref()?.isConnected === true) continue;
@@ -993,15 +1029,26 @@ export class DomPerception implements PerceptionController {
 
   /**
    * 拿走的元素原地换上了一个一模一样的（框架把列表整批重画）：当成还是它。id 跟着过去，站在上面、正往那儿走的宠物
-   * 什么都不用变；核对过的边也先照用，随后再抽查。从头核对要好几百毫秒，那会儿它还不算台面，宠物就掉下去了
+   * 什么都不用变；核对过的边也先照用，随后再抽查。从头核对要好几百毫秒，那会儿它还不算台面，宠物就掉下去了。
+   * 访客放宠物上去的输入框、小按钮（Entity.ledge）也一样
    */
   #handOver(gone: Entity): void {
-    if (gone.edges === null || gone.platform === null || this.#leases.isFrozen(gone.id)) return;
+    if (!isKnownPlatform(gone) && !holds(gone)) return;
+    if (this.#leases.isFrozen(gone.id)) return;
     const heir = this.#heirOf(gone);
     const el = heir?.ref.deref();
-    if (!el || this.#scrollerByElement.has(el)) return;
+    const box = el && this.#scrollerByElement.get(el);
+    if (!el || (box && !holds(gone))) return;
     const base = (gone.foot ? gone.id.slice(0, -FOOT_SUFFIX.length) : gone.id) as EntityId;
     this.#registrar.adopt(base, el);
+    // 输入框、字放不下就截断的小按钮，自己也是一层裁剪容器：那一份的 id 一起换，不然里面的东西还指着旧的
+    if (box) {
+      const old = this.#scrollers.get(base);
+      old?.parent?.children.delete(old);
+      this.#scrollers.delete(box.id);
+      box.id = base;
+      this.#scrollers.set(base, box);
+    }
     // 元素自己和它的下沿是两块，一起换
     for (const [next, id] of [[this.#byElement.get(el), base], [this.#feet.get(el), `${base}${FOOT_SUFFIX}` as EntityId]] as const) {
       const was = gone.id === id ? gone : this.#entities.get(id);
@@ -1014,7 +1061,14 @@ export class DomPerception implements PerceptionController {
       next.id = id;
       next.bornAt = gone.bornAt; // 有主了，不再顶替别的
       this.#entities.set(id, next);
-      if (!was || next.edges !== null || samePlace(was, next) < SAME_PLACE) continue;
+      if (!was || samePlace(was, next) < SAME_PLACE) continue;
+      if (next.ledge?.edges === null && was.ledge) {
+        next.ledge.edges = was.ledge.edges;
+        next.ledge.at = was.ledge.at;
+        next.ledge.progress.last = was.ledge.progress.last;
+        next.ledge.progress.turn = was.ledge.progress.turn;
+      }
+      if (next.edges !== null) continue;
       next.edges = was.edges;
       next.edgesAt = was.edgesAt;
       next.edgesProgress.last = was.edgesProgress.last;
@@ -1027,7 +1081,9 @@ export class DomPerception implements PerceptionController {
     let best: Entity | null = null;
     let most = SAME_PLACE;
     for (const e of this.#entities.values()) {
-      if (e.bornAt < this.#removedAt || e.foot !== gone.foot || e.platform?.semantic !== gone.platform?.semantic || e.platform?.boxed !== gone.platform?.boxed) continue;
+      if (e.bornAt < this.#removedAt || e.foot !== gone.foot) continue;
+      const [a, b] = isKnownPlatform(gone) ? [gone.platform, e.platform] : [gone.ledge, e.ledge];
+      if (a?.semantic !== b?.semantic || a?.boxed !== b?.boxed) continue;
       const share = samePlace(gone, e);
       if (share < most || (share === most && best) || e.ref.deref()?.isConnected !== true) continue;
       best = e;
@@ -1283,8 +1339,8 @@ export class DomPerception implements PerceptionController {
       const top = walkableSegments(visible, e.layout, clip, 0, arcInset(e.ledge.borderRadius));
       let segs = visibleSegments(top, e.ledge.edges, e.layout.x);
       if (top.length > 0 && segs.length === 0) continue;
-      if (!e.fixed) segs = uncovered(segs, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)));
-      held.push({ e, ledge: e.ledge, rect: visible, segs });
+      if (!e.fixed && covers.length > 0) segs = uncovered(segs, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)));
+      held.push({ e, ledge: e.ledge, rect: visible, segs, order: held.length });
     }
     // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
     for (const [i, p] of platforms.entries()) {
@@ -1296,7 +1352,7 @@ export class DomPerception implements PerceptionController {
       }
       if (segs !== p.walkableSegments) platforms[i] = { ...p, walkableSegments: segs };
     }
-    const ledges = this.#ledgesOf(held, platforms, vp.height);
+    const ledges = this.#ledgesOf(held, platforms, vp);
     platforms.push({
       id: GROUND,
       scrollParentId: null,
@@ -1338,33 +1394,29 @@ export class DomPerception implements PerceptionController {
   }
 
   /**
-   * 快照里的 ledges：离画面近的先给，最多 MAX_LEDGES 处。和台面、和别的 ledge 是同一道边的不重复给
+   * 快照里的 ledges：画面里的都给，画面外的离得近的先给、最多 MAX_LEDGES 处。和台面、和别的 ledge 是同一道边的不重复给
    * （外框里的输入框、按钮：外框的上沿已经能站）。上沿滑到吸顶页头后面、被外层裁掉的，和台面一样还留着、一截能站的都没有：
    * 站在上面的宠物跟着一起滑进去，不当成脚下的东西没了
    */
-  #ledgesOf(held: ReadonlyArray<Held>, platforms: ReadonlyArray<Platform>, height: number): Platform[] {
-    if (held.length === 0) return [];
-    const away = ({ rect }: Held): number => Math.max(0, rect.y - height, -rect.y);
-    const near = held.length > MAX_LEDGES ? new Set([...held].sort((a, b) => away(a) - away(b)).slice(0, MAX_LEDGES)) : null;
-    const kept = near ? held.filter((h) => near.has(h)) : held;
-    // 上沿看得见的台面（这会儿整条滑到页头后面的也算）
-    const solid = platforms.flatMap((p) => {
-      const e = this.#entities.get(p.id);
-      return e && (p.walkableSegments.length > 0 || (e.edges?.top.length ?? 0) > 0) ? [{ e, rect: p.rect, segs: p.walkableSegments }] : [];
-    });
-    return kept.flatMap((h, i) => {
-      // 两处 ledge 挨着：留宽的那一道；一样宽的留先登记的（外层）
-      const wider = kept.filter((q, j) => q.rect.width > h.rect.width || (q.rect.width === h.rect.width && j < i));
-      const same = [...solid, ...wider].filter((q) => q.e !== h.e && sameEdge(q, h));
-      let segs = h.segs;
-      for (const q of same) {
-        // 整条都在那一块里面的不剩零头：外框圆角让开的那几像素不是另一处能站的
-        if (spans(q.rect, h.rect)) return [];
-        for (const [a, b] of q.segs) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
-      }
-      if (segs.length === 0 && same.length > 0) return [];
+  #ledgesOf(held: ReadonlyArray<Held>, platforms: ReadonlyArray<Platform>, vp: { readonly width: number; readonly height: number }): Platform[] {
+    const out: Platform[] = [];
+    if (held.length === 0) return out;
+    const kept = nearest(held, vp);
+    // 页面一滚这里每帧都要重来：按上沿的高低分成一排一排，每一处只和自己这一排、上下两排的比，不拿它和整页的台面一个个比
+    const rows = new Map<number, Edge[]>();
+    for (const h of kept) for (let i = rowOf(h.rect) - 1; i <= rowOf(h.rect) + 1; i++) if (!rows.has(i)) rows.set(i, []);
+    for (const h of kept) rows.get(rowOf(h.rect))?.push(h);
+    for (const p of platforms) {
+      const row = rows.get(rowOf(p.rect));
+      const e = row && this.#entities.get(p.id);
+      // 上沿看得见的台面（这会儿整条滑到页头后面的也算）
+      if (e && (p.walkableSegments.length > 0 || (e.edges?.top.length ?? 0) > 0)) row.push({ e, ledge: null, rect: p.rect, segs: p.walkableSegments, order: 0 });
+    }
+    for (const h of kept) {
+      const segs = ownPart(h, rows);
+      if (!segs) continue;
       const { semantic, material, materialSource, surfaceColor, borderRadius } = h.ledge;
-      return [{
+      out.push({
         id: h.e.id,
         scrollParentId: h.e.scrollParent?.id ?? null,
         rect: h.rect,
@@ -1375,12 +1427,13 @@ export class DomPerception implements PerceptionController {
         framed: true,
         ...(h.e.foot ? { drawn: { sides: false, bottom: false } } : {}),
         isFixed: h.e.fixed,
-        perch: 'normal' as const,
+        perch: 'normal',
         effectOffset: null,
         hostCue: null,
         domCapabilities: NOTHING_TO_DO,
-      }];
-    });
+      });
+    }
+    return out;
   }
 
   /** 焦点所在的输入类回避区：沿祖先链（穿透 Shadow 宿主）比对已登记实体，O(深度)，不读布局 */
@@ -1441,13 +1494,30 @@ function hasEdges(e: Entity): boolean {
   return (e.platform !== null && e.platform.ink === null) || (e.occluder !== null && !e.occluder.alwaysFront);
 }
 
-/** 快照里的一处 ledge：是谁、看得见的框、上沿看得见的几段 */
-interface Held {
+/** 核对过边的台面 */
+function isKnownPlatform(e: Entity): boolean {
+  return e.platform !== null && e.edges !== null;
+}
+
+/** 核对过、访客放得住宠物的上沿 */
+function holds(e: Entity): boolean {
+  return (e.ledge?.edges?.length ?? 0) > 0;
+}
+
+/** 别的都撤掉，只留下 ledge 那一份 */
+const JUST_LEDGE = Object.freeze({ platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, ledgeOnly: true }) satisfies Partial<Entity>;
+
+/** 看得见的一道上沿：是谁的、是不是只有访客放才站的（null 就是台面）、看得见的框、能站的几段、第几个登记的 */
+interface Edge {
   readonly e: Entity;
-  readonly ledge: Ledge;
+  readonly ledge: Ledge | null;
   readonly rect: Rect2D;
   readonly segs: Platform['walkableSegments'];
+  readonly order: number;
 }
+
+/** 要给出去的一处 ledge */
+type Held = Edge & { readonly ledge: Ledge };
 
 /** ledge 上没有哪一样能拿来演 */
 const NOTHING_TO_DO: Platform['domCapabilities'] = Object.freeze({ canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null });
@@ -1481,12 +1551,46 @@ const NESTED_LEDGE_PX = 8;
  * ledge `q` 的上沿和 `p` 的是不是一回事：就在一条线上；或者 `q` 套在 `p` 里面、紧挨着它的上沿；
  * `q` 是条的下沿时，紧接在下面的那一块的上沿也算。一个钉在窗口上、一个跟着页面滚的只是正好路过
  */
-function sameEdge(p: Pick<Held, 'e' | 'rect'>, q: Pick<Held, 'e' | 'rect'>): boolean {
-  if (isPinned(p.e) !== isPinned(q.e)) return false;
+function sameEdge(p: Edge, q: Edge): boolean {
   const below = q.rect.y - p.rect.y;
-  if (Math.abs(below) < SAME_EDGE_PX) return true;
-  if (q.e.foot) return Math.abs(below) < NESTED_TOP_SNAP_PX;
+  if (Math.abs(below) >= NESTED_TOP_SNAP_PX || q.rect.x >= p.rect.x + p.rect.width || p.rect.x >= q.rect.x + q.rect.width || isPinned(p.e) !== isPinned(q.e)) return false;
+  if (q.e.foot || Math.abs(below) < SAME_EDGE_PX) return true;
   return below > 0 && below < NESTED_LEDGE_PX && p.rect.y + p.rect.height > q.rect.y && spans(p.rect, q.rect);
+}
+
+/** 上沿在第几排（见 #ledgesOf）：一排的高就是同一道边最多差的那么多，再远的不用比 */
+function rowOf(rect: Rect2D): number {
+  return Math.floor(rect.y / NESTED_TOP_SNAP_PX);
+}
+
+/** 两处挨着时这道边归 `q`：台面在先；都是 ledge 的归宽的那一处，一样宽的归先登记的（外层） */
+function outranks(q: Edge, h: Held): boolean {
+  return q.ledge === null || q.rect.width > h.rect.width || (q.rect.width === h.rect.width && q.order < h.order);
+}
+
+/** 除去和别的台面、别的 ledge 共用的，剩下归它自己的几截；整道边都归别人的返回 null */
+function ownPart(h: Held, rows: ReadonlyMap<number, ReadonlyArray<Edge>>): Platform['walkableSegments'] | null {
+  let segs = h.segs;
+  const row = rowOf(h.rect);
+  for (let i = row - 1; i <= row + 1; i++) {
+    for (const q of rows.get(i) ?? []) {
+      if (q === h || !sameEdge(q, h) || !outranks(q, h)) continue;
+      // 整条都在那一块里面的不剩零头：外框圆角让开的那几像素不是另一处能站的
+      if (spans(q.rect, h.rect)) return null;
+      for (const [a, b] of q.segs) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
+    }
+  }
+  return segs.length === 0 && h.segs.length > 0 ? null : segs;
+}
+
+/** 画面里的全留下；画面外的只留离得近的 MAX_LEDGES 处（宠物站着的那一处滑出去一点，不能当成没了） */
+function nearest(held: ReadonlyArray<Held>, vp: { readonly width: number; readonly height: number }): ReadonlyArray<Held> {
+  if (held.length <= MAX_LEDGES) return held;
+  const away = ({ rect: r }: Held): number => Math.max(0, r.y - vp.height, -r.y - r.height, r.x - vp.width, -r.x - r.width);
+  const off = held.filter((h) => away(h) > 0);
+  if (off.length <= MAX_LEDGES) return held;
+  const drop = new Set(off.sort((a, b) => away(a) - away(b)).slice(MAX_LEDGES));
+  return held.filter((h) => !drop.has(h));
 }
 
 /** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */

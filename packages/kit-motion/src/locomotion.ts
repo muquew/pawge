@@ -2204,17 +2204,20 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 站着的、正往上落的那一样一直算台面。它自己挑地方、找路时一样也看不见，不会自己跑去站在输入框上
    */
   #withLedges(page: PageSnapshot): PageSnapshot {
-    // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算
-    const all = page.ledges?.filter((q) => !page.occluders.some((o) => o.alwaysFront && q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width));
+    const all = page.ledges;
     if (!all || all.length === 0) {
       this.#hopLedge = null;
       return page;
     }
+    // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算
+    const fronts = page.occluders.filter((o) => o.alwaysFront);
+    const usable = (q: Platform): boolean => !fronts.some((o) => q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width);
     const s = this.#cur;
     const to = this.#flight?.targetId ?? null;
     // 在上面原地蹦一下的，还落回它上面
     if (s.stance !== 'airborne' || to !== null) this.#hopLedge = s.anchor !== null && all.some((q) => q.id === s.anchor) ? s.anchor : null;
-    const ledges = this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => q.id === s.anchor || q.id === to || q.id === this.#bed?.id || q.id === this.#hopLedge);
+    // 一屏能有几百样：先挑出用得上的那一两样，再看是不是在页头底下
+    const ledges = (this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => q.id === s.anchor || q.id === to || q.id === this.#bed?.id || q.id === this.#hopLedge)).filter(usable);
     if (ledges.length === 0) return page;
     const was = this.#ledged;
     if (was === null || was.platforms !== page.platforms || was.ledges.length !== ledges.length || was.ledges.some((q, i) => q !== ledges[i])) {

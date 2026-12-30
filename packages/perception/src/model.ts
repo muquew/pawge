@@ -138,7 +138,8 @@ export interface OccluderInfo {
 
 /** 滚动或裁剪容器（overflow 非 visible）：构成滚动树（蓝图 4.2 第 1 条） */
 export interface Scroller {
-  readonly id: EntityId;
+  /** 顶替了被换掉的元素时跟着换（同 Entity.id） */
+  id: EntityId;
   readonly ref: WeakRef<Element>;
   readonly parent: Scroller | null;
   readonly fixed: boolean;

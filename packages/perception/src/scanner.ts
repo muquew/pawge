@@ -35,7 +35,6 @@ import {
   MARK_MAX_PX,
   MARK_MIN_PX,
   MAX_CANDIDATES,
-  MAX_LEDGES,
   MAX_ON_SCREEN_CANDIDATES,
   MIN_PLATFORM_HEIGHT,
   MIN_RULE_WIDTH,
@@ -756,7 +755,6 @@ export class Scanner {
   #pass = 0;
   #bareTextCount = 0;
   #markCount = 0;
-  #ledgeCount = 0;
   #pageBg: RGBA = [255, 255, 255, 255];
   readonly #styles = new WeakMap<Element, CSSStyleDeclaration>();
   /** 每个元素最近一次走到它是在哪一轮（整棵跳过的不算） */
@@ -800,7 +798,7 @@ export class Scanner {
     const doc = this.#win.document;
     this.#pass++;
     this.#measured = 0;
-    this.#bareTextCount = this.#markCount = this.#ledgeCount = 0;
+    this.#bareTextCount = this.#markCount = 0;
     this.#stack = [{ el: null, ctx: null, full: true }];
     this.#queued.clear();
     this.#fullDone = false;
@@ -812,7 +810,7 @@ export class Scanner {
   /** 只重扫某个子树（脏区），不开新的一轮。排在已经排着的后面，还没轮到的不重复排；first：插到最前，马上就扫 */
   enqueueSubtree(root: Element, first = false): void {
     if (!root.isConnected || this.#skipped(root) || (!first && this.#queued.has(root))) return;
-    if (this.#stack.length === 0) this.#bareTextCount = this.#markCount = this.#ledgeCount = 0;
+    if (this.#stack.length === 0) this.#bareTextCount = this.#markCount = 0;
     if (first) this.#stack.push({ el: root, ctx: null });
     else {
       this.#queued.add(root);
@@ -1179,14 +1177,14 @@ export class Scanner {
   /**
    * 这样东西的上沿访客看不看得见、大小够不够放一只宠物；够就记下（看不看得见进了画面再逐点核对，EdgeProbe.ledge）。
    * 自己画了框的：输入框、迷你按钮、小标签、很浅的卡片、角上的提示，矮的是一道线（进度条）；
-   * 没画框、画的东西就占满整个框的：照片、视频、嵌进来的页面
+   * 没画框、画的东西就占满整个框的：照片、视频、嵌进来的页面。
+   * 这里不限个数（一轮量多少个元素另有上限）：页面一直在变时同一批按钮会反复重扫，按个数发名额早晚发完，
+   * 站着宠物的那个也跟着没了。给多少处由快照决定（MAX_LEDGES）
    */
   #ledgeOf(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect, ctx: Ctx, vp: { readonly width: number; readonly height: number }, on: { readonly avoid: string | null; readonly boxed: boolean; readonly inline: boolean; readonly fixed: boolean }): LedgeLook | null {
     if (on.avoid !== null && on.avoid !== 'input' && on.avoid !== 'video') return null;
     const radius = borderRadius(style, r.width, r.height);
     if (r.width < LEDGE_MIN_WIDTH || r.height < LEDGE_LINE_MIN_HEIGHT || r.width - 2 * arcInset(radius) < MIN_SEGMENT_PX) return null;
-    const onScreen = r.bottom > 0 && r.top < vp.height && r.right > 0 && r.left < vp.width;
-    if (this.#ledgeCount >= (onScreen ? MAX_LEDGES * 2 : MAX_LEDGES)) return null;
     const low = r.height < LEDGE_MIN_HEIGHT;
     // 大多数元素什么也没画，先看一眼，不必细算
     const draws = on.boxed || background(style)[3] > 0 || hasVisualBox(style);
@@ -1202,7 +1200,6 @@ export class Scanner {
     if (on.avoid === 'input' && r.width * r.height > vp.width * vp.height * LEDGE_EDITOR_MAX_AREA) return null;
     // 折了行的行内标签，外框的上沿有一截是空的
     if (on.inline && el.getClientRects().length > 1) return null;
-    this.#ledgeCount++;
     const semantic = on.avoid === 'input' ? 'control' : media ? 'media' : semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     return { semantic, material: mat.material, materialSource: mat.source, surfaceColor: surfaceColorOf(el, (e) => this.#style(e), this.#pageBg), borderRadius: radius, boxed };

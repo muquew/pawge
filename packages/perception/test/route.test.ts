@@ -138,6 +138,61 @@ describe('换页看内容，不看地址里的零碎', () => {
     })).toBe(1);
   }, 20000);
 
+  it.runIf(known)('网慢：内容过两秒才换上来，还是那一次；紧接着的下一次跳转、退回去照样算', async () => {
+    await open();
+    expect(await counts(async () => {
+      window.history.pushState(null, '', '/pawge-a');
+      await r?.settle(1800);
+      swap();
+    })).toBe(1);
+    expect(await counts(async () => {
+      window.history.pushState(null, '', '/pawge-b');
+      await r?.settle(60);
+      swap(); // 先摆个占位的骨架
+      await r?.settle(1800);
+      swap(); // 数据到了
+    })).toBe(1);
+    expect(await counts(back)).toBe(1);
+  }, 20000);
+
+  it.runIf(known)('重定向：跳过去以后路径紧接着又改写一回，内容再晚些才来，只算一次', async () => {
+    await open();
+    expect(await counts(async () => {
+      window.history.pushState(null, '', '/pawge-a');
+      await r?.settle(60);
+      window.history.replaceState(null, '', '/pawge-a/overview');
+      await r?.settle(1800);
+      swap();
+    })).toBe(1);
+  }, 20000);
+
+  it.runIf(known).each([
+    ['主内容连着外壳一起换', 'main'],
+    ['没写 main', 'section'],
+  ])('应用装在一层外壳里，登录后原地换到另一页（replace），%s：算一次；马上又点开一页，也算', async (_, tag) => {
+    const shell = (): string => `<div class="shell"><${tag}>${cards(5).map((c) => c.outerHTML).join('')}</${tag}></div>`;
+    fixture(`<div id="root">${shell()}</div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 4);
+    expect(await counts(async () => {
+      window.history.replaceState(null, '', '/pawge-home');
+      await r?.settle(60);
+      $('#root').innerHTML = shell();
+    })).toBe(1);
+    expect(await counts(() => {
+      window.history.pushState(null, '', '/pawge-next');
+    })).toBe(1);
+  });
+
+  it('关掉一个自己也写着 main 的预览窗：页面原来的主内容还在，不是换页', async () => {
+    await open();
+    $('#fixture').insertAdjacentHTML('beforeend', `<div id="preview"><div><main><div style="${CARD}">letter</div></main></div></div>`);
+    await r?.settle(200);
+    expect(await counts(() => {
+      $('#preview').remove();
+    })).toBe(0);
+  });
+
   it('没有 Navigation API 的浏览器：页内跳转一次也不算，退回另一个路径只算一次；网页悄悄推入、改写过地址也不误报', async () => {
     await without(async () => {
       await open();
@@ -154,6 +209,12 @@ describe('换页看内容，不看地址里的零碎', () => {
         window.location.hash = '#/inbox';
       })).toBe(1);
       expect(await counts(back)).toBe(1);
+      // 刚退回来就点开另一页：推入没有事件，靠换上来的内容认
+      await r?.settle(1600);
+      expect(await counts(() => {
+        window.history.pushState(null, '', '/pawge-b');
+        swap();
+      })).toBe(1);
     });
-  });
+  }, 20000);
 });

@@ -96,8 +96,8 @@ const COME_PEER_GAP_PX = 72;
 /** 叫过来了先陪这么几秒，不转身就去忙自己的（大脑的走动、技能、睡觉都先放一放）；路上最多等它这么久 */
 const COME_STAY_SEC = 5;
 const COME_WAIT_SEC = 12;
-/** 只挪这么一点（以身高计）的散步不值得起身：坐着的接着坐着 */
-const WORTH_A_WALK = 0.35;
+/** 只挪这么一点（以身高计）的散步不值得走：坐着的接着坐着，站着的不挪两步就停 */
+const WORTH_A_WALK = 0.9;
 /** 冲着谁挥手、欢呼：背对着它的先迈这么一小步转过身来（CSS px，按宠物大小放大）；就在正上方、正下方（以身高计）的不用转 */
 const GREETING_POSES: ReadonlySet<string> = new Set(['wave', 'cheer']);
 const TURN_STEP_PX = 14;
@@ -380,7 +380,7 @@ export class ModularPet implements PetModule {
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
     // 访客挑着地方，网页滚开把它带出了画：让它照常回来，进了画面再站定
     const waits = choosing && this.#inView(viewport.visible);
-    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || waits ? 'busy' : 'free');
+    this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || waits || this.#unfinished() ? 'busy' : 'free');
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
     if (this.#dazed > 0) this.#dazed = mind.expression === 'dizzy' || this.#dazed === DAZED_MAX_SEC ? Math.max(0, this.#dazed - dt) : 0;
@@ -1024,7 +1024,7 @@ export class ModularPet implements PetModule {
         const seg = anchor === null ? undefined : snapshot.platforms.find((p) => p.id === anchor)?.walkableSegments[0];
         if (!seg) return false;
         const x = seg[0] + (seg[1] - seg[0]) * decision.offsetRatio;
-        if (this.#pose !== null && Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
+        if (Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
         return this.#loco.moveToPoint(x, { speed: decision.speed });
       }
       case 'peek':
@@ -1108,7 +1108,7 @@ export class ModularPet implements PetModule {
     if (this.#loco.enterFromEdge) this.#loco.enterFromEdge(h.enterEdge, h.yRatio, h.vxSign, snap, world.getPeers(), world.viewport);
     else this.#loco.spawn(snap, world.getPeers(), world.viewport);
     this.#ls = this.#loco.getState();
-    if (h.liveDrives) this.#mind.adoptLiveDrives?.(h.liveDrives);
+    if (h.liveDrives) this.#mind.adoptLiveDrives?.(h.liveDrives, h.annoyance);
     this.#pose = h.expression !== undefined ? { pose: 'idle', expression: h.expression, remaining: 1.5 } : null;
     this.#intent = 'roam';
     return true;

@@ -240,7 +240,7 @@ export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, h
 const WINDOW_SIDE_ROOM = 1.35;
 
 /** 细细一道线（分隔线、表格和列表一行行之间的线）：能站，从身子后面穿过去也不碍事，和站在横格纸前面一样 */
-const HAIRLINE_PX = 3;
+export const HAIRLINE_PX = 3;
 
 /** 有外框的东西（卡片、图片、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
 export function isBox(q: Platform): boolean {

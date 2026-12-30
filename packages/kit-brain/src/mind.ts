@@ -552,11 +552,16 @@ export class LifeMind implements MindAdapter {
   }
 
   /** 漫游入场接上另一个标签页的实时内驱（蓝图 6.2）；好感峰值随之更新，不触发久别重逢 */
-  adoptLiveDrives(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void {
+  adoptLiveDrives(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance = 0): void {
     const ok = (v: number): boolean => Number.isFinite(v);
     if (!ok(drives.energy) || !ok(drives.mood) || !ok(drives.affinity) || !ok(drives.curiosity)) return;
     this.#takeDrives({ energy: clamp100(drives.energy), mood: clamp100(drives.mood), affinity: clamp100(drives.affinity), curiosity: clamp100(drives.curiosity) });
     this.#adoptedAt = this.#t;
+    // 在上一页惹的气还没消：到了这一页接着绷着脸，慢慢消
+    if (Number.isFinite(annoyance)) {
+      this.#stimuli.annoyance = Math.max(this.#stimuli.annoyance, clamp100(annoyance));
+      this.#cooling = this.#stimuli.annoyance > COOLED;
+    }
   }
 
   #takeDrives(drives: Drives): void {

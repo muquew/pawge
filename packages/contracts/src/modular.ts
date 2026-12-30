@@ -346,7 +346,7 @@ export type BrainDecision =
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
-  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void;
+  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void;
   /** 停着的这段时间，记忆在别处变过：换成新的，手上正做的事不打断。不实现时改用 restoreMemory */
   refreshMemory?(data: unknown, nowMs: number): void;
   serializeMemory(nowMs: number): unknown;

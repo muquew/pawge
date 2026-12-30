@@ -1266,6 +1266,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (!slot.live || !pet || !meta) return null;
     const inspect = pet.getInspectState ? this.#breaker.call(slot.id, 'getInspectState', () => pet.getInspectState?.() ?? null) : null;
     const drives = inspect === FAULT ? undefined : inspect?.drives;
+    const annoyance = inspect === FAULT ? 0 : Math.round(inspect?.stimuli?.annoyance ?? 0);
     return {
       petId: meta.id,
       enterEdge,
@@ -1273,6 +1274,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       vxSign: enterEdge === 'left' ? 1 : -1,
       ...(drives ? { liveDrives: drives } : {}),
       expression: slot.state.expression,
+      ...(annoyance >= 1 ? { annoyance } : {}),
     };
   }
 
@@ -1460,6 +1462,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       this.#lastSaid = { slotId: slot.id, text, at: this.#frameNow };
     }
     if (optional && counts) this.#lastChatterAt = this.#frameNow;
+    // 打过第一声招呼：马上记下来。等到平常存的时候，访客早点开了下一页，它又从头自我介绍一遍
+    if (key === HELLO_LINE) this.#flushDue = this.#frameNow;
     if (ownHint) {
       this.#hintShown = true;
       if (slot.hintPending) {

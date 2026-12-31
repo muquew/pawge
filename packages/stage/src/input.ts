@@ -1,5 +1,6 @@
 import type { StageHooks } from '@pawge/contracts';
-import { SWALLOW_TAIL_MS, TOUCHSTART_WARN_MS } from './constants.js';
+import { DRAG_UNHEARD_MS, SWALLOW_TAIL_MS, TOUCHSTART_WARN_MS } from './constants.js';
+import { isFrame } from './frames.js';
 import { GestureRecognizer, HoverTracker, type PointerKind } from './gestures.js';
 
 export interface InputDeps {
@@ -18,6 +19,12 @@ export interface InputDeps {
   readonly bubbleAt: (x: number, y: number) => string | null;
   /** 在宠物的菜单、选目标的浮层上按了右键（浏览器自己的菜单已经拦下） */
   readonly onOverlayMenu: (x: number, y: number) => void;
+  /** 鼠标到了哪个元素上（进了嵌着的网页，从这儿起就听不见它了）；null 是离开了原来的 */
+  readonly onOver: (target: EventTarget | null) => void;
+  /** 画面里有没有嵌着的网页 */
+  readonly framesInView: () => boolean;
+  /** 有东西（文件、网页里能拖的）正被拖着，最多算到 until；null 是放下了 */
+  readonly onDrag: (until: number | null) => void;
 }
 
 interface Swallow {
@@ -78,6 +85,8 @@ export class InputPipeline {
   #swallow: Swallow | null = null;
   #pendingHover: { x: number; y: number; t: number } | null = null;
   #capturing: number | null = null;
+  /** 鼠标这会儿在嵌着的网页里 */
+  #inFrame = false;
   /** 刚吞掉一次 click，跟着来的 dblclick 也是它的 */
   #ateClick = false;
   /** 按在宠物上的手指（Touch.identifier） */
@@ -96,7 +105,8 @@ export class InputPipeline {
         hooks.onMenuRequest({ slotId, x, y, via: 'pointer', ...(held ? { held } : {}) });
       },
       dragBegan: (pointerId) => {
-        this.#beginCapture(pointerId);
+        deps.viewportEl.setAttribute('data-capturing', '');
+        this.#capture(pointerId);
       },
       sequenceEnded: () => {
         this.#endCapture();
@@ -166,13 +176,36 @@ export class InputPipeline {
       this.gestures.cancel(e.pointerId, this.#d.now());
     }, capPassive);
     viewportEl.addEventListener('lostpointercapture', (e) => {
-      if (e.pointerId === this.#capturing) this.gestures.cancel(e.pointerId, this.#d.now());
+      // 手指按下时先归它按着的那一片（垫在 iframe 前面的），换给舞台时那一片也会报一声“丢了”：那不是松手
+      if (e.target === viewportEl && e.pointerId === this.#capturing) this.gestures.cancel(e.pointerId, this.#d.now());
     }, { signal });
     win.addEventListener('blur', () => {
       this.reset();
     }, { signal });
     win.addEventListener('pointerout', (e) => {
+      this.#inFrame = false;
+      this.#d.onOver(null);
       if (e.relatedTarget === null && e.pointerType === 'mouse') this.hover.leave(e.clientX, e.clientY);
+    }, capPassive);
+
+    // 拖东西的时候一个指针事件都没有。网页自己的，放下时有 dragend；窗口外面拖来的文件，放下以后鼠标一动就算刚进来；
+    // 只有从嵌着的网页里拖起、又放回它里面的，外面一声都听不见，到时候就当放下了
+    win.addEventListener('dragenter', () => {
+      this.#d.onDrag(this.#inFrame ? this.#d.now() + DRAG_UNHEARD_MS : Infinity);
+    }, capPassive);
+    win.addEventListener('dragend', () => {
+      this.#d.onDrag(null);
+    }, capPassive);
+    win.addEventListener('pointerover', (e) => {
+      this.#d.onDrag(null);
+      const into = e.composedPath()[0] ?? null;
+      this.#inFrame = isFrame(into);
+      this.#d.onOver(into);
+      if (!this.#inFrame) return;
+      // 进去以后再没有 pointermove 了：这会儿就算离开，不然宠物以为鼠标一直停在身上
+      if (e.pointerType !== 'mouse') return;
+      this.#pendingHover = null;
+      this.hover.leave(e.clientX, e.clientY);
     }, capPassive);
 
     // 按在宠物上的那一串：兼容鼠标事件与随后的 click / auxclick 在捕获阶段吞掉
@@ -313,10 +346,14 @@ export class InputPipeline {
     this.hover.leave(x, y);
     this.#d.onPetPress();
     this.gestures.down({ pointerId: e.pointerId, x, y, t: this.#d.now(), kind: kindOf(e), button: e.button }, slotId);
+    // 旁边有 iframe：手一滑就进了它里面，松开了外面也听不见，宠物会一直粘在鼠标上。从按下起就把这只指针留住
+    if (this.gestures.activePointerId === e.pointerId && this.#d.framesInView()) this.#capture(e.pointerId);
   }
 
   #onPointerMove(e: PointerEvent): void {
     const t = this.#d.now();
+    // 鼠标在听不见的地方松开了（窗口外面、嵌着的网页里）：回来时一个键都没按着，手里的就放下
+    if (e.pointerId === this.gestures.activePointerId && e.pointerType === 'mouse' && e.buttons === 0) this.gestures.cancel(e.pointerId, t);
     if (e.pointerId === this.gestures.activePointerId) {
       // 合并事件：拖拽时用全部采样，保证抛掷速度准确
       const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
@@ -329,12 +366,11 @@ export class InputPipeline {
     if (e.pointerType === 'mouse') this.#pendingHover = { x: e.clientX, y: e.clientY, t };
   }
 
-  #beginCapture(pointerId: number): void {
-    const el = this.#d.viewportEl;
-    el.setAttribute('data-capturing', '');
+  #capture(pointerId: number): void {
+    if (this.#capturing === pointerId) return;
     this.#capturing = pointerId;
     try {
-      el.setPointerCapture(pointerId);
+      this.#d.viewportEl.setPointerCapture(pointerId);
     } catch {
       // 指针已不活动（例如在同一拍内松开）：复位由随后的 pointerup 完成
     }

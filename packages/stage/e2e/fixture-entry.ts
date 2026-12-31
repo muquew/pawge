@@ -16,6 +16,8 @@ declare global {
       readonly log: FixtureLogEntry[];
       readonly pet: { x: number; y: number; w: number; h: number };
       readonly stage: ReturnType<typeof createStage>;
+      /** 舞台的 Shadow：closed 的时候从外面拿不到 */
+      readonly root: ShadowRoot;
       rafCalls: number;
       frames: number;
       bodyCanvas(): { width: number; height: number; cssWidth: string } | null;
@@ -36,15 +38,24 @@ const pet = { x: 80, y: 260, w: 60, h: 60 };
 const inside = (x: number, y: number): boolean => x >= pet.x && x <= pet.x + pet.w && y >= pet.y && y <= pet.y + pet.h;
 const script = document.currentScript as HTMLScriptElement | null;
 
+const roots: ShadowRoot[] = [];
+const attach = Element.prototype.attachShadow; // eslint-disable-line @typescript-eslint/unbound-method
+Element.prototype.attachShadow = function (this: Element, init) {
+  const made = attach.call(this, init);
+  roots.push(made);
+  return made;
+};
+
 const stage = createStage({
   zIndex: 2147483000,
-  shadowMode: 'open',
+  shadowMode: script?.dataset['shadow'] === 'open' ? 'open' : 'closed',
   styleNonce: script?.nonce ?? null,
   chrome: new DefaultChrome(),
   hotkeys: { toggleVisible: 'Alt+Shift+P', openMenu: null },
   hooks: {
     preemptAtPoint: () => false,
     hitTestSlots: (x, y) => (inside(x, y) ? 'slot-0' : null),
+    drawnBoxOf: () => ({ x: pet.x, y: pet.y, width: pet.w, height: pet.h }),
     onInteraction: (_slot, e: StageInteractionEvent) => {
       log.push({ ...e });
       if (e.type === 'dragMove') {
@@ -68,12 +79,16 @@ const stage = createStage({
     onHotkey: (a) => log.push({ type: 'hotkey', a }),
   },
 });
+Element.prototype.attachShadow = attach;
+const [root] = roots;
+if (!root) throw new Error('no stage');
 const surfaces = stage.allocateSlotSurfaces('slot-0', 'canvas2d');
 
 window.__pawge = {
   log,
   pet,
   stage,
+  root,
   rafCalls,
   frames: 0,
   bodyCanvas: () => {

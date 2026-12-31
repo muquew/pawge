@@ -1,4 +1,4 @@
-import type { StageHooks, StageInteractionEvent } from '@pawge/contracts';
+import type { Rect2D, StageHooks, StageInteractionEvent } from '@pawge/contracts';
 import { createRecordingContext2D, NOOP_CHROME } from '@pawge/testkit';
 import { DomStage, type StageOptions } from '../src/stage.js';
 import type { FrameClock } from '../src/scheduler.js';
@@ -23,7 +23,7 @@ export interface StageRig {
 }
 
 /** 可控的舞台：手动时钟、手动 rAF、命中区域由测试指定 */
-export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: number) => string | null = () => null, origin: 'site' | 'extension' = 'site', trail: (x: number, y: number) => string | null = () => null): StageRig {
+export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: number) => string | null = () => null, origin: 'site' | 'extension' = 'site', trail: (x: number, y: number) => string | null = () => null, body: (slotId: string) => Rect2D | null = () => null): StageRig {
   let now = 0;
   let pending: ((t: number) => void) | null = null;
   const clock: FrameClock = {
@@ -43,6 +43,7 @@ export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: 
     },
     hitTestSlots: (x, y) => hit(x, y),
     hitTestTrail: (x, y) => trail(x, y),
+    drawnBoxOf: (slotId) => body(slotId),
     onInteraction: (slotId, event) => log.interactions.push({ slotId, event }),
     onMenuRequest: (r) => log.menus.push(r),
     onFrame: (f) => log.frames.push(f.dueSlots.length),

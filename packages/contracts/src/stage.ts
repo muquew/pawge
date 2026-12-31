@@ -91,6 +91,8 @@ export interface StageHooks {
   hitTestSlots(x: number, y: number): string | null;
   /** 正在走动的宠物，刚才是不是还在这一点上（可选）：右键瞄着它点下去，它已经走开半步，仍算点中 */
   hitTestTrail?(x: number, y: number): string | null;
+  /** 这只宠物这会儿画在哪个方框里（可选，含高出头顶、甩在身后的），没有时为 null。它站在 iframe 前面时，舞台照着它的样子替它接住指针 */
+  drawnBoxOf?(slotId: string): Rect2D | null;
   onInteraction(slotId: string, event: StageInteractionEvent): void;
   /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态）。held：手指（手写笔）按在它身上长按出来的 */
   onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard'; readonly held?: boolean | undefined }): void;

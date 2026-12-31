@@ -11,6 +11,9 @@ export const BASE_CSS = `
 .pawge-slot[data-held] { z-index: 1; }
 .pawge-target-layer, .pawge-chrome-layer { z-index: 2; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+/* Over an embedded page, which keeps every press to itself: clear pads in the shape of the pet (frames.ts) */
+.pawge-pads { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.pawge-pad { position: absolute; pointer-events: auto; user-select: none; -webkit-user-select: none; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }
 .pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); box-shadow: 0 0 0 5px rgba(255, 253, 248, 0.45); }
 .pawge-target[data-ok="false"] { outline: none; background: none; box-shadow: none; cursor: not-allowed; }

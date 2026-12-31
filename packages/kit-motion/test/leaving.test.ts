@@ -340,6 +340,15 @@ describe('MotionLocomotion：访客放在大标题上，落到下面那张卡片
     }
   });
 
+  it('站着站着，身前冒出一行字：走开之前脚下还是这张卡片，离地是 0，不算到老远的窗口底边去（影子会没了，飘带像在半空里飘）', () => {
+    const l = official();
+    const calm = createSnapshot({ platforms: [ground, card] });
+    standing(l, calm, 'card', 300);
+    const stood = watch(l, page(760), 6).filter((s) => s.stance === 'grounded' && s.anchorPlatformId === entityId('card'));
+    expect(stood.length).toBeGreaterThan(60);
+    expect(Math.max(...stood.map((s) => s.groundDistancePx))).toBe(0);
+  });
+
   it('空地在卡片老远的另一头：待够了一口气走过去，不走到一半掉头跳去窗口底边', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const l = official(seed);

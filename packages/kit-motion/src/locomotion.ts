@@ -5968,7 +5968,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 所站平台正被踩下沉时叠加它的实时位移，宠物随之下沉、不被判离台（蓝图 4.4）
     const offset = b.stance === 'grounded' ? anchorPlat?.effectOffset ?? null : null;
     const bed = this.#bed ?? (this.#riding ? this.#perch : null);
-    const ground = bed ? null : surfaceBelow(this.#snap, b.x, b.y);
+    // 站着的，脚下就是地。不去问 #snap：压着字的那一截在它里面挖掉了，问出来的是底下老远的另一块
+    const ground = bed || (b.stance === 'grounded' && b.anchor !== null) ? null : surfaceBelow(this.#snap, b.x, b.y);
     const squash = clamp(b.squash, 0.6, 1.4);
     const top = lerp(a.y, b.y) + (offset?.dy ?? 0);
     return {

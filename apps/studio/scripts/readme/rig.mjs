@@ -62,11 +62,13 @@ export function timeOf(at, marks) {
 }
 
 export const frameFile = (dir, cut, frame) => join(dir, `${cut}-${String(frame).padStart(5, '0')}.png`);
+/** 同一张网页，没有宠物也没有光标：动图首尾相接时从它这儿过一下 */
+export const blankFile = (dir) => join(dir, 'blank.png');
 
 /**
  * 跑一条。`keep` 给出要留的时间段 [从, 到, 第几刀]（按 marks 算好的秒数），不给就是空跑，只量 marks。
  * 两刀可以叠在同一段时间上，图按“第几刀-第几帧”各存各的。`trace` 每隔几帧打一行宠物在哪、在做什么，改镜头时用。
- * take：{ css, html, w, h, dx, dy, above, below, pets, spots, near, scale, hour, seed, settle, until, dur, marks: [[名字, (c) => 真假]], script: [[时刻, (c) => …]] }
+ * take：{ css, html, w, h, dx, dy, above, below, pets, spots, scale, hour, seed, settle, until, dur, marks: [[名字, (c) => 真假]], script: [[时刻, (c) => …]] }
  * 画面是 w × h，左右各加 dx、上下各加 dy 就成了宽银幕；take 里的坐标都从加边以前的左上角算起；above、below 是画面上下拍不到的那两截，给宠物留出头顶，也免得它把窗口底边当地面。spots 每只一处：[哪一块, 站在它的几分之几, 直接拎上去吗]，按钮宠物自己不去，要拎。hour 是网页上的钟点，until 等到这件事成了才开拍。
  */
 export async function runTake(env, name, take, { keep, outDir, dpr = 2, trace = 0 } = {}) {
@@ -138,7 +140,7 @@ export async function runTake(env, name, take, { keep, outDir, dpr = 2, trace = 
       const r = await rect(sel), b = await pet(i);
       if (!r || !b) { ready = false; continue; }
       const x = r.x + r.w * fx;
-      if (Math.abs(b.bottom - r.y) < 16 && b.stance === 'grounded' && Math.abs(b.x - x) < (take.near ?? 30)) continue;
+      if (Math.abs(b.bottom - r.y) < 16 && b.stance === 'grounded' && Math.abs(b.x - x) < 30) continue;
       ready = false;
       if ((put && k > 0) || Math.abs(b.bottom - r.y) < 30) await c.carry(i, x, r.y - 3); else await c.goto(i, sel);
     }
@@ -180,6 +182,16 @@ export async function runTake(env, name, take, { keep, outDir, dpr = 2, trace = 
       await page.screenshot({ path: frameFile(outDir, cut, f), clip: { x: 0, y: above, width: w, height: h }, animations: 'allow' });
     }
     await step(1);
+  }
+  if (outDir) {
+    // 舞台自己写了 display !important，从外面藏不掉，得进它的 Shadow DOM 里藏
+    await page.evaluate(() => {
+      const { document } = globalThis, style = document.createElement('style');
+      style.textContent = '*{display:none!important}';
+      document.querySelector('pawge-stage-host').shadowRoot.append(style);
+      document.getElementById('__hand').remove();
+    });
+    await page.screenshot({ path: blankFile(outDir), clip: { x: 0, y: above, width: w, height: h } });
   }
   await context.close();
   if (open.length > 0) console.warn(`[${name}] 没等到：${open.map((m) => m[0]).join('、')}`);

@@ -1,9 +1,9 @@
-<h1 align="center"><img alt="" src="brand/pawge-logo.svg" width="72" height="72"><br>Pawge</h1>
+<h1 align="center"><a href="https://muquew.github.io/pawge/en/"><img alt="" src="brand/pawge-logo.svg" width="72" height="72"></a><br>Pawge</h1>
 
 <p align="center">
   <a href="https://muquew.github.io/pawge/en/"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/story-en-still.webp">
-    <img alt="Keep a pet in your browser. Two small pets on Pawge’s own web page: the cursor picks up the pixel chameleon and throws it out of the window. While it is away, the bookmark sprite stamps the introduction READ. The chameleon peeks back in from the edge, purple with rage, squeezes in next to the bookmark sprite, and only turns green again after a good long stroke." src=".github/assets/story-en.webp" width="830">
+    <img alt="Keep a pet in your browser. Two small pets on Pawge’s own web page: the cursor picks up the pixel chameleon and throws it out of the window. While it is away, the bookmark sprite stamps a line of text READ. The chameleon peeks back in from the edge, purple with rage, squeezes in next to the bookmark sprite, and only turns green again after plenty of petting." src=".github/assets/story-en.webp" width="830">
   </picture></a>
 </p>
 
@@ -15,7 +15,7 @@
 <p align="center">
   <a href="#put-one-on-your-site">Put one on your site</a> ·
   <a href="docs/CREATE_A_PET.md">Make your own</a> ·
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.zh-CN.md">中文</a>
 </p>
 
 Pawge puts a small pet on the page you’re reading. Left alone, it finds somewhere to sit, dozes off, or plays with whatever is around. You can poke it, stroke it or carry it somewhere else. You can also throw it off the screen, like in the clip above, but expect some sulking until the two of you make up.
@@ -42,18 +42,18 @@ Pawge puts a small pet on the page you’re reading. Left alone, it finds somewh
 <table>
   <tr>
     <td width="50%" valign="top">
-      <picture>
+      <a href="https://muquew.github.io/pawge/en/pets/"><picture>
         <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/plane-en-still.webp">
         <img alt="The bookmark sprite folds itself into a paper plane, flies from the previous article to the next one, and jumps for joy when it lands." src=".github/assets/plane-en.webp" width="415">
-      </picture><br>
+      </picture></a><br>
       <b>Bookmark sprite</b><br>
-      Grew up inside a book. Quiet, tidy, and likes to read along with you. When it can’t be bothered to walk, it folds itself into a paper plane.
+      Grew up inside a book. Quiet, tidy, and likes to read along with you. When somewhere is too far to walk, it folds itself into a paper plane.
     </td>
     <td width="50%" valign="top">
-      <picture>
+      <a href="https://muquew.github.io/pawge/en/pets/"><picture>
         <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/tongue-en-still.webp">
         <img alt="The pixel chameleon hangs on to a Save button with its tongue, and lets go the moment the cursor comes near." src=".github/assets/tongue-en.webp" width="415">
-      </picture><br>
+      </picture></a><br>
       <b>Pixel chameleon</b><br>
       Curious, and a bit of a coward. It can’t resist tugging at buttons, then lets go when your cursor gets close and acts like nothing happened.
     </td>
@@ -64,16 +64,16 @@ They decide for themselves what to do and when, so tomorrow may look nothing lik
 
 ## Will it get in the way?
 
+Pets try to stay clear of what you’re reading. Whatever they play with, be it a tilted button or a folded corner, goes back to normal after a while. If yours is being a handful, right-click it and turn down “Liveliness” under “Settings”, or choose “Hide for now”.
+
 <p align="center">
-  <picture>
+  <a href="https://muquew.github.io/pawge/en/#privacy-list"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/password-en-still.webp">
     <img alt="Someone types a password. On top of the box, the bookmark sprite covers its eyes, and the chameleon shuts its own and turns as white as paper." src=".github/assets/password-en.webp" width="830">
-  </picture>
+  </picture></a>
 </p>
 
-They look away when someone types a password. They couldn’t read it anyway: pets can see where things are on a page, but not what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
-
-The rest of the time they try to stay clear of what you’re reading. Whatever they play with, be it a tilted button or a folded corner, goes back to normal after a while. If yours is being a handful, right-click it and turn down “Liveliness” under “Settings”, or choose “Hide for now”.
+They won’t peek while you type a password. They couldn’t read it anyway: pets can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
 
 ## Put one on your site
 
@@ -98,5 +98,3 @@ Using npm, React, Vue, Svelte or a Web Component? See [every way to add a pet](d
     <img alt="At night, both pets are asleep on a sign that says muquew.github.io/pawge." src=".github/assets/night.webp" width="830">
   </picture></a>
 </p>
-
-<p align="center"><sub>The pictures above show the real pets on a web page, shot frame by frame by <a href="apps/studio/scripts/render-readme.mjs">render-readme.mjs</a>.</sub></p>

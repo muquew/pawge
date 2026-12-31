@@ -13,12 +13,15 @@ import { join } from 'node:path';
 
 import { CUTS } from './readme/cuts.mjs';
 import { button, BUTTONS } from './readme/pages.mjs';
-import { FPS, frameFile, openRig, python, REPO, runTake, snap, timeOf } from './readme/rig.mjs';
+import { blankFile, FPS, frameFile, openRig, python, REPO, runTake, snap, timeOf } from './readme/rig.mjs';
 import { take as takeOf } from './readme/takes.mjs';
 
 const args = process.argv.slice(2);
 const langs = ['zh', 'en'].filter((l) => args.includes(l) || !args.some((a) => a === 'zh' || a === 'en'));
 const ALL = [...Object.keys(CUTS), 'buttons'];
+// 写错一个字就会全部重拍，几分钟白跑，还盖掉已经看过的
+const unknown = args.filter((a) => !['zh', 'en', ...ALL].includes(a));
+if (unknown.length > 0) throw new Error(`不认识：${unknown.join('、')}。可以写 zh、en、${ALL.join('、')}`);
 const names = ALL.filter((n) => args.includes(n) || !args.some((a) => ALL.includes(a)));
 const ASSETS = join(REPO, '.github/assets');
 const FILM = join(REPO, 'apps/studio/dist/film');
@@ -55,7 +58,7 @@ async function shoot(lang, name) {
     const keep = shots.filter((s) => s.take === take).map((s) => [frame(take, s.from) / FPS, end(s) / FPS, s.n]);
     // 两遍会差几帧；差多了，剪的地方就不对，重拍，三次还对不上就报错
     for (let tries = 1; ; tries++) {
-      const again = await runTake(env, label, set, { outDir: dir(take), keep, dpr: width / (set.w + 2 * set.dx) });
+      const again = await runTake(env, label, set, { outDir: dir(take), keep, dpr: Math.min(width / (set.w + 2 * set.dx), height / (set.h + 2 * set.dy)) });
       const last = Math.max(...keep.map(([, to]) => to));
       const off = Object.entries(marks[take]).filter(([k, t]) => t < last && !(Math.abs(again[k] - t) <= 5 / FPS)).map(([k]) => k);
       if (off.length === 0) break;
@@ -68,6 +71,7 @@ async function shoot(lang, name) {
   const spec = join(WORK, `${id}.json`);
   writeFileSync(spec, JSON.stringify({
     size: [width, height], quality: cut.quality, fade: cut.fade ?? 0, border: cut.border ?? 0,
+    ...(cut.blank ? { blank: { src: blankFile(dir(name)), frames: cut.blank } } : {}),
     frames: shots.flatMap((s) => Array.from({ length: end(s) - frame(s.take, s.from) }, (_, i) => frameFile(dir(s.take), s.n, frame(s.take, s.from) + i))),
     ...(cut.out === 'webp' ? { webp: join(ASSETS, `${file}.webp`) } : cut.out === 'mp4' ? { mp4: join(FILM, `pawge-film-${lang}.mp4`) } : {}),
     ...(holder ? { still: { src: frameFile(dir(name), holder.n, still), out: join(ASSETS, cut.out === 'png' ? `${file}.png` : `${file}-still.webp`) } } : {}),

@@ -69,8 +69,7 @@ try {
     mkdirSync(dirname(file), { recursive: true });
     const data = out.endsWith('.webp') ? await page.evaluate(toWebp, { png: r.png, quality: params['backend'] === 'pixel' ? 1 : 0.9 }) : r.png;
     writeFileSync(file, Buffer.from(data.split(',')[1] ?? '', 'base64'));
-    const at = (p) => (p ? `${String(Math.round(p.x))},${String(Math.round(p.y))}` : '-');
-    console.log(`${out}  ${String(r.width)}×${String(r.height)}  ground ${String(Math.round(r.groundY))}  mouth ${at(r.mouth)}`);
+    console.log(`${out}  ${String(r.width)}×${String(r.height)}  ground ${String(Math.round(r.groundY))}`);
   }
 } finally {
   await browser.close();

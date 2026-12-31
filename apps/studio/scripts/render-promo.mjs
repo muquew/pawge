@@ -26,8 +26,8 @@ const STUDIO_PULL_FRAMES = 50;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {
-  light: { bg: '#ffffff', panel: '#f4f3f0', ink: '#16130f', ink2: '#48423b', ink3: '#736c62', rule: '#e6e2db', rule2: '#cfc9bf', mark: '#ffe14a', lift: '#16130f', kernel: '#16130f', onKernel: '#ffffff' },
-  dark: { bg: '#0f0e0c', panel: '#171512', ink: '#f3f0ea', ink2: '#c9c2b7', ink3: '#9b9488', rule: '#2a2723', rule2: '#3d3934', mark: '#f2d33a', lift: '#000000', kernel: '#f3f0ea', onKernel: '#0f0e0c' },
+  light: { bg: '#ffffff', panel: '#f4f3f0', ink: '#16130f', ink3: '#736c62', rule2: '#cfc9bf', mark: '#ffe14a', kernel: '#16130f', onKernel: '#ffffff' },
+  dark: { bg: '#0f0e0c', panel: '#171512', ink: '#f3f0ea', ink3: '#9b9488', rule2: '#3d3934', mark: '#f2d33a', kernel: '#f3f0ea', onKernel: '#0f0e0c' },
 };
 /** @typedef {keyof typeof THEMES} Theme */
 /** @typedef {'en' | 'zh'} Lang */

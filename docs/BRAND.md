@@ -77,9 +77,9 @@
 |---|---|---|
 | `.github/assets/story-{zh,en}.webp` | 1680×1200，30 fps，约 14 秒 | `render-readme.mjs story`：README 开头，标语一直在画面里，故事一镜到底，见下 |
 | `.github/assets/{plane,tongue}-{zh,en}.webp` | 830×580，30 fps，约 5 秒 | `render-readme.mjs plane tongue`：README 里介绍两只宠物的小动图，一段只讲一件事 |
-| `.github/assets/password-{zh,en}.webp`、`night.webp` | 1680 宽，30 fps，4 到 6 秒 | `render-readme.mjs password night`：输密码时两只都不看；README 最下面，两只在官网地址上睡着了 |
+| `.github/assets/password-{zh,en}.webp`、`night.webp` | 1680 宽，30 fps，约 4 秒 | `render-readme.mjs password night`：输密码时两只都不看；README 最下面，两只在官网地址上睡着了 |
 | `.github/assets/*-still.webp` | 同上 | 同上，上面几段各留一帧，给开了“减少动态效果”的人看 |
-| `.github/assets/{browser,code}.png` | 830×500 | `render-readme.mjs browser code`：README 里两个入口的配图，没有字，中英文共用 |
+| `.github/assets/{browser,code}.png` | 830×500 | `render-readme.mjs browser code`：README 里两个入口的配图，没有要翻译的字，中英文共用 |
 | `.github/assets/button-*.png` | 三倍像素，透明底 | `render-readme.mjs buttons`：README 的按钮，黄底墨边，浅色、深色网页上都看得清 |
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | `render-readme.mjs share`：转发官网和仓库链接时带出来的图。在聊天窗口里只有巴掌大，所以只留标语、名字和两只宠物，都放大。官网自动用新的，GitHub 用英文那张，要在仓库设置里手动上传 |
 | `apps/studio/dist/film/pawge-film-{zh,en}.mp4` | 1920×1080，30 fps，约 30 秒 | `render-readme.mjs film`：发到别处去的宣传短片，见下 |
@@ -93,7 +93,7 @@
 **README 的画面、分享图和宣传短片**：`apps/studio/set.html` 是一张空布景，`scripts/readme/pages.mjs` 往里放一张网页，宠物用真实运行时在上面跑，鼠标是真的鼠标事件，没有一帧是手绘或录屏。
 
 - 故事只有一页，就是官网那片荧光黄和那句标语：访客把站在“宠物”两个字上的变色龙甩出窗口，趁它不在，书签精灵盖了个“已读”；变色龙气得发紫地探回头，跳回来，摸一摸才变回绿色。中间不剪，让人先看到这是什么，再看到它们在做什么。短片是同一段的宽银幕版，后面接拽按钮、纸飞机、输密码、睡着四小段。
-- 第一秒就要有动作，要有一只手在碰宠物，画面上不加说明字。动图里的宠物用默认大小或 1.5 倍；README 一屏里最多两段在动，配图能不动就不动。
+- 第一秒就要有动作，要有一只手在碰宠物，画面上不加说明字。动图里的宠物最大放到 1.5 倍；README 一屏里最多两段在动，配图能不动就不动。
 - 底色（`pages.mjs` 开头那几个常量）：开头荧光黄，两个入口米灰，两只宠物淡蓝和淡绿，输密码淡桃，夜里靛蓝，挨着的两段不重样。
 - 动图从头接到尾不能露馅：宠物换了地方的，中间先化到没有宠物的空网页，再化回开头，不然会看见两只叠在一起。
 - 镜头不写死秒数：`takes.mjs` 记下宠物做到了哪一步，`cuts.mjs` 写“某一步前后零点几秒”，每次先空跑一遍量出这一步在第几秒，再只拍要用的那几段。宠物的动作变长变短，重跑就行，不用重排。

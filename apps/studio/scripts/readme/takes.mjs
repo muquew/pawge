@@ -36,7 +36,7 @@ const tongue = (lang) => ({
   ...TILE, ...pages.save(lang), pets: ['chameleon'], spots: [['#next', 0.3]], dur: 8, marks: trick('').marks,
   script: [...trick('tongue-pull', '#save').script, [['go', 2.4], (c) => { c.mouse = { x: 440, y: 262 }; c.move({ x: 306, y: 104 }, 0.75); }], [['go', 3.6], (c) => c.press()], [['go', 3.7], (c) => c.release()], [['go', 4.5], (c) => c.move({ x: 440, y: 240 }, 0.7)]],
 });
-/** 把自己折成纸飞机，飞到右边那张上。画面一宽它就要多绕两圈，所以宽银幕也按这么宽拍，两边补底色（narrow） */
+/** 把自己折成纸飞机，飞到右边那张上。画面一宽它就要多绕两圈，所以宽银幕也按这么宽拍，两边补底色（narrow）。只放大到 1.35 倍：到了 1.5 倍，折纸那一下回形针的圆头会被切平 */
 const plane = (lang) => ({
   ...TILE, scale: 1.35, narrow: true, ...pages.hop(lang), pets: ['bookmark'], spots: [['#from', 0.5]], dur: 9, script: trick('paper-plane', '#to').script,
   marks: [...trick('').marks, ['lands', async (c) => { const p = await c.pet(0); return p?.stance === 'grounded' && p.x > 264; }]],

@@ -16,8 +16,8 @@ FPS = 30
 
 def picture(path):
     im = Image.open(path).convert("RGB")
-    if im.size != (W, H):  # a take narrower than the film is centred on its own flat background
-        im = ImageOps.pad(im, (W, H), Image.LANCZOS, im.getpixel((0, 0)))
+    if im.size != (W, H):  # centred on its own flat background; the bottom corner, as the top one can be the browser's bar
+        im = ImageOps.pad(im, (W, H), Image.LANCZOS, im.getpixel((0, im.height - 1)))
     if spec.get("border"):  # an ink line round the browser window, so its white bar has an edge on a white page
         ImageDraw.Draw(im).rectangle((0, 0, W - 1, H - 1), outline="#16130f", width=spec["border"])
     return im

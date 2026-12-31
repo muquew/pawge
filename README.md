@@ -73,7 +73,7 @@ Pets try to stay clear of what you’re reading. Whatever they play with, be it 
   </picture></a>
 </p>
 
-They won’t peek while you type a password. They couldn’t read it anyway: pets can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
+They won’t peek while you type a password. It would make no difference if they did: pets can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
 
 ## Put one on your site
 

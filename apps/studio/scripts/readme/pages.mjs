@@ -45,7 +45,7 @@ export const share = (lang) => page(lang, MARK, `.line{white-space:nowrap;font-s
 
 /** 小画面：415 宽的一角网页 */
 const tile = (lang, bg, css, html) => page(lang, bg, `.card{padding:16px 20px}.card h2{font-size:25px}.card p{margin-top:2px;font-size:15px;color:var(--ink2)}${css}`, html);
-export const hop = (lang) => tile(lang, SKY, '',
+export const hop = (lang) => tile(lang, SKY, pick(lang, '', '#from h2{font-size:23px}'),
   `<section class="card" id="from" style="left:104px;top:240px;width:122px;height:130px;padding:12px 10px"><h2 class="d">${pick(lang, '上一篇', 'Previous')}</h2></section>
 <section class="card" id="to" style="left:264px;top:212px;width:129px;height:160px;padding:12px 14px"><h2 class="d">${pick(lang, '下一篇', 'Next')}</h2><p>${pick(lang, '蚜虫来了', 'Aphids!')}</p></section>`);
 export const save = (lang) => tile(lang, LEAF, '#save{right:16px;bottom:16px;width:94px;height:40px;font-size:16px}',

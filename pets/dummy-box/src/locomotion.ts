@@ -319,7 +319,7 @@ export class BoxLocomotion implements LocomotionAdapter {
       }
     }
     // 走出平台边缘：开始下落
-    const onSurface = anchor ? anchor.walkableSegments.some(([a, b]) => s.x >= a && s.x <= b) : false;
+    const onSurface = anchor ? anchor.walkableSegments.some(([a, b]) => s.x >= a && s.x <= b) : s.y >= vp.height && !nearestSpot(snap, vp, s.x, 0);
     if (!onSurface) {
       s.stance = 'airborne';
       s.anchor = null;
@@ -356,11 +356,14 @@ export class BoxLocomotion implements LocomotionAdapter {
       }
       s.squashV -= Math.min(6, impact / 150);
     } else if (s.y > vp.height + this.#h() * 4 && s.x >= 0 && s.x <= vp.width) {
-      // 视口内没有任何可落平台（异常快照）：停在底边
-      s.y = vp.height;
+      // 脚下没有接得住的（底边正好断在这儿）：挪到最近一处站得住的；画面里哪儿都站不了就停在底边。原样放回去会一直掉、一直弹
+      const spot = nearestSpot(snap, vp, s.x, this.#h() * 0.4);
+      s.x = spot?.x ?? s.x;
+      s.y = spot?.y ?? vp.height;
+      s.vx = 0;
       s.vy = 0;
       s.stance = 'grounded';
-      s.anchor = null;
+      s.anchor = spot?.id ?? null;
     }
   }
 
@@ -406,6 +409,21 @@ export class BoxLocomotion implements LocomotionAdapter {
     }
     return best;
   }
+}
+
+/** 画面里离 x 最近、站得住的一处；一样近的取低的 */
+function nearestSpot(snap: PageSnapshot, vp: PetWorld['viewport'], x: number, half: number): { readonly id: EntityId; readonly x: number; readonly y: number } | null {
+  let best: { readonly id: EntityId; readonly x: number; readonly y: number } | null = null;
+  for (const p of snap.platforms) {
+    if (p.perch === 'never' || p.rect.y < 0 || p.rect.y > vp.height) continue;
+    for (const [a, b] of p.walkableSegments) {
+      const at = clamp(x, Math.min(a + half, (a + b) / 2), Math.max(b - half, (a + b) / 2));
+      if (at < 0 || at > vp.width) continue;
+      const d = Math.abs(at - x) - (best ? Math.abs(best.x - x) : Infinity);
+      if (d < 0 || (d === 0 && p.rect.y > (best?.y ?? 0))) best = { id: p.id, x: at, y: p.rect.y };
+    }
+  }
+  return best;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

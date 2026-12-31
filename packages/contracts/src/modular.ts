@@ -102,6 +102,19 @@ export interface LocomotionSnapshot {
    */
   readonly disturbed?: 'groundGone' | 'inTheWay' | null | undefined;
   /**
+   * 身子这就要自己挪地方了（可选）：脚边冒出了字、被菜单盖住了、和同伴挤着了、在压着字的地方站够了。x、y 是惹它挪的那样东西在哪儿。
+   * 从报出来到动身隔大约一秒，大脑趁这会儿看过去一眼，再走就不是没来由地拔腿就跑。平时为 null 或缺省
+   */
+  readonly stirring?: { readonly x: number; readonly y: number } | null | undefined;
+  /** 站着的这儿不能久待（压着字、在窗口底边上，访客放它来的）：还有多久（秒）就得自己走开（可选）。大脑拿它估量值不值得坐下。能久待时为 null 或缺省 */
+  readonly leavingInSec?: number | null | undefined;
+  /**
+   * 被访客用力扔了出去、或者脚下没了从窗口底边掉出去，这一趟走到了哪一步（可选）：'flying' 飞着、掉着，落了地还在弹；
+   * 'out' 出了窗口，在外面缓着；'peeking' 从出去的那条边上探出头来看；'back' 正跳回来。落稳了、没有这回事时为 null 或缺省。
+   * 大脑靠它知道是就地摔了一跤，还是出去了、自己又回来的：被扔的前一种要晕，后一种该记仇；自己掉的回来先四下看看
+   */
+  readonly flung?: 'flying' | 'out' | 'peeking' | 'back' | null | undefined;
+  /**
    * 身子只画在这个框里、也只在这个框里点得着（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面；
    * 蹲在卡片上沿后面偷看时，上沿以下的部分。平时为 null 或缺省
    */
@@ -122,7 +135,9 @@ export type LocomotionComposure = 'free' | 'busy' | 'rooted' | 'asleep';
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  /** opts.backwards：不转身，脸还朝着原来那边倒着走过去（盯着什么东西退开几步）；不支持的实现照常转身走 */
+  /** least：真走得成的不到这么远（px）就不动身，返回 false（台面到了头、同伴挡着，说好的一段路可能只剩几步）。省略就多近都走 */
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined; readonly least?: number | undefined }): boolean;
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑，
    * 但 viaOffscreen 为 false（大脑自己闲逛）时总是走着去，再远也不跑。
@@ -250,6 +265,8 @@ export interface SkillExecutionContext {
   readonly targetPlatformId: EntityId | null;
   /** 本次施放来源：自主或用户点播（第 5.8 节） */
   readonly origin: 'auto' | 'user';
+  /** 起手那一刻脸上是什么表情：因为害怕、生气才演的，收尾就别欢呼 */
+  readonly mood?: string | undefined;
   /** 目标平台的材质反应（弹性上限、音色、印记风格），由引擎查表给出 */
   readonly response: MaterialResponse | null;
   setStage(stage: 'approach' | 'windup' | 'sustain' | 'resolve'): void;
@@ -307,8 +324,8 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
-  /** gaze：冲着哪一点做。挥手（wave）、欢呼（cheer）的背对着那一点，会先转过身来再做 */
-  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
+  /** gaze：冲着哪一点做，眼睛也看着那儿。挥手（wave）、欢呼（cheer）的，和写了 turn 的，背对着那一点会先转过身来再做 */
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined }
   | {
       readonly type: 'navigate';
       readonly targetPlatformId: EntityId;
@@ -333,7 +350,7 @@ export type BrainDecision =
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
-  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void;
+  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void;
   /** 停着的这段时间，记忆在别处变过：换成新的，手上正做的事不打断。不实现时改用 restoreMemory */
   refreshMemory?(data: unknown, nowMs: number): void;
   serializeMemory(nowMs: number): unknown;
@@ -356,6 +373,11 @@ export interface MindAdapter {
    * 大脑该当没起过这个念头，不接着以为自己在路上。不实现时大脑自己从运动快照里看出来
    */
   refused?(decision: BrainDecision): void;
+  /**
+   * 这会儿肯不肯应访客的双击去演把戏：刚被叫醒还没醒透、摔得正晕、正生着气的不肯，双击就只当又戳了它一下。
+   * 菜单里点名要的不问，照演。不实现时一律肯
+   */
+  receptive?(): boolean;
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;
@@ -371,6 +393,8 @@ export interface MindAdapter {
     readonly roomToSpeak?: ((key: string, x?: number) => boolean) | undefined;
     /** 身子这会儿正演着把戏（走过去的那一段也算）：想打的招呼等它演完。没给这一项时大脑按自己施放的时刻估 */
     readonly performing?: boolean | undefined;
+    /** 刚好好演完一出（这一帧才报一次）：收尾时脸上是什么表情。大脑让那股得意、害羞再留一会儿，不当场若无其事 */
+    readonly acted?: string | null | undefined;
     /** 访客正开着它的菜单、正替它挑地方（PetWorld.choosing）：别起走开、表演、打招呼的念头，起了身子也不照办 */
     readonly choosing?: boolean | undefined;
   }): {
@@ -457,6 +481,8 @@ export interface ModularPetConfig {
    * 例如书签精灵从卡片里钻出来要 3 秒，大脑只当它伸个 1.6 秒的懒腰
    */
   readonly poseSec?: Readonly<Record<string, number>> | undefined;
+  /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕（可选；缺省时直接站着晕） */
+  readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
   /** 访客碰它时身子发出的声音（可选）：点一下、摸一下。缺省时点着不响，摸着打呼噜 */
   readonly touchSounds?: { readonly tap?: PetTouchSound | undefined; readonly pet?: PetTouchSound | undefined } | undefined;
   /**

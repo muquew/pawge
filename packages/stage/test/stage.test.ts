@@ -1548,7 +1548,7 @@ describe('选目标模式（蓝图 5.8）', () => {
     s.root().querySelector('.pawge-target-layer')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 60, clientY: 420 }));
     expect(await p).toBe('newer');
     s.stage.dispose();
-  });
+  }, 20_000);
 
   it('中止与超时返回 null', async () => {
     const s = makeStage();

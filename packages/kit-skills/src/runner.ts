@@ -63,12 +63,15 @@ export interface SkillRunnerOptions {
   readonly locomotion: LocomotionAdapter;
   /** 当前躯体（换皮后会变） */
   readonly puppet: () => PuppetAdapter;
-  readonly onLifecycle?: ((skillId: string, stage: SkillLifecycle) => void) | undefined;
+  /** face：演到最后脸上是什么表情（没摆过表情的是 undefined） */
+  readonly onLifecycle?: ((skillId: string, stage: SkillLifecycle, face?: string) => void) | undefined;
   /**
    * 宠物词典里是否有某个键。有 `line.skill.*`（蓝图 2.5.3 的角色化台词）时优先说它，否则说引擎的 `kit.skill.*` 通用文案。
    * 缺省视为没有。
    */
   readonly hasLine?: ((key: string) => boolean) | undefined;
+  /** 这会儿脸上是什么表情（SkillExecutionContext.mood） */
+  readonly mood?: (() => string) | undefined;
   /** 真实时钟（毫秒），用于判定中止后是否按时结算；默认 performance.now */
   readonly now?: (() => number) | undefined;
   /** 刚上场多少秒里不自己演技能；默认 FIRST_AUTO_SEC */
@@ -179,6 +182,7 @@ export class SkillRunner {
   #fault: unknown = null;
   #disposed = false;
   readonly #hasLine: (key: string) => boolean;
+  readonly #mood: (() => string) | undefined;
 
   constructor(opts: SkillRunnerOptions) {
     this.#skills = opts.skills;
@@ -186,6 +190,7 @@ export class SkillRunner {
     this.#puppet = opts.puppet;
     this.#onLifecycle = opts.onLifecycle;
     this.#hasLine = opts.hasLine ?? (() => false);
+    this.#mood = opts.mood;
     this.#now = opts.now ?? (() => performance.now());
     this.#firstAutoSec = opts.firstAutoSec ?? FIRST_AUTO_SEC;
   }
@@ -196,6 +201,11 @@ export class SkillRunner {
 
   get metas(): ReadonlyArray<PetSkillMeta> {
     return this.#skills.map((s) => s.meta);
+  }
+
+  /** 点了、还没轮到开演的 */
+  get queued(): boolean {
+    return this.#pending !== null;
   }
 
   /** 当前协程（供 inspect 与姿态覆盖） */
@@ -463,6 +473,7 @@ export class SkillRunner {
       puppet,
       targetPlatformId: run.targetId,
       origin: run.origin,
+      mood: this.#mood?.(),
       response: platform ? responseFor(platform) : null,
       allowedTier: run.tier,
       setStage: (stage) => {
@@ -548,6 +559,7 @@ export class SkillRunner {
   #teardown(run: Run, stage: Exclude<SkillLifecycle, 'start'>): void {
     if (run.tornDown) return;
     run.tornDown = true;
+    const face = run.pose?.expression ?? undefined;
     this.#settleWaiters(run);
     run.layers.clear();
     run.pose = null;
@@ -566,7 +578,7 @@ export class SkillRunner {
       this.#lastEvent = run.before.event;
       this.#lastMiss = this.#t;
     } else if (run.origin === 'auto') this.#lastAutoEnd = this.#t;
-    this.#onLifecycle?.(run.def.meta.id, stage);
+    this.#onLifecycle?.(run.def.meta.id, stage, face);
   }
 
   #finish(run: Run, err: unknown): void {

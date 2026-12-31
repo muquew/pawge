@@ -1,12 +1,15 @@
 import type { EntityId, LocomotionSnapshot, PageSnapshot, Rect2D } from '@pawge/contracts';
 import { withHeadroom } from '@pawge/kit-motion';
 import { createFakeSkillContext, createFakeWorld, createSnapshot, entityId, platform, type FakeSkillContext } from '@pawge/testkit';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createBookmarkSkills } from '../src/index.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
 const [W, H, LINE, BODY] = [1280, 800, 28, 72];
+
+// 每帧都读回一张画布：一条演完歇一口气，不然 Firefox 一直没空回收，内存能涨到几个 GB。别在演的半路歇，整套测试一起跑时每歇一次要小半秒
+afterEach(() => new Promise((rested) => setTimeout(rested)));
 
 /** 一段字：左边从 240 开始，每行多宽由 widths 给 */
 function para(id: string, y: number, widths: readonly number[], semantic: 'text' | 'heading' = 'text', x = 240): Platform {

@@ -376,7 +376,8 @@ describe('按场合挑姿态与随台面变色', () => {
       ...pressSkill(),
       async execute(ctx) {
         ctx.setStage('approach');
-        if (ctx.locomotion.moveToPoint(ctx.locomotion.getState().x + 160)) await ctx.waitUntilArrived(4);
+        const { x } = ctx.locomotion.getState(); // 出生点是随机的：往窗口中间那头走，不然可能一步就走到头
+        if (ctx.locomotion.moveToPoint(x < fw.world.viewport.width / 2 ? x + 160 : x - 160)) await ctx.waitUntilArrived(4);
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('press', 'happy');
         await ctx.waitSeconds(0.5);

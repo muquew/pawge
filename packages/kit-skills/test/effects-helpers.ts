@@ -29,6 +29,8 @@ export interface EffectRun {
 }
 
 const STEP = 1 / 30;
+/** 每演这么多帧歇一口气：一帧读回一整张画布（4 MB），一口气演完，Firefox 一直没空回收，内存能涨到 10 GB，机器跟着卡死 */
+const REST_EVERY = 4;
 
 export function effectRig(tier: EffectTier, target: string | null, snapshot: PageSnapshot = richSnapshot()): EffectRun {
   const fw = createFakeWorld({ snapshot });
@@ -72,7 +74,8 @@ export function effectRig(tier: EffectTier, target: string | null, snapshot: Pag
       });
       const pending = [...hooks];
       let t = 0;
-      for (; t < 15 && !st.done; t += STEP) {
+      for (let frame = 1; t < 15 && !st.done; t += STEP, frame++) {
+        if (frame % REST_EVERY === 0) await new Promise((rested) => setTimeout(rested));
         for (const h of pending.filter((x) => x.at <= t)) {
           pending.splice(pending.indexOf(h), 1);
           h.run();

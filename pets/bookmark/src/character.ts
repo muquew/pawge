@@ -3,8 +3,8 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug', 'x-smooth', 'x-scan', 'x-peer', 'x-leaf', 'x-poked'] as const;
-export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug', 'x-smooth', 'x-scan', 'x-peer', 'x-leaf', 'x-poked', 'x-flat'] as const;
+export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint', 'x-glum'] as const;
 
 /**
  * Bookmark Sprite character spec (blueprint 2.5): heightPx 72 (ground to the top of the tag).
@@ -36,6 +36,7 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     'x-plane': 'jump',
     'x-flip': 'jump',
     'x-adjustClip': 'stretch',
+    'x-flat': 'lie',
     'x-pageTurn': 'turnAway',
     'x-lead': 'wave',
     'x-tug': 'pull',
@@ -46,6 +47,7 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     'x-poked': 'look',
     'x-proud': 'happy',
     'x-squint': 'focused',
+    'x-glum': 'neutral',
     // 动作姿态的回退链终止于必备姿态（2.4）：本角色都实现了它们，链只为外部校验与第三方后端兜底
     look: 'idle',
     stretch: 'idle',

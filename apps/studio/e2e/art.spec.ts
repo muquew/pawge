@@ -94,7 +94,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     expect(new Set((await report(page)).filter((c) => c.key.startsWith('cmp:chameleon:')).map((c) => c.backend))).toEqual(new Set(['pixel']));
     await page.locator('#art-mode').selectOption('poses');
     await page.locator('#art-backend').selectOption('pixel');
-    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:poses') && c.painted).length, { timeout: 8000 }).toBe(39);
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:poses') && c.painted).length, { timeout: 8000 }).toBe(40);
     await page.locator('#art-mode').selectOption('expressions');
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:expressions') && c.painted).length, { timeout: 8000 }).toBe(14);
     expect(errors).toEqual([]);

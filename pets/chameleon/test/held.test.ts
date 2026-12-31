@@ -67,9 +67,10 @@ describe('捏着尾巴尖拎起来', () => {
       const s0 = l.getState();
       expect(s0.anchorPlatformId).toBe(card.id);
       const y = s0.y - h * grab;
+      const inward = s0.x < card.rect.x + card.rect.width / 2 ? 1 : -1; // 出生点是随机的：往卡片中间那头挪，不然贴着边的一挪就出了卡片
       l.beginDrag(s0.x, y);
       for (let i = 0; i < 50; i++) {
-        l.moveDrag(s0.x + Math.min(i * 6, 60), y, 6, 0);
+        l.moveDrag(s0.x + inward * Math.min(i * 6, 60), y, inward * 6, 0);
         l.step(1 / 60, page, [], vp);
       }
       l.releaseDrag(0, 0);

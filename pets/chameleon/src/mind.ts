@@ -1,15 +1,12 @@
 /**
- * How the Pixel Chameleon lives on a page: shy and nosy. It hides behind cards to peek (its favourite thing), goes
- * still and takes the colour of what it stands on when it's been poked or flung about, reacts at once to a fright,
- * a pointer resting near it or a pause after a long scroll (skills.ts), and does its tongue tricks now and then.
+ * How the Pixel Chameleon lives on a page: shy and nosy. It hides behind cards to peek (its favourite thing), shrinks
+ * and holds still when it's been poked or flung about, reacts at once to a fright, a pointer resting near it or a pause
+ * after a long scroll (skills.ts), and does its tongue tricks now and then.
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
 import { LifeMind, skillHabitIntent, triggeredSkillIntent, type IntentDefinition } from '@pawge/kit-brain';
 import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PAINT_BOX, CHAMELEON_PERSONALITY } from './character.js';
 import { CHAMELEON_HABITS, CHAMELEON_REACTIONS } from './skills.js';
-
-/** Annoyance above this makes it want to hide */
-export const SHY_ANNOYANCE = 25;
 
 /** Hide and peek: hiding behind a card to watch is its most frequent pastime (replaces the built-in peekOccluder). */
 export const HIDE_AND_PEEK: IntentDefinition = {
@@ -27,26 +24,25 @@ export const HIDE_AND_PEEK: IntentDefinition = {
   // watching from behind a card is resting, but getting there is a walk, and a surprise only if it is not over and over
   kind: 'move',
   cooldownSec: 100,
+  whenCross: true,
 };
 
-/** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */
-export const SHY_CAMOUFLAGE: IntentDefinition = {
-  id: 'shyCamouflage',
-  score: (ctx) => {
-    const a = ctx.stimuli.annoyance;
-    return a > SHY_ANNOYANCE ? 0.5 + (a / 100) * 0.9 * ctx.personality.shy * 1.4 : 0;
-  },
-  decide: (ctx) => {
-    const camo = ctx.availableSkills.find((s) => s.meta.id === 'camouflage');
-    if (camo?.ready === true && camo.bestTargetId !== null) return { type: 'castSkill', skillId: 'camouflage', targetPlatformId: camo.bestTargetId };
-    return { type: 'pose', pose: 'x-camoFreeze', expression: 'shy', gaze: null, durationSec: 3.5 + ctx.random() * 2.5 };
-  },
-  holdSec: () => 6,
+/**
+ * Freezing: poked a lot or flung about, it shrinks and holds still until it has got over it, once. (The camouflage trick
+ * is a show, over in eight seconds and with a flourish at the end; done over and over it flickered pink and green.)
+ */
+export const SHY_FREEZE: IntentDefinition = {
+  id: 'shyFreeze',
+  score: (ctx) => (ctx.cross === true ? 0.5 + (ctx.stimuli.annoyance / 100) * ctx.personality.shy * 1.26 : 0),
+  decide: () => ({ type: 'pose', pose: 'x-camoFreeze', expression: 'shy', gaze: null, durationSec: 90 }),
+  holdSec: () => 90,
+  whenCross: true,
+  untilCalm: true,
 };
 
 export const CHAMELEON_INTENTS: ReadonlyArray<IntentDefinition> = [
   HIDE_AND_PEEK,
-  SHY_CAMOUFLAGE,
+  SHY_FREEZE,
   triggeredSkillIntent({ id: 'startled', skills: CHAMELEON_REACTIONS }),
   // blending into a bright card it has been sitting on (camouflage scores up to 0.7 there)
   skillHabitIntent({ id: 'blendIn', skills: ['camouflage'], threshold: 0.45, weight: 0.65 }),

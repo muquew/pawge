@@ -37,6 +37,8 @@ const BUG_NEAR_PX = 200;
  */
 const BUG_BEST_PX = 130;
 const BUG_CLEAR_PX = 107;
+/** The tongue still shows well enough from this much of that */
+const BUG_ROOM = 0.75;
 /** The pointer has moved this far while it took aim: a miss */
 const BUG_MOVED_PX = 40;
 /** After a downward scroll this long, a pause of at least this long brings it under a card to read along. */
@@ -172,6 +174,10 @@ interface Spot {
 
 /** This near to where it would best stand (px at scale 1) it is there: it doesn't walk a few steps for nothing */
 const THERE_PX = 60;
+/** How long it looks at a bug it has just noticed, before it goes after it */
+const NOTICE_BUG_SEC = 0.45;
+/** The furthest it backs off without turning round (px at scale 1) */
+const BACK_OFF_PX = 110;
 /** A step this long (px at scale 1) turns it round */
 const TURN_PX = 14;
 /** What it would rather walk than do (px at scale 1): hop over the other pet; jump to another stand; shoot its tongue across the other pet; stand where the tongue comes back over its own head, or on top of the other pet */
@@ -296,7 +302,13 @@ async function walkUpTo(ctx: SkillExecutionContext, rangePx: number, aim: (p: Pl
 async function stepUp(ctx: SkillExecutionContext, rangePx: number, aim: () => Aim, farPx: number = tongueLimit(ctx, rangePx)): Promise<void> {
   const spot = ownSpot(ctx, aim(), rangePx, rangePx) ?? ownSpot(ctx, aim(), rangePx, farPx);
   const there = (x: number): boolean => Math.abs(x - ctx.locomotion.getState().x) <= TURN_PX * drawnScale(ctx.world.viewport) + 1;
-  if (spot && !there(spot.x) && ctx.locomotion.moveToPoint(spot.x, { speed: paceTo(ctx, spot.x) })) await ctx.waitUntilArrived(10);
+  if (spot && !there(spot.x)) {
+    const s = ctx.locomotion.getState();
+    const off = spot.x - s.x;
+    // too near: it backs off with its eyes on the thing, it doesn't turn its back on what it is after and walk away
+    const backwards = Math.sign(off) !== s.facing && Math.sign(aim().cx - s.x) === s.facing && Math.abs(off) <= BACK_OFF_PX * drawnScale(ctx.world.viewport);
+    if (ctx.locomotion.moveToPoint(spot.x, { speed: backwards ? 'walk' : paceTo(ctx, spot.x), backwards })) await ctx.waitUntilArrived(10);
+  }
   if (aborted(ctx)) return;
   // walked past it, or backed off from it: round to face it
   const s = ctx.locomotion.getState();
@@ -652,7 +664,8 @@ function camouflage(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => (snapshot.platforms.some((p) => p.id === id) ? true : { reasonKey: 'reason.camouflage.anchor' }),
     async execute(ctx) {
-      const frightened = ctx.origin === 'auto' && w.frightAt !== null;
+      // hiding because it is scared: no showing off when it is over
+      const frightened = ctx.origin === 'auto' && (w.frightAt !== null || ctx.mood === 'shy');
       w.frightAt = null;
       const { fx, stopped } = stage(ctx);
       try {
@@ -1201,7 +1214,22 @@ function cursorCatch(w: Watch): SkillDefinition {
         }
         const reach = TONGUE_RANGE_PX * scale * (ctx.origin === 'user' && !shown ? USER_CATCH_REACH : 1);
         /** Along the stand to where it can strike at it from, and round to face it */
-        const squareUp = (at: Point): Promise<void> => stepUp(ctx, TONGUE_RANGE_PX * scale, () => aimForBug(at), reach);
+        const squareUp = async (at: Point): Promise<void> => {
+          if (ctx.origin === 'auto') {
+            // of its own accord it has only just noticed the bug: round to face it and a look, before it moves an inch;
+            // and if it can strike from where it is, it doesn't walk off with its back to the bug to find a better place
+            const s = ctx.locomotion.getState();
+            const side = at.x >= s.x ? 1 : -1;
+            if (s.facing !== side && ctx.locomotion.moveToPoint(s.x + side * TURN_PX * scale)) await ctx.waitUntilArrived(1);
+            if (stopped()) return;
+            ctx.setPoseAndExpr('look', 'curious');
+            await ctx.waitSeconds(NOTICE_BUG_SEC);
+            if (stopped()) return;
+            const m = mouthOf(ctx);
+            if (Math.abs(at.x - ctx.locomotion.getState().x) >= BUG_CLEAR_PX * scale * BUG_ROOM && Math.hypot(at.x - m.x, at.y - m.y) <= reach) return;
+          }
+          await stepUp(ctx, TONGUE_RANGE_PX * scale, () => aimForBug(at), reach);
+        };
         if (shown) await approachWithin(ctx, TONGUE_RANGE_PX * scale, (q) => aimForBug({ x: q.rect.x + q.rect.width / 2, y: q.rect.y + q.rect.height / 2 }));
         else if (bug) {
           // a pointer up or down the page from it (resting on a button it was just asked from): first to a stand at
@@ -1244,7 +1272,7 @@ function cursorCatch(w: Watch): SkillDefinition {
         await ctx.waitSeconds(1.2);
         if (stopped()) return;
         /** In front of it, far enough off for the tongue to show */
-        const ahead = (q: Point): boolean => (q.x - ctx.locomotion.getState().x) * ctx.locomotion.getState().facing >= BUG_CLEAR_PX * scale * 0.75;
+        const ahead = (q: Point): boolean => (q.x - ctx.locomotion.getState().x) * ctx.locomotion.getState().facing >= BUG_CLEAR_PX * scale * BUG_ROOM;
         // the bug has crawled round behind it, or right under its nose: after it, once, and down low again
         const moved = shown ? null : pointer();
         if (moved && bug && !ahead(moved) && Math.hypot(moved.x - bug.x, moved.y - bug.y) > BUG_MOVED_PX * scale) {

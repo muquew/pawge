@@ -99,6 +99,7 @@ export function createChameleonConfig(): ModularPetConfig {
     poseStyle: CHAMELEON_POSE_STYLE,
     stylePose: createChameleonStyle(),
     surfaceTint: { sleepSec: 20, sleepMax: 0.85, poses: { coverEyes: 1 } },
+    knockedDown: { pose: 'x-flat', sec: 1.1 },
     touchSounds: { tap: { preset: 'pop', volume: 0.2 } },
     voice: CHAMELEON_VOICE,
   };

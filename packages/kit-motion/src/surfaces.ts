@@ -240,11 +240,21 @@ export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, h
 const WINDOW_SIDE_ROOM = 1.35;
 
 /** 细细一道线（分隔线、表格和列表一行行之间的线）：能站，从身子后面穿过去也不碍事，和站在横格纸前面一样 */
-const HAIRLINE_PX = 3;
+export const HAIRLINE_PX = 3;
 
 /** 有外框的东西（卡片、图片、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
 export function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.rect.height > HAIRLINE_PX && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
+}
+
+/**
+ * 看得见上沿、人觉得站得住的东西：卡片、图片，也算有底色或描边的按钮、标签页、标题条，还有钉在窗口上的条。
+ * “身子别挡着它”（isWords）和“能不能站在它上面”是两回事：按钮上的字不能挡，站在按钮的上沿上一个字也没挡。
+ * 光是一行字的（没有外框的链接、标题）看不见上沿，不算
+ */
+export function hasLedge(q: Platform): boolean {
+  // 钉在窗口上的条（底部的 Cookie 条、标签栏）身子伸到它前面不算“插在卡片里”（isBox 不收），上沿照样看得见
+  return isBox(q) || (q.rect.height > HAIRLINE_PX && (isWords(q) ? q.framed === true : q.isFixed && q.semantic !== 'edge' && q.perch !== 'never'));
 }
 
 /** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */

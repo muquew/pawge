@@ -255,9 +255,12 @@ describe('躲在卡片后面探头（peekOver）', () => {
     const held = runUntil(l, snap, vp, () => false, { maxSec: 0.5 }).state;
     expect(held).toMatchObject({ stance: 'dragged', peekOccluderId: null, bodyClip: null });
     l.releaseDrag(0, 0);
+    const seen = (s: { y: number }): boolean => s.y - 72 < 800;
     let was = held;
     const r = runUntil(l, snap, vp, (s) => {
-      expect(Math.hypot(s.x - was.x, s.y - was.y), '一帧里挪了这么多').toBeLessThan(40);
+      // 整个掉出了窗口底边以后，在外面挪到哪儿看不见；掉出去、探头那一下，脚在窗口外
+      if (seen(s) && seen(was)) expect(Math.hypot(s.x - was.x, s.y - was.y), '一帧里挪了这么多').toBeLessThan(40);
+      else expect(Math.min(s.y, was.y)).toBeGreaterThan(800);
       was = s;
       return s.stance === 'grounded';
     }, { maxSec: 8 });

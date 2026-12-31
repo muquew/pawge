@@ -23,6 +23,14 @@ export interface IntentContext {
   /** 访客正开着它的菜单、正替它挑地方：只在歇着的几样（kind: 'rest'）里挑，别的念头先不起 */
   readonly choosing?: boolean | undefined;
   readonly wakeProtected: boolean;
+  /** 还在气头上（见 IntentDefinition.whenCross） */
+  readonly cross?: boolean | undefined;
+  /** 正坐着、读着、趴着：是哪个姿势。歇着的念头接着这个姿势来，不为张望一眼就站起来又坐下 */
+  readonly seated?: string | null | undefined;
+  /** 离上一次站着四下张望过了多久（秒） */
+  readonly sinceLook?: number | undefined;
+  /** 脚下这儿是访客亲手放它上来的，放下以后还没离开过 */
+  readonly placed?: boolean | undefined;
   readonly explore: ExploreMemory;
   readonly random: () => number;
   /** 宠物身体框（脚底中心原点） */
@@ -51,6 +59,13 @@ export interface IntentDefinition {
    */
   readonly instant?: boolean | undefined;
   /**
+   * 正在气头上（刚被用力扔过、被连点惹恼）时也做：躲到卡片后面、变成背景色这类。缺省不做：
+   * 刚摔完就笑着耍把戏、去找同伴，看着像前一刻的事没发生过
+   */
+  readonly whenCross?: boolean | undefined;
+  /** 起了头就一直做到气消为止（缩成一团、背着身），不到点重来：holdSec 不看，姿势的 durationSec 给长一点 */
+  readonly untilCalm?: boolean | undefined;
+  /**
    * 这是哪一类活动（见 LifeMindConfig.balance）：大脑按最近一段时间里歇着、走动、表演、社交各占多少来调它的分，
    * 某一类做多了就少做。不填的意图（例如躲开留白区）不参与平衡
    */
@@ -77,6 +92,8 @@ const NAP_SEC = 60;
 /** 坐一回、读一回多久再想别的（秒） */
 const SIT_SEC = 24;
 const OBSERVE_SEC = 22;
+/** 站着张望过，这么久（秒）以内不再站着张望一遍 */
+const LOOK_AGAIN_SEC = 30;
 /** 坐着、读着、趴着的姿势比这一步多摆一会儿（秒）：坐到有了下一个念头为止，不先站起来愣几秒再坐回去 */
 const SEATED_OVERLAP_SEC = 2;
 
@@ -139,18 +156,25 @@ function readySkill(ctx: IntentContext): SkillReadiness | null {
   return best;
 }
 
-function gazeAtPointer(ctx: IntentContext): { x: number; y: number } | null {
-  const p = ctx.snapshot.signals.pointer;
-  return p.insideViewport ? { x: p.x, y: p.y } : null;
+/** 够得上睡觉的困：到了夜里，或者真累了。精神满满的，光是钟点到了不睡：不然几分钟睡着又醒一回 */
+const DROWSY_ENERGY = 70;
+const DROWSY_SCHEDULE = 0.6;
+/** 有多困，0 – 1.1：看作息和体力；刚玩过、刚被惊动过的，兴奋劲没过去就不困 */
+export function drowsiness(ctx: Pick<IntentContext, 'schedule' | 'drives' | 'stimuli' | 'wakeProtected'>): number {
+  if (ctx.wakeProtected || (ctx.schedule >= DROWSY_SCHEDULE && ctx.drives.energy >= DROWSY_ENERGY)) return 0;
+  const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
+  const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
+  return Math.min(1.1, night * 0.75 + tired * 0.8) * (1 - Math.min(1, ctx.stimuli.arousal / 60));
 }
 
-/** 内置 10 大基础意图 */
+/** 内置 10 大基础意图。坐着、张望着没有特别要看的（gaze 为 null），眼睛就一直跟着访客的指针；要盯住一处的才写明是哪儿 */
 export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: BuiltinIntentId }> = [
   {
     id: 'evadeAvoidZone',
     score: (ctx) => {
       const body = ctx.bodyRect(ctx.loco.x, ctx.loco.y);
-      return ctx.snapshot.avoidZones.some((z) => overlaps(body, z.rect)) ? 1.2 : 0;
+      // 留白区是叫它自己别来；访客亲手放上去的留下，不放上去几秒就跑
+      return ctx.snapshot.avoidZones.some((z) => !(z.reason === 'keepClear' && ctx.placed === true) && overlaps(body, z.rect)) ? 1.2 : 0;
     },
     decide: (ctx) => {
       const target = ctx.pickInterestingPlatform({ anywhere: true });
@@ -160,12 +184,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
   },
   {
     id: 'sleep',
-    score: (ctx) => {
-      if (ctx.wakeProtected) return 0;
-      const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
-      const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
-      return Math.min(1.1, night * 0.75 + tired * 0.8) * (ctx.typing ? 0.5 : 1);
-    },
+    score: (ctx) => drowsiness(ctx) * (ctx.typing ? 0.5 : 1),
+    // 站着、坐着的不一下就睡着：大脑拿“入睡”那条习惯链（打哈欠、趴下、闭眼）来办，见 LifeMind
     decide: () => ({ type: 'sleep' }),
     holdSec: () => 60,
     kind: 'rest',
@@ -176,10 +196,10 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const tired = ctx.drives.energy < 50;
       // 刚醒的不闭眼：累了就趴着歇，睁着眼
-      const nap = tired && !ctx.wakeProtected;
-      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
+      const nap = tired && !ctx.wakeProtected && ctx.cross !== true;
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: null, durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
     },
-    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected ? NAP_SEC : SIT_SEC),
+    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected && ctx.cross !== true ? NAP_SEC : SIT_SEC),
     kind: 'rest',
   },
   {
@@ -273,9 +293,12 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     score: (ctx) => 0.15 + ctx.personality.studious * 0.2 + (ctx.typing ? 0.25 + ctx.personality.studious * 0.35 : 0),
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
-      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: reading ? OBSERVE_SEC + SEATED_OVERLAP_SEC : 3 + ctx.random() * 2 };
+      const seated = ctx.seated != null && ctx.seated !== 'lie' ? ctx.seated : null;
+      if (!reading && seated === null && (ctx.sinceLook ?? Infinity) > LOOK_AGAIN_SEC) return { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 3 + ctx.random() * 2 };
+      // 坐着的坐着看，不为张望一眼站起来；刚张望过的坐下来看，不歪一下头、站直、又歪一下头，像个节拍器
+      return { type: 'pose', pose: reading ? 'read' : (seated ?? 'sit'), expression: reading ? 'focused' : 'curious', gaze: null, durationSec: OBSERVE_SEC + SEATED_OVERLAP_SEC };
     },
-    // 看两眼就站着歇一会儿，不接着换下一个姿势；读书的读到有了下一个念头为止
+    // 站着看两眼的看完就算（LifeMind STAND_ABOUT_SEC）；读书的、坐着的到有了下一个念头为止
     holdSec: () => OBSERVE_SEC,
     kind: 'rest',
   },

@@ -937,6 +937,20 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints()[0]?.optional).toBe(true);
   });
 
+  it('打过第一声招呼马上存下来：访客早点开了下一页，它不再从头自我介绍一遍', async () => {
+    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    h.frames(30);
+    const flushed = (): number => h.log.filter((l) => l.endsWith('.flush')).length;
+    h.log.length = 0;
+    h.frames(30);
+    expect(flushed()).toBe(0);
+    pet.world?.bubble.show(400, 300, { key: 'line.hello.first' });
+    h.frames(2);
+    expect(flushed()).toBe(1);
+  });
+
   it('首次见面：躲在卡片后面时不说，出来了再说；招呼也一样', async () => {
     const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
     await h.kernel.addPet(pet);
@@ -1949,6 +1963,24 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     await flushMicrotasks();
     expect(seen).toEqual(['roamEnter']);
     expect(roamCmds(first)).toEqual([{ type: 'roamEnter', handoff }]);
+    await h.kernel.unmount();
+  });
+
+  it('还在生气就翻到了下一页：气也交过去；不气了就不带这一项', async () => {
+    let annoyance = 63.4;
+    class Cross extends RoamingProbe {
+      override getInspectState(): PetInspectState {
+        return { ...super.getInspectState(), stimuli: { arousal: 0, annoyance, warmth: 0 } };
+      }
+    }
+    const h = await harness({ presenceMode: 'roaming' }, { relay: null });
+    await h.kernel.addPet(new Cross(h.log, { id: 'a', bounds: { x: 1000, y: 300, width: 40, height: 40 } }));
+    h.frames(2);
+    h.rt.stage().lifecycle('pagehide');
+    expect(h.rt.relayWrites.at(-1)?.slots[0]?.annoyance).toBe(63);
+    annoyance = 0.2;
+    h.rt.stage().lifecycle('pagehide');
+    expect(h.rt.relayWrites.at(-1)?.slots[0]).not.toHaveProperty('annoyance');
     await h.kernel.unmount();
   });
 

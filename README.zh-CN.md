@@ -1,32 +1,71 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-zh-dark.png">
-    <img alt="Pawge：给网页养只宠物。右边一扇浏览器窗口里，像素变色龙站在黄色卡片上，朝“收藏”按钮射出舌头；书签精灵站在窗口顶上挥手。" src=".github/assets/banner-zh-light.png" width="100%">
-  </picture>
-</p>
+<h1 align="center">Pawge</h1>
+
+<p align="center">在网页上养只宠物</p>
 
 <p align="center">
-  <a href="https://muquew.github.io/pawge/"><b>在线体验</b></a> ·
-  <a href="docs/OVERVIEW.zh-CN.md#所有接入方式">快速开始</a> ·
-  <a href="#认识宠物">认识宠物</a> ·
-  <a href="docs/CREATE_A_PET.zh-CN.md">创作宠物</a> ·
-  <a href="https://muquew.github.io/pawge/zh/install/#browser">浏览器扩展</a> ·
-  <a href="docs/OVERVIEW.zh-CN.md">深入了解</a> ·
+  <a href="https://muquew.github.io/pawge/zh/"><b>去跟它们玩</b></a> ·
+  <a href="https://muquew.github.io/pawge/zh/install/#browser">装到浏览器</a> ·
+  <a href="#放到自己的网站上">放到自己的网站上</a> ·
+  <a href="docs/CREATE_A_PET.zh-CN.md">自己做一只</a> ·
   <a href="README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
+  <a href="https://muquew.github.io/pawge/zh/"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/story-zh-still.webp">
+    <img alt="一篇讲阳台番茄的文章上待着两只小宠物。鼠标抓起像素变色龙，把它甩出了窗口；趁它不在，书签精灵在文章末尾盖了个“已读”；变色龙气得发紫，从窗口边上探出头来，又跳回卡片上，被摸了好一会儿才变回绿色。" src=".github/assets/story-zh.webp" width="830">
+  </picture></a>
 </p>
 
-Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按钮上蹦跳、找地方打盹，兴致来了还会和页面玩一会儿：给你读完的段落盖个章、折个书角、拽一下按钮。**它从不改写页面内容。** 走的时候，页面原样还你。
+Pawge 让一只小宠物住到你正在看的网页上。平时它自己找地方坐着，困了就睡一会儿，来了兴致还会拿网页上的东西玩。你可以点一点、摸一摸，也可以把它拎到别处去。像上面那样甩出去也行，不过它多半会生气，得哄一哄。
 
-<p align="center">
-  <img alt="一段用代码做的 47 秒短片：在一篇普通文章上，像素变色龙在黄色卡片上变成黄色，用舌头拽按钮；书签精灵给读完的段落盖章，折成纸飞机在大标题上面兜一圈，落到一张卡片上，再给它折个角；变色龙又藏回黄色里。宠物离开后页面上的改动是 0 处，黄色漫开铺满全屏。" src=".github/assets/film-zh.webp" width="800">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>养在自己的浏览器里</b><br>
+      装一个浏览器扩展，看网页的时候叫它出来陪你，只有你自己看得到。<br><br>
+      <a href="https://muquew.github.io/pawge/zh/install/#browser"><b>装到浏览器</b></a>
+    </td>
+    <td width="50%" valign="top">
+      <b>养在自己的网站上</b><br>
+      以后加一行代码，来你网站的人就都能看到它，也都能逗它。<br><br>
+      <a href="#放到自己的网站上"><b>看看怎么加</b></a>
+    </td>
+  </tr>
+</table>
 
-## 放到你的网页上
+## 现在住着谁
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/stamp-zh-still.webp">
+        <img alt="书签精灵坐在一段话上面读完了，站起来在末尾盖了个“已读”，很得意。" src=".github/assets/stamp-zh.webp" width="415">
+      </picture><br>
+      <b>书签精灵</b><br>
+      在书里长大的，安静，爱收拾。你看文章的时候它也跟着看，有时候看完一段，就顺手盖个“已读”。
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/tongue-zh-still.webp">
+        <img alt="像素变色龙用舌头拽着“收藏”按钮不放，鼠标一过来，它马上松开，装作没事。" src=".github/assets/tongue-zh.webp" width="415">
+      </picture><br>
+      <b>像素变色龙</b><br>
+      好奇心重，胆子又小。看见按钮总想用舌头拽一下，你的鼠标一靠近，它就赶紧松开，装作没事。
+    </td>
+  </tr>
+</table>
+
+什么时候玩、玩什么，都是它们自己拿主意，所以你明天看到的，可能跟今天不一样。有特别想看的，就右键点一下宠物，从菜单的“技能”里挑，也可以去[宠物页](https://muquew.github.io/pawge/zh/pets/)上挨个试。要是一只都没看中，就[自己做一只](docs/CREATE_A_PET.zh-CN.md)。
+
+## 会不会碍事
+
+宠物会尽量不挡着你要看的东西。它玩过的东西，比如拽歪的按钮、折起来的卡片角，过一会儿都会恢复原样。要是觉得它闹，就右键点它，在“设置”里把“活跃度”调低，或者点“暂时隐藏”，让它先躲一躲。
+
+它看得到网页上的东西摆在哪儿，但不读你在输入框里打的字，也不会把任何东西发到网上。官网上有一份[完整的清单](https://muquew.github.io/pawge/zh/#privacy-list)，写着它看什么、记什么。
+
+## 放到自己的网站上
 
 > `@pawge/sdk` 还没发布到 npm，下面这行代码现在加了也没有效果。想先看看宠物，可以去[官网](https://muquew.github.io/pawge/zh/)，或者装[浏览器扩展](https://muquew.github.io/pawge/zh/install/#browser)。
 
@@ -35,34 +74,12 @@ Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按�
         data-pets="bookmark,chameleon" data-locale="zh" defer></script>
 ```
 
-这就装好了。用 npm、React、Vue、Svelte 或 Web Component，见[所有接入方式](docs/OVERVIEW.zh-CN.md#所有接入方式)。
+如果你用 npm、React、Vue、Svelte 或 Web Component，写法在[所有接入方式](docs/OVERVIEW.zh-CN.md#所有接入方式)里。
 
-## 认识宠物
+## 接着看
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img alt="书签精灵站在文章大标题下方，它脚下那段话的末尾刚落下一枚红色的“已读”章。" src=".github/assets/still-zh-stamp.webp"><br>
-      <b>书签精灵</b> · <code>bookmark</code><br>
-      在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。<br>
-      <sub>读完盖章 · 折个书签角 · 荧光划线 · 放大镜 · 纸飞机 · 翻页 · <a href="pets/bookmark/design">设定图</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <img alt="像素变色龙站在黄色的“阅读角”卡片上，舌头黏住了上面那张卡片的“收藏”按钮。" src=".github/assets/still-zh-tongue.webp"><br>
-      <b>像素变色龙</b> · <code>chameleon</code><br>
-      好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。<br>
-      <sub>拟态变色 · 抓光标 · 尾巴倒挂 · 吐舌拽按钮 · 舌卷一个字 · 叼走小徽章 · <a href="pets/chameleon/design">设定图</a></sub>
-    </td>
-  </tr>
-</table>
-
-<sub>这里每一帧都是真宠物在真页面上，由代码渲染：<code>apps/studio/scripts/render-film.mjs</code>。</sub>
-
-## 链接
-
-- [所有接入方式](docs/OVERVIEW.zh-CN.md#所有接入方式)：脚本标签、npm 与框架封装
-- [接入细节](apps/site/src/content/zh/integration.md)：脚本标签属性、记忆、服务端渲染与 CSP
-- [创作你自己的宠物](docs/CREATE_A_PET.zh-CN.md)：脚手架、五种躯体后端与 Pet Studio
-- [浏览器扩展](https://muquew.github.io/pawge/zh/install/#browser)：带着官方宠物逛任何网站，支持 Chromium、Firefox 与 Safari
-- [深入了解 Pawge](docs/OVERVIEW.zh-CN.md)：亮点、架构、包一览、浏览器支持与开发
+- [深入了解 Pawge](docs/OVERVIEW.zh-CN.md)：它是怎么搭起来的，支持哪些浏览器
+- [接入细节](https://muquew.github.io/pawge/zh/docs/reference/)：脚本标签的属性、记忆、服务端渲染与 CSP
 - [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [Apache-2.0](LICENSE)
+
+<sub>上面的画面都是真宠物在网页上跑出来的，由 <a href="apps/studio/scripts/render-readme.mjs">render-readme.mjs</a> 逐帧拍下来。</sub>

@@ -126,6 +126,7 @@ test.describe('异构共存与热切换（P4.4）', () => {
     await page.waitForTimeout(1500);
     await dropOnCard(page, 'slot-1', 0.5);
     await dropOnCard(page, 'slot-2', 0.5);
+    let droppedAt = Date.now();
     let sawSideBySide = false;
     let greeted = false;
     const log: string[] = [];
@@ -136,10 +137,13 @@ test.describe('异构共存与热切换（P4.4）', () => {
       if (a && b) {
         if (a.anchor === 'card' && b.anchor === 'card' && a.stance === 'grounded' && b.stance === 'grounded' && Math.abs(a.x - b.x) >= 64) sawSideBySide = true;
         greeted = await page.evaluate(() => (window as unknown as { __greeted: boolean }).__greeted);
-        // 被心智带走了就再放回来：断言的是“同台时会错开”，不是“永远待在卡片上”
-        if (!sawSideBySide && (a.anchor !== 'card' || b.anchor !== 'card') && a.stance === 'grounded' && b.stance === 'grounded') {
+        // 被心智带走了就再放回来：断言的是“同台时会错开、会打招呼”，不是“永远待在卡片上”。
+        // 放下十几秒才轮到打招呼，这之前有时一只已经让到招呼得着的距离（260px）以外了，就不打了：隔 20 秒再放一回
+        const strayed = !sawSideBySide && (a.anchor !== 'card' || b.anchor !== 'card');
+        if ((strayed || Date.now() - droppedAt > 20_000) && a.stance === 'grounded' && b.stance === 'grounded') {
           await dropOnCard(page, 'slot-1', 0.5);
           await dropOnCard(page, 'slot-2', 0.5);
+          droppedAt = Date.now();
         }
       }
       await page.waitForTimeout(150);

@@ -168,6 +168,11 @@ export class SkillEffects {
     return this.platform(id)?.rect ?? null;
   }
 
+  /** 印记照哪个框记位置。上沿歪着的，rectOf 的上边是宠物脚下的高低，它一走动就变；这儿要的是不变的外框 */
+  frameOf(id: EntityId | null): Rect2D | null {
+    return this.ctx.world.getSnapshot().ledges?.find((q) => q.id === id && q.topLine !== undefined)?.rect ?? this.rectOf(id);
+  }
+
   response(id: EntityId | null = this.ctx.targetPlatformId): MaterialResponse | null {
     const p = this.platform(id);
     return p ? responseFor(p) : null;

@@ -162,6 +162,24 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(asked).toEqual(['fxUnder', 'fxOver', 'fxUnder', 'fxOver']); // 擦的那一帧不算又用上了：画布到点照样回收
   });
 
+  it('上沿歪着的卡片：印记照它的外框画，宠物走到高处、低处、走开了，都不跟着上下跑', () => {
+    const p = createCanvas2DPipeline({ fx: createFxLayers() });
+    const surfaces = realSurfaces();
+    p.mount(surfaces, TEST_VIEWPORT);
+    const base = createSnapshot();
+    const card = base.platforms.find((q) => q.id === entityId('card-a'));
+    if (!card) throw new Error('card-a');
+    const { x, y, width } = card.rect;
+    const ledges = [{ ...card, topLine: { x0: x, y0: y, x1: x + width, y1: y + 30 } }];
+    const spec = { platformId: card.id, ttlSec: 5, render: (c: CanvasRenderingContext2D, r: { readonly x: number; readonly y: number }) => c.fillRect(r.x + 20, r.y + 40, 10, 10) };
+    for (const foot of [0, 12, 28]) {
+      const platforms = base.platforms.map((q) => (q === card ? { ...card, rect: { ...card.rect, y: y + foot, height: card.rect.height - foot } } : q));
+      p.render({ puppet: createFakePuppet(), loco: LOCO, snapshot: { ...base, platforms, ledges }, decals: [{ spec, ageSec: 1, alpha: 1 }], props: [], viewport: TEST_VIEWPORT });
+      const at = (dy: number): number => surfaces.layers.get('fxUnder')?.alphaAt(x + 25, y + dy) ?? -1;
+      expect([at(38), at(45), at(52)], String(foot)).toEqual([0, 255, 0]);
+    }
+  });
+
   it('粒子由 fxOver 绘制并步进；粒子死光后不再申请该层', () => {
     let now = 0;
     const particles = new ParticlePool(120, () => 0.5);

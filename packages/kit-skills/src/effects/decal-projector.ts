@@ -324,7 +324,7 @@ export class PlatformDecalProjector {
   async play(o: MarkOptions = {}): Promise<EffectOutcome> {
     const fx = this.#fx;
     const id = o.targetId === undefined ? fx.ctx.targetPlatformId : o.targetId;
-    const r0 = fx.rectOf(id);
+    const r0 = fx.frameOf(id);
     const resp = fx.response(id);
     if (fx.tierFor('mark', id) === 'pose' || !r0 || !resp || id === null) return fx.poseOnly(0.4);
     const kind: DecalKind = o.kind ?? resp.decal;

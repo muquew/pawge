@@ -6,8 +6,8 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, VIEWPORT_WALL_HUG, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver, type SpawnPoint } from './spawn.js';
-import { footing, reshuffled } from './reshuffle.js';
-import { bottomBars, findPlatform, HAIRLINE_PX, hasLedge, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, pastBackdrops, roomBeside, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
+import { footing, overrides, reshuffled } from './reshuffle.js';
+import { bottomBars, findPlatform, HAIRLINE_PX, hasLedge, HEAD_CUT_PX, headerStack, isBox, isWords, levelAt, nearestStandX, pastBackdrops, roomBeside, segmentAt, standable, surfaceBelow, surfacesOf, topAt, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 /** 手捏在身上哪儿（相对 heightPx） */
 export interface HoldAt {
@@ -638,6 +638,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #gather = 0;
   /** 拼上了访客放它上去的那几样东西的台面（#withLedges）：没变就给同一个数组 */
   #ledged: { readonly platforms: PageSnapshot['platforms']; readonly ledges: ReadonlyArray<Platform>; readonly out: PageSnapshot['platforms'] } | null = null;
+  /** 上沿歪着的那几样，上一帧照多高算的（#level） */
+  readonly #leveled = new WeakMap<Platform, Platform>();
   /** 站着的是访客放它上去才算台面的那样东西：从上面原地蹦起来时记着它 */
   #hopLedge: EntityId | null = null;
   /** 正演着访客点名的技能（holdGround）：挤在一起也由同伴让 */
@@ -1619,7 +1621,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#getUp();
     const snap = this.#snap;
     const occ = snap?.occluders.find((o) => o.id === occluderId);
-    if (!snap || !occ || this.#cur.stance === 'dragged' || this.#hang) return false;
+    if (!snap || !occ || this.#cur.stance === 'dragged' || this.#hang || this.#leans(occluderId)) return false;
     if (this.#peekOver && this.#enterDen(snap, occ)) return true;
     const h = this.#h();
     const hw = this.#hw();
@@ -1796,7 +1798,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#peek !== null && (s.y - body.show >= bottom || s.x < vis.x || s.x > vis.x + vis.width)) this.#clearPeek();
     // 探出来的头被页头、内层滚动区的上边挡掉了一半：页面滚过去了，不看了
     const lid = Math.max(this.#frontBottom(s.x) ?? -Infinity, pane);
-    if (this.#peek !== null && lid > s.y - body.show / 2) this.#clearPeek();
+    // 鼠标放上去卡片歪了起来，也不看了
+    if (this.#peek !== null && (lid > s.y - body.show / 2 || this.#leans(den.id))) this.#clearPeek();
     // 头那儿又冒出一行字来：不挡着，不看了
     den.look += FIXED_DT;
     if (this.#peek !== null && den.look >= DEN_LOOK_SEC) {
@@ -2278,7 +2281,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         this.#den = { ...den, id };
         if (this.#peek === on) this.#peek = id;
       }
-      if (bed) this.#bed = new Bed(now, id, s.x, to.rect.y);
+      if (bed) this.#bed = new Bed(now, id, s.x, to.rect.y, to);
       else [s.anchor, this.#anchorRect] = [id, spanOf(now, to)];
       if (this.#crowd?.id === on) this.#crowd = { ...this.#crowd, id };
       if (this.#placedOn === on) this.#placedOn = id;
@@ -2298,7 +2301,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   #reshuffleWall(was: PageSnapshot, now: PageSnapshot): void {
     const held = this.#hang ?? (this.#climb?.wall ? null : this.#climb);
     const on = this.#hang?.id ?? this.#climb?.toId;
-    const from = held && on !== undefined ? footing(was, on)?.rect : undefined;
+    const from = held && on !== undefined ? footing(was, on, this.#cur.x)?.rect : undefined;
     if (!held || on === undefined || !from) return;
     const { x } = this.#cur;
     const hang = this.#hang;
@@ -2336,12 +2339,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     const leap = this.#den?.leap;
     const flight = this.#flight;
     const on = leap ? leap.to ?? this.#den?.id : flight?.targetId;
-    const from = on === undefined || on === null ? null : footing(was, on)?.rect ?? null;
+    const from = on === undefined || on === null ? null : footing(was, on, s.x)?.rect ?? null;
     if (on === undefined || on === null || from === null) return;
-    const g = this.#p.gravityPx * this.#scale * (flight?.gravityScale ?? 1);
-    const sec = (Math.sqrt(Math.max(0, s.vy * s.vy + 2 * g * (from.y - s.y))) - s.vy) / g;
-    const restDx = leap ? leap.dx : flight?.restDx;
-    const landX = restDx === undefined ? s.x + s.vx * sec : from.x + restDx;
+    const landX = this.#landsAt(from.x, from.y, leap ? leap.dx : flight?.restDx);
     const moved = reshuffled(was, now, on, clamp(landX, from.x, from.x + from.width), from.y, this.#h() / 2);
     if (moved === null || moved.to?.id === on || (moved.to === null && !moved.alone)) return;
     if (flight && !leap && !flight.tour && moved.to !== null) {
@@ -2361,30 +2361,53 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 站着的、正往上落的那一样一直算台面。它自己挑地方、找路时一样也看不见，不会自己跑去站在输入框上
    */
   #withLedges(page: PageSnapshot): PageSnapshot {
-    const all = page.ledges;
-    if (!all || all.length === 0) {
-      this.#hopLedge = null;
-      return page;
-    }
-    // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算
-    const fronts = page.occluders.filter((o) => o.alwaysFront);
-    const usable = (q: Platform): boolean => !fronts.some((o) => q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width);
     const s = this.#cur;
     const to = this.#flight?.targetId ?? null;
-    // 在上面原地蹦一下的，还落回它上面
-    if (s.stance !== 'airborne' || to !== null) this.#hopLedge = s.anchor !== null && all.some((q) => q.id === s.anchor) ? s.anchor : null;
+    // 在上面原地蹦一下的，还落回它上面。起跳时它还是平的（算台面，不在 ledges 里），蹦到一半歪了才进来：先记着
+    if (s.stance !== 'airborne' || to !== null) this.#hopLedge = s.anchor;
+    const all = page.ledges;
+    if (!all || all.length === 0) return page;
+    // 总在最前的页头的下沿不算：身子画在页头后面，站上去就整个看不见了。跟着页面走的那种页头照算；歪着的不会是页头的下沿，滚到页头后面也还是它自己
+    const fronts = page.occluders.filter((o) => o.alwaysFront);
+    const usable = (q: Platform): boolean => q.topLine !== undefined || !fronts.some((o) => q.rect.y > o.rect.y + 1 && q.rect.y <= o.rect.y + o.rect.height + 1 && q.rect.x + q.rect.width > o.rect.x && q.rect.x < o.rect.x + o.rect.width);
     // 一屏能有几百样：先挑出用得上的那一两样，再看是不是在页头底下
-    const ledges = (this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => q.id === s.anchor || q.id === to || q.id === this.#bed?.id || q.id === this.#hopLedge)).filter(usable);
+    const held = [s.anchor, to, this.#bed?.id, this.#hopLedge, this.#hang?.id, this.#climb?.toId];
+    const wanted = this.#dropped || s.stance === 'dragged' ? all : all.filter((q) => held.includes(q.id));
+    const ledges = wanted.map((q) => this.#level(q)).filter(usable);
     if (ledges.length === 0) return page;
     const was = this.#ledged;
     if (was === null || was.platforms !== page.platforms || was.ledges.length !== ledges.length || was.ledges.some((q, i) => q !== ledges[i])) {
-      // 同一样东西那边一截能站的都没有、这边有：用这边的；那边本来就站得住的照旧
+      // 同一样东西那边一截能站的都没有、这边有，或者它歪着、那边只认得出最高的一头：用这边的；那边本来就站得住的照旧
       const known = new Map(page.platforms.map((p) => [p.id, p]));
-      const add = ledges.filter((q) => (known.get(q.id)?.walkableSegments.length ?? 0) === 0);
-      const out = [...page.platforms.map((p) => add.find((q) => q.id === p.id) ?? p), ...add.filter((q) => !known.has(q.id))];
+      const add = new Map(ledges.filter((q) => overrides(q, known.get(q.id))).map((q) => [q.id, q]));
+      const out = [...page.platforms.map((p) => add.get(p.id) ?? p), ...[...add.values()].filter((q) => !known.has(q.id))];
       this.#ledged = { platforms: page.platforms, ledges, out };
     }
     return { ...page, platforms: this.#ledged?.out ?? page.platforms };
+  }
+
+  /** 上沿歪着的（Platform.topLine）照它这会儿站的、要落的那一点有多高算，当成平的；没挪、没变的给同一个对象 */
+  #level(q: Platform): Platform {
+    if (!q.topLine) return q;
+    const f = this.#flight;
+    const at = levelAt(q, this.#bed?.id === q.id ? this.#bed.x : f?.targetId === q.id ? this.#landsAt(q.rect.x, f.targetTop ?? q.rect.y, f.restDx) : this.#cur.x);
+    const was = this.#leveled.get(q);
+    if (was?.rect.y === at.rect.y) return was;
+    this.#leveled.set(q, at);
+    return at;
+  }
+
+  /** 跳到半空，会落在哪儿（x）：说好了落点的（离那块台面左边 restDx）照说好的，没说的照这会儿的速度落到 top 那么高时算 */
+  #landsAt(left: number, top: number, restDx: number | undefined): number {
+    if (restDx !== undefined) return left + restDx;
+    const s = this.#cur;
+    const g = this.#p.gravityPx * this.#scale * (this.#flight?.gravityScale ?? 1);
+    return s.x + (s.vx * Math.max(0, Math.sqrt(Math.max(0, s.vy * s.vy + 2 * g * (top - s.y))) - s.vy)) / g;
+  }
+
+  /** 上沿歪着的那样东西。身子藏在后面是照外框裁的，框和歪着的上沿之间空着一条，露出来的头和卡片接不上：不往后面躲 */
+  #leans(id: EntityId): boolean {
+    return this.#page?.ledges?.some((q) => q.id === id && q.topLine !== undefined) === true;
   }
 
   /** 访客亲手放它上去才算台面的那样东西 */
@@ -4048,6 +4071,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#tourStep(flight, flight.tour);
       return;
     }
+    const prevX = s.x;
     const prevY = s.y;
     s.vy += this.#p.gravityPx * this.#scale * (flight?.gravityScale ?? 1) * FIXED_DT;
     if (flight?.thrown) s.vx *= 1 - this.#p.airDrag;
@@ -4065,12 +4089,14 @@ export class MotionLocomotion implements LocomotionAdapter {
     const free = !flight || (flight.targetId === null && !flight.onlyTarget);
     const surfaces = ((free && flight?.roomy !== true) || flight.raw === true) && this.#page ? this.#page : snap;
     let best: Platform | null = null;
+    let landY = Infinity;
     for (const p of surfaces.platforms) {
-      const top = p.rect.y;
+      // 上沿歪着的，迎着高的那头飞，这一步里它自己也往上抬：起步那一点、落脚那一点各算各的高低，才不会从它中间穿过去
+      const top = topAt(p, s.x);
       // 半空中页面一滚，要去的那块滚到了页头后面、窗口外面（那儿不让站）：照样落在上面，再从画外回来，不穿过它一直往下掉
       // 半路上那块台面上面多了一行字、弹开了菜单、挪到了页头跟前也一样：不宜久站，也先落上去，再看一眼、让开
       const aimed = p.id === flight?.targetId && (flight.raw === true || (s.x >= p.rect.x && s.x <= p.rect.x + p.rect.width));
-      if (top < prevY - 0.001 || top > s.y || (!standable(p) && !aimed)) continue;
+      if (topAt(p, prevX) < prevY - 0.001 || top > s.y || (!standable(p) && !aimed)) continue;
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;
       if (flight?.landBelowY !== undefined && top <= flight.landBelowY + 0.5) continue;
@@ -4082,7 +4108,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         // 瞄着这块跳的：逐帧积分比解析弧线落得早一点点，差在半个身宽以内就算落到了，脚挪进台面那一截
         if (p.id !== flight?.targetId || this.#nearSeg(p, s.x) === null) continue;
       }
-      if (!best || top < best.rect.y) best = p;
+      if (top < landY) [best, landY] = [p, top];
     }
     // 自由下落、可见区里什么也接不住：落在窗口下沿（视口底边的地面）上，再自己走、跳回内容上，不掉出画面消失。
     // 那一截下沿贴着字（站上去身子压字）就不接：掉出画，等可见区里有地方了由看门狗落回来
@@ -4102,11 +4128,12 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (floor && fx !== null) {
         s.x = fx;
         best = floor;
+        landY = floor.rect.y;
       }
     }
     if (best) {
       const impact = s.vy;
-      s.y = best.rect.y;
+      s.y = landY;
       if (segmentAt(best, s.x) < 0) s.x = this.#nearSeg(best, s.x) ?? s.x;
       s.squashV -= Math.min(6, impact / 150);
       if (flight?.thrown && impact > this.#p.floorBounceMinVy) {

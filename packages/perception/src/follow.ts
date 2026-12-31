@@ -1,7 +1,8 @@
 import type { EntityId } from '@pawge/contracts';
+import { EFFECT_ANIMATION_PREFIX } from '@pawge/vocab';
 import { parentAcrossShadow } from './classify.js';
-import { FOLLOW_MAX_MS, FOLLOW_READS, POKE_MS, POKE_READS } from './constants.js';
-import { recomputeClip, type Entity, type MutRect, type Scroller } from './model.js';
+import { FOLLOW_MAX_MS, FOLLOW_READS, POKE_MS, POKE_READS, SCRIPTED_BIG_PX, SCRIPTED_EVERY_MS, SCRIPTED_MAX_MS, SCRIPTED_REST, SCRIPTED_ROOTS, SCRIPTED_ROOTS_MS, SCRIPTED_SETTLE_MAX_MS, SCRIPTED_SETTLE_MS } from './constants.js';
+import { recomputeClip, travelled, type Entity, type MutRect, type Scroller } from './model.js';
 import { footOf } from './scanner.js';
 
 /** 会挪动盒子的过渡属性；动画结束事件不说动了哪些属性，一律当作挪动过 */
@@ -25,6 +26,13 @@ export interface FollowWorld {
   readonly isFrozen: (id: EntityId) => boolean;
   readonly isFixed: (el: Element) => boolean;
   readonly viewport: () => { readonly width: number; readonly height: number };
+  readonly doc: Document;
+  /** 最近走进去过的几个 open shadow root */
+  readonly entered: () => ReadonlyArray<ShadowRoot>;
+  /** 一段动画停了，又没有事件（脚本播完的、取消的，停在半路的）：它停在哪儿、还看不看得见，没有别的信号会说 */
+  readonly settled: (el: Element) => void;
+  /** 动着动着大小变了：正在转的，框的上边不是它的上沿，得跟着算歪到了哪儿 */
+  readonly resized: (e: Entity) => void;
 }
 
 /** 跟着动的一样东西：台面、上沿、字、回避区，或者一层裁剪容器 */
@@ -40,9 +48,24 @@ interface Rider {
   at: { readonly x: number; readonly y: number } | null;
   /** 量出 at 时正在动的那个元素多大：大小变了（缩放、撑高）里面的就不是整块平移，得自己量 */
   box: { width: number; height: number };
+  /** 量出 at 时那几层滚动区各转成什么样 */
+  turns: ReadonlyArray<Scroller['turn']>;
   /** 上一次放到哪儿 */
   x: number;
   y: number;
+}
+
+/** 播着的、停在哪儿的一段关键帧动画 */
+interface Played {
+  readonly el: Element;
+  /** 挪不挪盒子；里面有登记过的东西才问，null 是还没问 */
+  shifts: boolean | null;
+  /** 上回看时走到哪儿了 */
+  at: number;
+  /** 上两回之间走动过 */
+  on: boolean;
+  /** 什么时候开始的：停下又重播、倒着播，算另一回 */
+  from: Animation['startTime'];
 }
 
 /** 正在动的一个元素 */
@@ -57,8 +80,7 @@ interface Track {
 }
 
 /** 这一段会挪动盒子，而且有个头：无限循环的（一直在跳的箭头、上下浮着的卡片、走马灯）不追。`endless`：倒过来，只认这一种 */
-function moves(a: Animation, endless = false): boolean {
-  if (a.playState !== 'running') return false;
+function shifts(a: Animation, endless = false): boolean {
   const prop = (a as Partial<CSSTransition>).transitionProperty;
   if (prop !== undefined) return !endless && BOX_PROPERTY.test(prop);
   const effect = a.effect as KeyframeEffect | null;
@@ -66,20 +88,40 @@ function moves(a: Animation, endless = false): boolean {
   return effect.getKeyframes().some((k) => Object.keys(k).some((p) => BOX_PROPERTY.test(p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`))));
 }
 
+/** 自己在走。暂停着让脚本一点点拨的、跟着滚动条走的（时刻是百分比，不是毫秒）不算：它们动没动，隔一会儿比一比才知道 */
+const runs = (a: Animation): boolean => a.playState === 'running' && !(a.currentTime instanceof Object);
+
+const moves = (a: Animation, endless = false): boolean => runs(a) && shifts(a, endless);
+
+/** 样式表里写的关键帧动画 */
+const fromSheet = (a: Animation): boolean => (a as Partial<CSSAnimation>).animationName !== undefined;
+
+/** 写了延迟的，还没轮到它动：先不追，不然等它动起来，追的那段工夫已经用完了 */
+function begun(a: Animation): boolean {
+  const delay = a.effect?.getComputedTiming().delay ?? 0;
+  return delay <= 0 || a.playbackRate < 0 || (typeof a.currentTime === 'number' && a.currentTime >= delay);
+}
+
+/** 画出来时装着它的那一层：放进组件插槽里的，装着它的是插槽 */
+const outerOf = (el: Element): Element | null => el.assignedSlot ?? parentAcrossShadow(el);
+
 function moving(el: Element): boolean {
   return el.isConnected && el.getAnimations().some((a) => moves(a));
 }
 
 /** 它自己或者外面哪一层正没完没了地动着 */
 function drifting(el: Element): boolean {
-  for (let cur: Element | null = el; cur; cur = parentAcrossShadow(cur)) if (cur.getAnimations().some((a) => moves(a, true))) return true;
+  for (let cur: Element | null = el; cur; cur = outerOf(cur)) if (cur.getAnimations().some((a) => moves(a, true))) return true;
   return false;
 }
 
 /** 里面滚了多少（屏幕上的像素） */
 function scrolled(inner: readonly Scroller[]): { readonly x: number; readonly y: number } {
   let [x, y] = [0, 0];
-  for (const s of inner) [x, y] = [x + s.scrollLeft * s.scale, y + s.scrollTop * s.scale];
+  for (const s of inner) {
+    const by = travelled(s, s.scrollLeft, s.scrollTop);
+    [x, y] = [x + by.x, y + by.y];
+  }
   return { x, y };
 }
 
@@ -97,6 +139,17 @@ export class Follower {
   #regroup = false;
   #turn = 0;
   #poked: { readonly els: readonly Element[]; readonly until: number } | null = null;
+  readonly #played = new Map<Animation, Played>();
+  /** 没完没了的、画在伪元素上的、宠物自己做动作播的，还有过渡（开始、结束都有事件）：不用再看 */
+  readonly #ignored = new WeakSet<Animation>();
+  #askAt = 0;
+  /** 问过一回了：头一回问到的、早就停下的，不是刚停的 */
+  #asked = false;
+  /** 停下来了、还没说的，和最早什么时候说；说过的，和隔多久才再说 */
+  readonly #owed = new Map<Element, number>();
+  readonly #told = new WeakMap<Element, { readonly at: number; readonly rest: number }>();
+  /** 装着登记过的东西的那些 shadow root */
+  #roots: { readonly at: number; readonly size: number; readonly of: ReadonlyArray<WeakRef<ShadowRoot>> } = { at: -Infinity, size: 0, of: [] };
 
   constructor(world: FollowWorld) {
     this.#w = world;
@@ -125,11 +178,15 @@ export class Follower {
   clear(): void {
     this.#tracks.clear();
     this.#fresh.clear();
+    this.#played.clear();
+    this.#owed.clear();
+    this.#asked = false;
     this.#poked = null;
   }
 
   /** 每帧一次，在滚动位移补完之后；返回有没有东西挪了 */
   step(now: number): boolean {
+    if (now >= this.#askAt) this.#ask(now);
     if (this.#fresh.size === 0 && this.#tracks.size === 0 && this.#poked === null) return false;
     this.#start(now);
     let left = FOLLOW_READS - this.#look(now);
@@ -156,13 +213,14 @@ export class Follower {
 
   /**
    * 刚扫过一片：里面的可能重测过、多了少了，下一帧接着从那儿走。重测过的、新来的在这儿挨着外层再量一回
-   * （`together`）：拿扫描那会儿量的配这会儿的外层，整段滑动就一直错着这么多
+   * （`together`）：拿扫描那会儿量的配这会儿的外层，整段滑动就一直错着这么多。中间隔着的滚动区刚认出转了的也算，
+   * 里面滚过的那一截这会儿往别的方向走
    */
   resync(): void {
     if (this.#tracks.size === 0) return;
     this.#group();
     for (const t of this.#tracks.values()) {
-      const due = t.riders.filter((r) => !r.at || Math.abs(r.layout.x - r.x) > 0.01 || Math.abs(r.layout.y - r.y) > 0.01);
+      const due = t.riders.filter((r) => !r.at || Math.abs(r.layout.x - r.x) > 0.01 || Math.abs(r.layout.y - r.y) > 0.01 || r.inner.some((s, i) => s.turn !== r.turns[i]));
       if (due.length === 0 || !t.el.isConnected) continue;
       let changed = false;
       const place = (r: Rider, q: DOMRect, own: DOMRect | undefined): boolean => {
@@ -186,13 +244,125 @@ export class Follower {
     }
   }
 
+  /**
+   * 问浏览器这会儿有什么在播，和上回比一比：走动了的跟着，停下的说一声。只看它走没走，不看它说自己是在播还是停着：
+   * 脚本播起来的、跟着滚动条走的、暂停了又放开的、暂停着让脚本一点点拨的，都没有事件
+   */
+  #ask(now: number): void {
+    const t0 = performance.now();
+    const seen = new Set<Animation>();
+    const going: Array<readonly [Animation, Played]> = [];
+    const stopped: Element[] = [];
+    for (const root of this.#rootsAt(now)) {
+      if (typeof (root as Partial<Document>).getAnimations !== 'function') continue;
+      for (const a of root.getAnimations()) {
+        if (this.#ignored.has(a)) continue;
+        const effect = a.effect as KeyframeEffect | null;
+        const timing = effect?.getComputedTiming();
+        const was = this.#played.get(a);
+        const el = was?.el ?? (effect?.pseudoElement == null ? effect?.target : null);
+        if (!el || !timing || (!was && (timing.iterations === Infinity || a.id.startsWith(EFFECT_ANIMATION_PREFIX) || (a as Partial<CSSTransition>).transitionProperty !== undefined))) {
+          this.#ignored.add(a);
+          continue;
+        }
+        seen.add(a);
+        const p = was ?? { el, shifts: null, at: NaN, on: false, from: null };
+        this.#played.set(a, p);
+        // 正借去做动作的，等还回来再比：这会儿量到的带着动作里的偏移，里面的就全跟着偏
+        const e = this.#w.byElement.get(el);
+        if (e && this.#w.isFrozen(e.id)) continue;
+        const at = timing.progress ?? -1;
+        // 多半一动不动（一个字一个字早就蹦完的标题）：到这儿就行，再往下问一个比问前面几样加起来还慢
+        if (was && !was.on && at === was.at) continue;
+        const over = a.playState === 'finished';
+        // 头一回见到、没有上回可比的：自己在走的算；早就停下的，要是上回来问还没有它，就是两回之间播完的
+        const moved = was ? at !== was.at : over ? this.#asked : runs(a) && begun(a);
+        const on = moved && !over;
+        // 自己走的，只追开头那一段；推一下走一下的，走一回算一回
+        if (on && (!p.on || !runs(a) || a.startTime !== p.from)) going.push([a, p]);
+        // 样式表里写的，播完有事件；停在半路没有
+        if (!on && (moved || p.on) && !(fromSheet(a) && (over || !(p.shifts ??= shifts(a))))) {
+          if (over) this.ended(el);
+          stopped.push(el);
+        }
+        [p.at, p.on, p.from] = [at, on, a.startTime];
+      }
+    }
+    for (const [a, { el }] of this.#played) {
+      if (seen.has(a)) continue;
+      this.#played.delete(a);
+      if (fromSheet(a)) continue;
+      this.ended(el);
+      stopped.push(el);
+    }
+    this.#asked = true;
+    for (const el of stopped) {
+      const told = this.#told.get(el);
+      if (!this.#owed.has(el)) this.#owed.set(el, told ? told.at + told.rest : now);
+    }
+    let holds: ReadonlySet<Element> | null = null;
+    for (const [a, p] of going) {
+      // 一个字一个字蹦出来的标题、纸屑：里面没有登记过的东西，不去问它挪不挪
+      if (p.shifts === false || !(this.#tracks.has(p.el) || (holds ??= this.#holders()).has(p.el))) continue;
+      if ((p.shifts ??= shifts(a))) this.#track(p.el, now + FOLLOW_MAX_MS);
+    }
+    if (this.#owed.size > 0) this.#tell(now, holds ?? this.#holders());
+    this.#askAt = now + Math.min(SCRIPTED_MAX_MS, Math.max(SCRIPTED_EVERY_MS, (performance.now() - t0) * SCRIPTED_REST));
+  }
+
+  /**
+   * 停下来的说一声，好重新量过、核对过。隔一两百毫秒就重播一回的（音量条、正在输入的三个点、滚动的行情）：又播起来了就不说，
+   * 说了也越隔越久；里面没有登记过的东西、自己又小得挡不住什么的，不说
+   */
+  #tell(now: number, holds: ReadonlySet<Element>): void {
+    const live = new Set<Element>();
+    for (const p of this.#played.values()) if (p.on) live.add(p.el);
+    for (const [el, due] of this.#owed) {
+      if (el.isConnected && (now < due || live.has(el))) continue;
+      this.#owed.delete(el);
+      if (!el.isConnected) continue;
+      if (!holds.has(el)) {
+        const { width, height } = el.getBoundingClientRect();
+        if (width * height < SCRIPTED_BIG_PX) continue;
+      }
+      const told = this.#told.get(el);
+      const often = told !== undefined && now - told.at < told.rest * 4;
+      this.#told.set(el, { at: now, rest: often ? Math.min(told.rest * 2, SCRIPTED_SETTLE_MAX_MS) : SCRIPTED_SETTLE_MS });
+      this.#w.settled(el);
+    }
+  }
+
+  /** 整个文档，和装着登记过的东西的（能站的先算）、最近走进去过的 open shadow root */
+  #rootsAt(now: number): ReadonlyArray<Document | ShadowRoot> {
+    const { entities } = this.#w;
+    if (now - this.#roots.at >= SCRIPTED_ROOTS_MS || this.#roots.size !== entities.size) {
+      const found = new Set<ShadowRoot>();
+      for (const stood of [true, false]) {
+        for (const e of entities.values()) {
+          if (found.size >= SCRIPTED_ROOTS) break;
+          if (!e.near || this.#w.stands(e) !== stood) continue;
+          for (let root = e.ref.deref()?.getRootNode(); root instanceof ShadowRoot && !found.has(root); root = root.host.getRootNode()) found.add(root);
+        }
+      }
+      for (const root of this.#w.entered()) if (found.size < SCRIPTED_ROOTS) found.add(root);
+      this.#roots = { at: now, size: entities.size, of: [...found].map((q) => new WeakRef(q)) };
+    }
+    return [this.#w.doc, ...this.#roots.of.flatMap((q) => q.deref() ?? [])];
+  }
+
+  /** 登记过的东西和装着它们的每一层 */
+  #holders(): ReadonlySet<Element> {
+    const holds = new Set<Element>();
+    for (const e of this.#w.entities.values()) {
+      for (let cur = e.ref.deref() ?? null; cur && !holds.has(cur); cur = outerOf(cur)) holds.add(cur);
+    }
+    return holds;
+  }
+
   /** 刚开始动的那些：里面（或者它自己）有登记过的东西的才看它挪不挪盒子 */
   #start(now: number): void {
     if (this.#fresh.size === 0) return;
-    const holds = new Set<Element>();
-    for (const e of this.#w.entities.values()) {
-      for (let cur = e.ref.deref() ?? null; cur && !holds.has(cur); cur = parentAcrossShadow(cur)) holds.add(cur);
-    }
+    const holds = this.#holders();
     const due = new Set([...this.#fresh].filter((el) => el.isConnected && holds.has(el)));
     this.#fresh.clear();
     const until = now + FOLLOW_MAX_MS;
@@ -232,7 +402,7 @@ export class Follower {
     let n = 0;
     for (const el of els) {
       let moved: Element | null = null;
-      for (let cur: Element | null = el; cur && n < POKE_READS && !seen.has(cur) && !this.#tracks.has(cur); cur = parentAcrossShadow(cur)) {
+      for (let cur: Element | null = el; cur && n < POKE_READS && !seen.has(cur) && !this.#tracks.has(cur); cur = outerOf(cur)) {
         seen.add(cur);
         const e = this.#w.byElement.get(cur);
         if (e && this.#w.isFrozen(e.id)) {
@@ -264,7 +434,7 @@ export class Follower {
       if (!el) return;
       let t: Track | undefined;
       let pinned = false;
-      for (let cur: Element | null = el; cur; cur = parentAcrossShadow(cur)) {
+      for (let cur: Element | null = el; cur; cur = outerOf(cur)) {
         if ((t = this.#tracks.get(cur))) break;
         pinned ||= on.fixed && this.#w.isFixed(cur); // 里面钉在窗口上的不跟着它走
       }
@@ -280,7 +450,7 @@ export class Follower {
         if (!box || !t.el.contains(box)) break;
         inner.push(s);
       }
-      t.riders.push({ of: t, el, entity, scroller, layout: on.layout, inner, at: null, box: { width: 0, height: 0 }, x: 0, y: 0 });
+      t.riders.push({ of: t, el, entity, scroller, layout: on.layout, inner, at: null, box: { width: 0, height: 0 }, turns: [], x: 0, y: 0 });
     };
     for (const e of this.#w.entities.values()) join(e, e, null, e.scrollParent);
     for (const s of this.#w.scrollers.values()) join(s, null, s, s.parent);
@@ -305,14 +475,20 @@ export class Follower {
         const pair = together(t.el, [guide.el]);
         q = pair.q;
         const g = placed(guide, pair.inner[0] ?? q);
-        for (const r of t.riders) if (!r.at) settle(r, q, { x: r.layout.x + g.x - guide.layout.x, y: r.layout.y + g.y - guide.layout.y });
+        // 连大小都变了（一下子就歪过去的）：不是整块平移，别的只先大致放过去，接着各量各的
+        const turned = Math.abs(g.width - guide.layout.width) > MOVED_PX || Math.abs(g.height - guide.layout.height) > MOVED_PX;
+        for (const r of t.riders) {
+          if (r.at) continue;
+          settle(r, q, { x: r.layout.x + g.x - guide.layout.x, y: r.layout.y + g.y - guide.layout.y });
+          if (turned) r.box = { width: 0, height: 0 };
+        }
       } else for (const r of t.riders) if (!r.at) settle(r, before ?? q, r.layout);
     }
     const alone: Rider[] = [];
     for (const r of t.riders) {
       if (r.entity && this.#w.isFrozen(r.entity.id)) continue; // 正借去做动作：冻结为签发前的几何（4.4）
       if (r.el === t.el) {
-        changed = put(r, placed(r, q)) || changed;
+        changed = this.#put(r, placed(r, q)) || changed;
         r.box = q;
         continue;
       }
@@ -328,12 +504,20 @@ export class Follower {
       const r = due[t.turn++ % due.length];
       if (!r) continue;
       const box = placed(r, r.el.getBoundingClientRect());
-      changed = put(r, box) || changed;
+      changed = this.#put(r, box) || changed;
       settle(r, q, box);
     }
     // 先外后里：里面那层看得见多少要按外面的算
     if (changed) for (const r of t.riders) if (r.scroller) recomputeClip(r.scroller);
     return { n, changed };
+  }
+
+  /** 自己量过的：大小也变了就说一声 */
+  #put(r: Rider, to: MutRect): boolean {
+    const { width, height } = r.layout;
+    const moved = put(r, to);
+    if (r.entity && (width !== to.width || height !== to.height)) this.#w.resized(r.entity);
+    return moved;
   }
 
   /** 这一帧之前它在哪儿（和里面各样东西记着的位置同一时刻）；null 是说不出来 */
@@ -375,6 +559,7 @@ function settle(r: Rider, q: { readonly x: number; readonly y: number; readonly 
   const s = scrolled(r.inner);
   r.at = { x: to.x - q.x + s.x, y: to.y - q.y + s.y };
   r.box = { width: q.width, height: q.height };
+  r.turns = r.inner.map((q) => q.turn);
 }
 
 /** 放过去；返回挪没挪 */

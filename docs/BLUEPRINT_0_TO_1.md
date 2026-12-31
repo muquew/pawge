@@ -951,6 +951,8 @@ export interface StageHooks {
   hitTestSlots(x: number, y: number): string | null;
   /** 刚才（约 0.35 秒内）经过这一点的是谁，只给右键用：走动中的宠物，瞄着点下去它已经挪开了半步。可不实现 */
   hitTestTrail?(x: number, y: number): string | null;
+  /** 这只宠物这会儿画在哪个方框里（可选，含高出头顶、甩在身后的），没有时为 null。它站在 iframe 前面时，舞台照着它的样子替它接住指针 */
+  drawnBoxOf?(slotId: string): Rect2D | null;
   onInteraction(slotId: string, event: StageInteractionEvent): void;
   /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态）。held：手指（手写笔）按在它身上长按出来的 */
   onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard'; readonly held?: boolean | undefined }): void;
@@ -1120,9 +1122,10 @@ export interface PageSnapshot {
       readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
       readonly magnify?: boolean | undefined;    // liftRegion 为 null 时：放大镜（原物不动，keepOrigin）照样能把里面的字放大重画
     };
+    readonly topLine?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | undefined; // 只在 ledges 里：看得见的上沿不是 rect 的上边（歪着放的卡片、画在字后面的底色块），从左头到右头一条线，视口坐标
     readonly covered?: ReadonlyArray<{ readonly x0: number; readonly x1: number; readonly by: Rect2D }> | undefined; // 上沿这会儿让菜单、弹窗、提示盖住的几截：台面还在底下，站在那儿的不算踩空，看一眼再让开
   }>;
-  /** 看得见上沿、宠物自己却不会去站的东西：输入框、视频、几十像素的小按钮、页头下沿、留白区……只有访客亲手放上去才站得住；闲逛、寻路、技能都不看它。形状同 platforms */
+  /** 看得见上沿、宠物自己却不会去站的东西：输入框、视频、几十像素的小按钮、页头下沿、留白区……只有访客亲手放上去才站得住；闲逛、寻路、技能都不看它。形状同 platforms；歪着放的卡片、照片，上沿是哪条线看 `topLine`，站在 x 处就按那儿的高低算 */
   readonly ledges?: PageSnapshot['platforms'];
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
   readonly occluders: ReadonlyArray<{ readonly id: EntityId; readonly scrollParentId: EntityId | null; readonly rect: Rect2D; readonly borderRadius: number; readonly zOrder: number; readonly alwaysFront: boolean }>;

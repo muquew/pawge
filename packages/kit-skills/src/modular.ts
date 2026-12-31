@@ -143,7 +143,7 @@ export class ModularPet implements PetModule {
   /** 大脑、技能、画笔看到的世界（#footed）；底下是哪个 PetWorld */
   #seen: { readonly of: PetWorld; readonly world: PetWorld } | null = null;
   /** 把脚下那样东西也算进台面的快照（#withFoot）：页面和脚下都没变就给同一份 */
-  #footing: { readonly of: PageSnapshot; readonly foot: PageSnapshot['platforms'][number]; readonly out: PageSnapshot } | null = null;
+  #footing: { readonly of: PageSnapshot; readonly foot: PageSnapshot['platforms'][number]; readonly x: number; readonly out: PageSnapshot } | null = null;
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
   /**
@@ -286,16 +286,21 @@ export class ModularPet implements PetModule {
    * 大脑、技能、影子都照这份快照看，不然站在按钮上就不会变色、影子悬在按钮外面、睡醒了也不伸懒腰
    */
   #withFoot(page: PageSnapshot): PageSnapshot {
-    const id = this.#loco.getState().anchorPlatformId;
+    const { anchorPlatformId: id, x } = this.#loco.getState();
     const foot = id === null ? undefined : page.ledges?.find((q) => q.id === id);
     if (!foot) return page;
     const was = this.#footing;
-    if (was?.of === page && was.foot === foot) return was.out;
+    const line = foot.walkableSegments.length > 0 ? foot.topLine : undefined;
+    if (was?.of === page && was.foot === foot && (!line || was.x === x)) return was.out;
     const own = page.platforms.find((q) => q.id === id);
+    // 上沿歪着的：脚踩在哪儿，就当它是一块那么高的平的。高低照这一份快照里的那条线算，页面滚着也不差一帧
+    const { rect } = foot;
+    const y = line ? Math.max(rect.y, line.y0 + (line.y1 - line.y0) * Math.min(1, Math.max(0, (x - line.x0) / Math.max(1, line.x1 - line.x0)))) : rect.y;
+    const level = line ? { ...rect, y, height: Math.max(0, rect.y + rect.height - y) } : rect;
     // 平常也当台面、这会儿自己站得住的（框的上沿露着）：用原来那份
-    const platforms = own === undefined ? [...page.platforms, foot] : own.walkableSegments.length > 0 ? page.platforms : page.platforms.map((q) => (q === own ? { ...own, rect: foot.rect, walkableSegments: foot.walkableSegments } : q));
+    const platforms = own === undefined ? [...page.platforms, { ...foot, rect: level }] : own.walkableSegments.length > 0 && !line ? page.platforms : page.platforms.map((q) => (q === own ? { ...own, rect: level, walkableSegments: foot.walkableSegments } : q));
     const out = platforms === page.platforms ? page : { ...page, platforms };
-    this.#footing = { of: page, foot, out };
+    this.#footing = { of: page, foot, x, out };
     return out;
   }
 

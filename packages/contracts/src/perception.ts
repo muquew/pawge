@@ -54,6 +54,11 @@ export interface PageSnapshot {
     readonly climbRight: boolean;
     /** 有看得见的外框（底色、描边、投影）；false 是一段没有外框的字，rect 是字的外框，不能站。手写的快照不给时按两侧能不能爬猜 */
     readonly framed?: boolean | undefined;
+    /**
+     * 看得见的上沿不是 rect 的上边（只在 ledges 里）：歪着放的卡片、照片，画在字后面的底色块。从左头到右头一条线，视口坐标；
+     * 站在 x 处，脚就在这条线上那么高（不高过 rect 的上边：外层把它裁掉了一截）。platforms 里同一个 id 的那一份只认得出最高的一头，以这条线为准
+     */
+    readonly topLine?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | undefined;
     /** 两侧、下沿画没画出看得见的边：只有顶上一道线的条目、分节两样都没有，身子从那儿伸过去不挡什么。不给时都算画了 */
     readonly drawn?: { readonly sides: boolean; readonly bottom: boolean } | undefined;
     /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字；一行中间空着一大截的（标题和靠在行尾的 “#”、菜名和价钱）几头各算一块；有外框的代码块不含四周的留白。不给时整个 rect 都算 */
@@ -73,7 +78,8 @@ export interface PageSnapshot {
   /**
    * 看得见上沿、它自己却不会去站的东西（可选）：输入框（密码框也是，只给几何）、视频、嵌入的框、进度条、几十像素的小按钮、行内的小标签、
    * 贴着白底的照片、很浅的灰卡片、浮在角上的提示、页头下沿、留白区（keepClear）和里面的东西……只有访客亲手把宠物放上去才站得住。闲逛、寻路、技能挑地方都不看它，
-   * 原来该让开的照样让开。形状和 platforms 里的一样；和 platforms 里同一个 id 的是同一样东西，那儿一截能站的都没有、这儿有
+   * 原来该让开的照样让开。形状和 platforms 里的一样；和 platforms 里同一个 id 的是同一样东西，那儿一截能站的都没有、这儿有。
+   * 歪着放的卡片、照片，画在字后面的斜色块：上沿在哪儿看 `topLine`
    */
   readonly ledges?: PageSnapshot['platforms'];
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;

@@ -1,4 +1,4 @@
-import type { ElementRegistrar, EntityId, LeaseGeometryView } from '@pawge/contracts';
+import type { ElementRegistrar, EntityId, LeaseGeometryView, Rect2D } from '@pawge/contracts';
 import { STAGE_HOST_TAG } from '@pawge/vocab';
 import {
   avoidReasonOf,
@@ -44,9 +44,12 @@ import {
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { coatOf, drawnEdges, EMBEDS, fullyPainted, newProgress, pseudoSize, selfDrawn, showsBox, underlined, underneath, VISIBLE_LEDGE, VISIBLE_LINE, visibleFrom, type Under } from './edges.js';
-import { arcInset, recomputeClip, type Entity, type Ink, type LedgeLook, type PlatformInfo, type Scroller } from './model.js';
+import { coatOf, drawnEdges, EMBEDS, fullyPainted, newProgress, pseudoSize, selfDrawn, showsBox, topmostAt, underlined, underneath, VISIBLE_LEDGE, VISIBLE_LINE, visibleFrom, type Under } from './edges.js';
+import { flatTop, labelTop, leaningTop, turnedAs, turnedBy, upright, UPRIGHT, type Turn } from './lean.js';
+import { arcInset, clipOf, extentOf, recomputeClip, stretched, type Entity, type Ink, type LedgeLook, type PlatformInfo, type Scroller, type TopLine } from './model.js';
 
+/** 高过这么多的不是标签，是一整块版面：它的伪元素画的多半是背景装饰 */
+const LABEL_MAX_HEIGHT = 400;
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
@@ -652,11 +655,39 @@ const MIN_STRAIGHT_SIDE_PX = 16;
 /** 下沿台面的 id：元素的 id 加这个后缀 */
 export const FOOT_SUFFIX = ':foot';
 
-/** 元素里的 1px 在屏幕上是多少（自己或外面有 zoom、transform: scale 时不是 1）；offsetWidth 取过整，差一点点的不算 */
+/** 正着的元素里的 1px 在屏幕上是多少（自己或外面有 zoom、transform: scale 时不是 1）；offsetWidth 取过整，差一点点的不算 */
 function scaleOf(el: Element, r: DOMRect): number {
   const w = (el as Partial<HTMLElement>).offsetWidth ?? 0;
   const k = w > 0 ? r.width / w : 1;
   return Math.abs(k - 1) < 0.02 || !(k > 0) ? 1 : k;
+}
+
+/** 元素里面那一块（不算边框、滚动条）转过以后外面那个正的框，相对元素框左上角 */
+function insideOf(el: Element, r: DOMRect, [a, b, c, d]: Turn): Scroller['inset'] {
+  const { offsetWidth = 0, offsetHeight = 0 } = el as Partial<HTMLElement>;
+  const { clientLeft: x, clientTop: y, clientWidth: w, clientHeight: h } = el;
+  /** w × h 的一块转过以后，最左（最上）的那个角比左上角还靠外多少 */
+  const out = (p: number, q: number, wide: number, high: number): number => Math.min(0, p * wide) + Math.min(0, q * high);
+  return {
+    l: a * x + c * y + out(a, c, w, h) - out(a, c, offsetWidth, offsetHeight),
+    t: b * x + d * y + out(b, d, w, h) - out(b, d, offsetWidth, offsetHeight),
+    w: Math.abs(a) * w + Math.abs(c) * h || r.width,
+    h: Math.abs(b) * w + Math.abs(d) * h || r.height,
+  };
+}
+
+/** 歪着的转正了：台面那一份只核对过最高的那一头，看得见哪几截先照歪着的时候算，重新核对过再说。不然转正的那一刻脚下空一下 */
+function straighten(e: Entity): void {
+  const was = e.ledge;
+  if (was?.line?.layer !== null || !was.edges || !e.edges) return;
+  const { width } = e.layout;
+  const at = stretched(was.extent, [0, width]);
+  e.edges = { ...e.edges, width, top: was.edges.map(([a, b]) => [at(a), at(b)] as const) };
+}
+
+/** 台面刚开始歪：照它的样子记一份上沿 */
+function asLedge({ semantic, material, materialSource, surfaceColor, borderRadius }: PlatformInfo): LedgeLook {
+  return { semantic, material, materialSource, surfaceColor, borderRadius, boxed: true, line: null };
 }
 
 /** 元素下沿那道线 */
@@ -687,6 +718,8 @@ interface Ctx {
   readonly keep: boolean;
   /** 祖先一层层画下来，这里底下是什么颜色（null：底下是图片） */
   readonly under: Under;
+  /** 祖先一层层转下来，这里是正的还是歪的（null：说不准） */
+  readonly turn: Turn | null;
 }
 
 interface Frame {
@@ -719,11 +752,13 @@ export interface ScanWorld {
   readonly forgetInside: (el: Element) => void;
   /** 走到它时已经看不见了（淡出后还留在页面里的提示）：`whole` 时连同里面的，false 时只有它自己（里面的可能另外看得见） */
   readonly unseen: (el: Element, whole: boolean) => void;
+  /** 扫到了一个正借去做动作的 */
+  readonly leased: (el: Element) => void;
   /** 走进了一个 open shadow root */
   readonly entered: (root: ShadowRoot) => void;
 }
 
-const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, keep: false, under: [255, 255, 255, 255] };
+const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, keep: false, under: [255, 255, 255, 255], turn: UPRIGHT };
 
 /** 里面读不到的框：嵌进来的页面，和关着 Shadow DOM 的组件（自定义标签，外面看是空的） */
 function sealed(el: Element, tag: string): boolean {
@@ -833,7 +868,7 @@ export class Scanner {
     const found = new Set<Element>();
     do {
       const i = this.#looked;
-      let el = this.#win.document.elementFromPoint(...lookPoint(i, vp));
+      let el = topmostAt(this.#win.document, ...lookPoint(i, vp));
       let top: Element | null = null;
       for (; el && !this.#seen(el); el = el.parentElement) {
         const r = el.getBoundingClientRect();
@@ -886,6 +921,7 @@ export class Scanner {
     if (this.#w.leases.isFrozen(e.id)) return; // 租约期间冻结为签发前几何（4.4）
     const r = el.getBoundingClientRect();
     if (e.ledge) e.ledge.stale = true;
+    if (e.ledge?.line) e.ledge = { ...e.ledge, line: this.#lineNow(el, r, e.ledge) };
     if (e.foot) {
       Object.assign(e.layout, footOf(r));
       e.dirty = false;
@@ -905,6 +941,26 @@ export class Scanner {
     if (e.bareText) e.bareText = player.length > 0 ? player : e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.some((t) => t.whole === true) ? [wholeBox(r)] : smallInk(el, r);
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
+  }
+
+  /** 正在转的（鼠标放上去转正的卡片）：歪到了哪儿，上沿就在哪儿。转正了的先给一条平的，等停下来重新核对 */
+  lean(e: Entity): void {
+    const el = e.ref.deref();
+    const look = e.ledge ?? (e.platform && !e.platform.ink ? asLedge(e.platform) : null);
+    if (!el || !look || e.foot) return;
+    const line = this.#lineNow(el, e.layout, look);
+    if (line) this.#putLedge(e, { ...look, line });
+  }
+
+  /** 这会儿上沿在哪儿。转正了、差不多转正了就是一条平的；转得太斜、说不准的，先照原来那条，停下来重新扫描时再定 */
+  #lineNow(el: Element, r: Rect2D, look: LedgeLook): TopLine | null {
+    const style = this.#style(el);
+    const outer = this.#turnOf(parentAcrossShadow(el));
+    const turn = turnedBy(style, outer);
+    const { line } = look;
+    if (line?.layer != null) return labelTop(el, style, r, turn, (q) => this.#style(q)) ?? line;
+    const now = leaningTop(el, style, r, turn, outer, look.borderRadius, (q) => this.#style(q));
+    return now === 'level' ? line && flatTop(r, look.borderRadius) : now ?? line;
   }
 
   /** 只重测滚动容器自己的外框与滚动位置（里面的元素各自重测） */
@@ -985,7 +1041,7 @@ export class Scanner {
         platformTop = { y: r.top, x0: r.left, x1: r.right };
       }
     }
-    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText, front, keep, under: this.#underOf(el) };
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText, front, keep, under: this.#underOf(el), turn: this.#turnOf(parentAcrossShadow(el)) };
   }
 
   /** 某个元素底下是什么颜色：从最近的一层实底往里叠 */
@@ -995,6 +1051,13 @@ export class Scanner {
     let under: Under = this.#pageBg;
     for (const e of chain.reverse()) if (!isRoot(e)) under = underneath(this.#face(e), under);
     return under;
+  }
+
+  /** 连同外面各层一起转成什么样 */
+  #turnOf(el: Element | null): Turn | null {
+    const chain: Element[] = [];
+    for (let cur = el; cur && chain.length < 64; cur = parentAcrossShadow(cur)) chain.push(cur);
+    return chain.reduceRight<Turn | null>((outer, e) => turnedBy(this.#style(e), outer), UPRIGHT);
   }
 
   /** 它的框照谁的样式画：平常就是它自己，底色画在 ::before / ::after 上的控件是那一层 */
@@ -1092,7 +1155,9 @@ export class Scanner {
       !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !boxed);
     // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
-    const duplicate = ctx.platformTop !== null && below > -3 && below < NESTED_TOP_SNAP_PX && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
+    // 只比露出来的那一截：歪着的卡片里，照片比卡片高，它的外框就比卡片宽，多出来的早被卡片裁掉了
+    const clip = clipOf(ctx.scroller);
+    const duplicate = ctx.platformTop !== null && below > -3 && below < NESTED_TOP_SNAP_PX && Math.max(r.left, clip.x) >= ctx.platformTop.x0 - 1 && Math.min(r.right, clip.x + clip.width) <= ctx.platformTop.x1 + 1;
 
     const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
 
@@ -1167,7 +1232,8 @@ export class Scanner {
     const barred = ((sensitive || ctx.inInput) && !field) || curtain || corner !== null || isRoot(el) || el.getAttribute('data-pawge-perch') === 'never';
     // 照片底下铺着什么颜色说不准，有框也可能看不出边：台面那一份核对不出上沿时还用得着这一份
     const sure = isPlatformCandidate && !duplicate && boxed && tag !== 'IMG' && !face.backgroundImage.includes('url(');
-    this.#keepLedge(el, r, ctx, fixed, entity, barred || sure || ctx.front ? null : this.#ledgeOf(el, tag, style, face, r, ctx, vp, { field, boxed, inline, fixed }));
+    const turn = turnedBy(style, ctx.turn);
+    this.#keepLedge(el, r, ctx, fixed, entity, barred || ctx.front ? null : this.#ledgeOf(el, tag, style, face, r, ctx, vp, { field, boxed, inline, fixed, turn, sure }));
 
     let foot = false;
     if (free && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
@@ -1195,6 +1261,7 @@ export class Scanner {
       front: ctx.front || front,
       keep: inside.keep,
       under: isRoot(el) ? ctx.under : underneath(face, ctx.under),
+      turn,
     };
     if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     this.#pushChildren(el, childCtx);
@@ -1207,10 +1274,19 @@ export class Scanner {
    * 这里不限个数（一轮量多少个元素另有上限）：页面一直在变时同一批按钮会反复重扫，按个数发名额早晚发完，
    * 站着宠物的那个也跟着没了。给多少处由快照决定（MAX_LEDGES）
    */
-  #ledgeOf(el: Element, tag: string, style: CSSStyleDeclaration, face: CSSStyleDeclaration, r: DOMRect, ctx: Ctx, vp: { readonly width: number; readonly height: number }, on: { readonly field: boolean; readonly boxed: boolean; readonly inline: boolean; readonly fixed: boolean }): LedgeLook | null {
-    const native = selfDrawn(el);
+  #ledgeOf(el: Element, tag: string, style: CSSStyleDeclaration, face: CSSStyleDeclaration, r: DOMRect, ctx: Ctx, vp: { readonly width: number; readonly height: number }, on: { readonly field: boolean; readonly boxed: boolean; readonly inline: boolean; readonly fixed: boolean; readonly turn: Turn | null; readonly sure: boolean }): LedgeLook | null {
+    // 折了行的行内标签，外框的上沿有一截是空的
+    const wrapped = (): boolean => on.inline && el.getClientRects().length > 1;
+    // 字后面垫着一块画在伪元素上的底色：看得见的是那一块的上沿
+    const label = !on.boxed && !on.field && r.width >= LEDGE_MIN_WIDTH && r.height >= LEDGE_MIN_HEIGHT && r.height <= LABEL_MAX_HEIGHT && style.position !== 'static' && hasOwnText(el, true) ? labelTop(el, style, r, on.turn, (e) => this.#style(e)) : null;
+    if (label && !wrapped()) return { semantic: 'media', material: 'paper', materialSource: 'fallback', surfaceColor: over(background(this.#win.getComputedStyle(el, label.layer)), this.#pageBg), borderRadius: 0, boxed: true, line: label };
     // 音频条画成两头圆的，样式里读不出来
     const radius = tag === 'AUDIO' ? r.height / 2 : borderRadius(face, r.width, r.height);
+    const lean = leaningTop(el, style, r, on.turn, ctx.turn, radius, (q) => this.#style(q));
+    const line = lean === 'level' ? null : lean;
+    // 台面那一份已经有整条上沿了；歪着的它只认得出最高的那一头
+    if (on.sure && !line) return null;
+    const native = selfDrawn(el);
     if (r.width < LEDGE_MIN_WIDTH || r.height < LEDGE_LINE_MIN_HEIGHT || r.width - 2 * arcInset(radius) < MIN_SEGMENT_PX) return null;
     const low = r.height < LEDGE_MIN_HEIGHT;
     // 大多数元素什么也没画，先看一眼，不必细算
@@ -1225,11 +1301,10 @@ export class Scanner {
       if (embed && (on.fixed || style.pointerEvents === 'none' || Math.min(r.width, r.height) < LEDGE_EMBED_MIN_PX)) return null;
     }
     if (on.field && r.width * r.height > vp.width * vp.height * LEDGE_EDITOR_MAX_AREA) return null;
-    // 折了行的行内标签，外框的上沿有一截是空的
-    if (on.inline && el.getClientRects().length > 1) return null;
+    if (wrapped()) return null;
     const semantic = on.field || native ? 'control' : media ? 'media' : semanticOf(el, style, face !== style);
     const mat = materialOf(el, face, semantic);
-    return { semantic, material: mat.material, materialSource: mat.source, surfaceColor: surfaceColorOf(el, (e) => (e === el ? face : this.#style(e)), this.#pageBg), borderRadius: radius, boxed };
+    return { semantic, material: mat.material, materialSource: mat.source, surfaceColor: surfaceColorOf(el, (e) => (e === el ? face : this.#style(e)), this.#pageBg), borderRadius: radius, boxed, line };
   }
 
   /**
@@ -1238,6 +1313,12 @@ export class Scanner {
    */
   #keepLedge(el: Element, r: DOMRect, ctx: Ctx, fixed: boolean, entity: Entity | null, ledge: LedgeLook | null): void {
     let e = entity ?? this.#w.byElement.get(el);
+    // 正借去做动作：歪的是动作，不是它
+    if (e && this.#w.leases.isFrozen(e.id)) {
+      this.#w.leased(el);
+      if (e.ledge) e.ledge.seenPass = this.#pass;
+      return;
+    }
     if (!ledge) {
       this.#dropLedge(e);
       return;
@@ -1250,14 +1331,23 @@ export class Scanner {
     this.#putLedge(e, ledge);
   }
 
-  /** 认出来的样子换成这一眼的，核对过的边先照用 */
+  /** 认出来的样子换成这一眼的，核对过的边先照用（刚歪过去的照台面那一份的） */
   #putLedge(e: Entity, ledge: LedgeLook): void {
     const was = e.ledge;
-    e.ledge = { ...ledge, edges: was?.edges ?? null, lids: was?.lids ?? [], stale: true, at: was?.at ?? 0, progress: was?.progress ?? newProgress(), seenPass: this.#pass };
+    if (ledge.line === null) straighten(e);
+    const known = was?.edges == null && ledge.line?.layer === null ? e.edges : null;
+    e.ledge = {
+      ...ledge,
+      edges: was?.edges ?? known?.top ?? null,
+      extent: known ? [0, known.width] : was?.extent ?? extentOf(ledge.line, e.layout),
+      lids: was?.lids ?? [], stale: true, at: was?.at ?? 0, progress: was?.progress ?? newProgress(), seenPass: this.#pass,
+    };
   }
 
   #dropLedge(e: Entity | undefined): void {
-    if (e) e.ledge = null;
+    if (!e) return;
+    straighten(e);
+    e.ledge = null;
   }
 
   /**
@@ -1290,7 +1380,9 @@ export class Scanner {
         e.scrollParent?.entities.delete(e);
         e.scrollParent = scroller;
       }
-      if (!this.#w.leases.isFrozen(e.id)) {
+      const leased = this.#w.leases.isFrozen(e.id);
+      if (leased) this.#w.leased(el);
+      else {
         e.layout.x = r.x;
         e.layout.y = r.y;
         e.layout.width = r.width;
@@ -1300,7 +1392,7 @@ export class Scanner {
       e.sticky = sticky;
       e.stickyHost = stickyHost;
       e.seenPass = this.#pass;
-      e.dirty = false;
+      e.dirty = leased; // 没重新记：还回来再量
     }
     scroller?.entities.add(e);
     return e;
@@ -1356,10 +1448,10 @@ export class Scanner {
       e = this.#ensureFoot(el, r, ctx.scroller, fixed, host);
       e.ledgeOnly = true;
     }
-    this.#putLedge(e, { semantic: 'media', material: 'ground', materialSource: 'inferred', surfaceColor: this.#pageBg, borderRadius: borderRadius(style, r.width, r.height), boxed: true });
+    this.#putLedge(e, { semantic: 'media', material: 'ground', materialSource: 'inferred', surfaceColor: this.#pageBg, borderRadius: borderRadius(style, r.width, r.height), boxed: true, line: null });
   }
 
-  #ensureScroller(el: Element, r: DOMRect, style: StyleView, ctx: Ctx): Scroller {
+  #ensureScroller(el: Element, r: DOMRect, style: CSSStyleDeclaration, ctx: Ctx): Scroller {
     let s = this.#w.scrollerByElement.get(el);
     if (!s) {
       const id = this.#w.registrar.register(el);
@@ -1372,7 +1464,8 @@ export class Scanner {
         inset: { l: 0, t: 0, w: r.width, h: r.height },
         scrollLeft: el.scrollLeft,
         scrollTop: el.scrollTop,
-        scale: 1,
+        turn: UPRIGHT,
+        turnFor: { width: NaN, height: NaN },
         clip: { x: r.x, y: r.y, width: r.width, height: r.height },
         scrollable: isScroller(style),
         scrolls: false,
@@ -1385,17 +1478,24 @@ export class Scanner {
       this.#w.scrollers.set(id, s);
       this.#w.observe(el);
     }
-    this.#measureScroller(s, el, r);
+    this.#measureScroller(s, el, r, turnedBy(style, ctx.turn));
     return s;
   }
 
-  #measureScroller(s: Scroller, el: Element, r: DOMRect): void {
+  /** `turn` 不给的自己算，外框还是那么大的照上回的：要一层层问到最外面，上面展开一块、几百块一起往下挪时每帧都问就慢了 */
+  #measureScroller(s: Scroller, el: Element, r: DOMRect, turn?: Turn | null): void {
     s.layout.x = r.x;
     s.layout.y = r.y;
     s.layout.width = r.width;
     s.layout.height = r.height;
-    s.scale = scaleOf(el, r);
-    s.inset = { l: el.clientLeft * s.scale, t: el.clientTop * s.scale, w: el.clientWidth * s.scale || r.width, h: el.clientHeight * s.scale || r.height };
+    if (turn !== undefined || r.width !== s.turnFor.width || r.height !== s.turnFor.height) {
+      // 正着的按量到的框算放大了多少（最准）；歪着的，量到的是它外面那个正的框，比它自己宽
+      const [k, all] = [scaleOf(el, r), turn === undefined ? this.#turnOf(el) : turn];
+      const now = (all && !upright(all) ? turnedAs(el, r, all) : null) ?? ([k, 0, 0, k] as const);
+      if (now.some((v, i) => v !== s.turn[i])) s.turn = now;
+      s.turnFor = { width: r.width, height: r.height };
+    }
+    s.inset = insideOf(el, r, s.turn);
     s.scrollLeft = el.scrollLeft;
     s.scrollTop = el.scrollTop;
     s.scrollDirty = false;

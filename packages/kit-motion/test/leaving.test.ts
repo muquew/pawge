@@ -690,6 +690,217 @@ describe('MotionLocomotion：访客放它上去才站得住的东西（ledges）
     expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('photo') });
   });
 
+  describe('歪着放的卡片：台面那一份只认得出最高的一头，整条上沿在 ledges 里（topLine）', () => {
+    const line = { x0: 420, y0: 374, x1: 780, y1: 392 };
+    const poster = platform('poster', { x: 416, y: 374, width: 368, height: 213 }, { walkableSegments: [[426, 501]] });
+    const slant = { ...poster, rect: { x: 420, y: 374, width: 360, height: 213 }, topLine: line, walkableSegments: [[420, 780]] as const };
+    const leaning: PageSnapshot = { ...createSnapshot({ platforms: [ground, card, poster], ledges: [slant] }) };
+    const upright: PageSnapshot = { ...createSnapshot({ platforms: [ground, card, { ...poster, rect: { x: 420, y: 380, width: 360, height: 200 }, walkableSegments: [[430, 770]] }] }) };
+    const yAt = (x: number): number => line.y0 + ((x - line.x0) / (line.x1 - line.x0)) * (line.y1 - line.y0);
+    const onIt = (s: ReturnType<typeof watch>[number]): void => {
+      expect([s.stance, s.disturbed ?? null, s.anchorPlatformId]).toEqual(['grounded', null, entityId('poster')]);
+    };
+
+    it.each([430, 550, 640, 760])('放在 x=%i：就站在那儿，不蹦到最高的那一头去', (x) => {
+      const l = official();
+      putAt(l, leaning, x, 366);
+      const seen = watch(l, leaning, 6);
+      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('poster') });
+      expect(seen.at(-1)?.y).toBeCloseTo(yAt(seen.at(-1)?.x ?? 0), 0);
+      for (const s of seen) expect(Math.abs(s.x - x)).toBeLessThan(12);
+    });
+
+    it.each(['free', 'busy', 'rooted'] as const)('鼠标放上去转正了，又歪回来（%s）：脚下跟着高低几像素，人不走开、不掉下去', (composure) => {
+      for (const x of [430, 640, 770]) {
+        const l = official();
+        putAt(l, leaning, x, 366);
+        watch(l, leaning, 2);
+        l.setComposure(composure);
+        const flat = watch(l, upright, 1);
+        flat.forEach(onIt);
+        expect(flat.at(-1)?.y).toBe(380);
+        const back = watch(l, leaning, 1);
+        back.forEach(onIt);
+        expect(Math.abs((back.at(-1)?.x ?? 0) - x)).toBeLessThan(14);
+      }
+    });
+
+    it('从这一头走到那一头：一路踩在歪的上沿上，不停在半路', () => {
+      const l = official();
+      putAt(l, leaning, 440, 366);
+      watch(l, leaning, 2);
+      expect(l.moveToPoint(750)).toBe(true);
+      const seen = watch(l, leaning, 8);
+      seen.forEach(onIt);
+      for (const s of seen) expect(Math.abs(s.y - yAt(s.x))).toBeLessThan(1);
+      expect(seen.at(-1)?.x).toBeCloseTo(750, 0);
+    });
+
+    it('睡在上面：转正、歪回来几回，不横着跳，也不越挪越远', () => {
+      const l = official();
+      putAt(l, leaning, 640, 366);
+      watch(l, leaning, 2);
+      l.setComposure('asleep');
+      const { x } = watch(l, leaning, 6).at(-1) ?? expect.fail('nothing');
+      for (let i = 0; i < 4; i++) for (const page of [upright, leaning]) for (const s of watch(l, page, 0.5)) {
+        expect(s.anchorPlatformId).toBe(entityId('poster'));
+        expect(Math.abs(s.x - x)).toBeLessThan(4);
+      }
+    });
+
+    it('窗口窄了，卡片跟着往左收：跟着它走，不留在原处掉下去', () => {
+      const l = official();
+      putAt(l, leaning, 740, 366);
+      watch(l, leaning, 2);
+      const [dx, w] = [-150, 250];
+      const at = (q: typeof poster): typeof poster => ({ ...q, rect: { ...q.rect, x: q.rect.x + dx, width: w } });
+      const narrow: PageSnapshot = { ...createSnapshot({ platforms: [ground, card, { ...at(poster), walkableSegments: [[280, 350]] }], ledges: [{ ...at(slant), topLine: { ...line, x0: 270, x1: 520 }, walkableSegments: [[270, 520]] }] }) };
+      const seen = watch(l, narrow, 2);
+      seen.forEach(onIt);
+      expect(seen.at(-1)?.x).toBeLessThan(520);
+    });
+
+    /** 一张歪着的宽卡片，左上角在 (x, y)；上面有一行小字的标签，下面还有一张 */
+    const sheet = (x: number, y: number, tilted: boolean, rest: Readonly<Record<string, readonly [number, number, number, number]>>): PageSnapshot => {
+      const level = platform('sheet', { x, y, width: 560, height: 200 });
+      const lean = { ...level, rect: { x: x - 5, y: y - 15, width: 570, height: 230 }, topLine: { x0: x + 5, y0: y - 15, x1: x + 565, y1: y + 14 }, walkableSegments: [[x + 5, x + 565]] as const };
+      const others = Object.entries(rest).map(([id, [left, top, width, height]]) => platform(id, { x: left, y: top, width, height }, height < 20 ? { walkableSegments: [] } : {}));
+      return { ...createSnapshot({ platforms: [ground, ...others, tilted ? { ...level, rect: lean.rect, walkableSegments: [[x + 6, x + 60]] } : level], ledges: tilted ? [lean] : [] }), scrollY: 0 };
+    };
+    const kept = (seen: readonly Frame[]): boolean => seen.every((s) => s.stance === 'grounded' && s.anchorPlatformId === entityId('sheet'));
+
+    it.each(['free', 'asleep'] as const)('边栏一下打开，整栏往旁边让：还在卡片上，不掉下去（%s）', (composure) => {
+      const at = (x: number): PageSnapshot => sheet(x, 300, true, { head: [x, 180, 300, 40], next: [x, 580, 560, 90] });
+      for (const x of [260, 400, 640]) {
+        const l = official();
+        putAt(l, at(200), x, 280);
+        watch(l, at(200), 2);
+        l.setComposure(composure);
+        watch(l, at(200), 4);
+        // 卡片让开以后脚下还是它，就留在原处；脚下空了的，跟着它过去
+        const seen = watch(l, at(330), 2);
+        expect(kept(seen), String(x)).toBe(true);
+        for (const s of seen.slice(1)) expect(Math.abs(s.y - (285 + ((s.x - 335) / 560) * 29)), String(x)).toBeLessThan(1);
+      }
+    });
+
+    it('只有它自己去了另一列、和下面那张换了位置：脚下没了，不跟着凭空挪过去', () => {
+      const home = sheet(100, 300, true, { next: [100, 580, 560, 90], side: [700, 580, 300, 90] });
+      for (const page of [sheet(690, 100, true, { next: [100, 580, 560, 90], side: [700, 580, 300, 90] }), sheet(100, 520, true, { next: [100, 300, 560, 90], side: [700, 580, 300, 90] })]) {
+        const l = official();
+        putAt(l, home, 400, 280);
+        watch(l, home, 2);
+        expect(l.getState().anchorPlatformId).toBe(entityId('sheet'));
+        const from = l.getState();
+        const seen = watch(l, page, 0.5);
+        expect(seen.some((s) => s.anchorPlatformId === entityId('sheet'))).toBe(false);
+        expect(Math.abs((seen[0]?.x ?? 0) - from.x)).toBeLessThan(5);
+      }
+    });
+
+    it('没有过渡，一下子歪过去、一下子转正，头顶上紧挨着一行标签：站在哪儿都不掉', () => {
+      // 歪了以后外框的上边高出一截，越过了标签；可它没有挪地方
+      const at = (tilted: boolean): PageSnapshot => sheet(200, 300, tilted, { label: [200, 288, 560, 8], next: [200, 580, 560, 90] });
+      for (const x of [230, 340, 480, 620, 740]) for (const first of [true, false]) {
+        const l = official();
+        putAt(l, at(first), x, 280);
+        watch(l, at(first), 2);
+        expect(l.getState().anchorPlatformId, String(x)).toBe(entityId('sheet'));
+        expect(kept(watch(l, at(!first), 1)), `${String(x)} ${String(first)}`).toBe(true);
+      }
+    });
+
+    it('在平着的卡片上原地蹦一下，蹦到一半它歪了：还落回它上面，不穿过去', () => {
+      const rest = { next: [200, 580, 560, 90] } as const;
+      for (const x of [260, 480, 700]) {
+        const l = official();
+        putAt(l, sheet(200, 300, false, rest), x, 280);
+        watch(l, sheet(200, 300, false, rest), 2);
+        l.hop();
+        const seen = watch(l, (t) => sheet(200, 300, t > 0.1, rest), 2);
+        expect(seen.some((s) => s.stance === 'airborne')).toBe(true);
+        expect(seen.at(-1), String(x)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('sheet') });
+      }
+    });
+
+    it('倒挂到它下沿再爬回来：从站着的那个角翻下去、翻上来，不往上闪一下，也不横着滑到最高的那一头去', () => {
+      const l = official();
+      putAt(l, leaning, 740, 366);
+      watch(l, leaning, 2);
+      const from = l.getState();
+      expect(l.hangUnder(entityId('poster'), 740)).toBe(true);
+      const down = watch(l, leaning, 6);
+      expect(l.getState().stance).toBe('climbing');
+      expect(l.navigateToPlatform(entityId('poster'), { x: 740 })).toBe(true);
+      const back = watch(l, leaning, 8);
+      expect(back.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('poster') });
+      const seen = [from, ...down, ...back];
+      for (const [i, s] of seen.entries()) expect(Math.hypot(s.x - (seen[i - 1]?.x ?? s.x), s.y - (seen[i - 1]?.y ?? s.y))).toBeLessThan(12);
+      expect(Math.min(...down.map((s) => s.y))).toBeGreaterThan(from.y - 1);
+      expect(Math.min(...back.map((s) => s.x))).toBeGreaterThan(700);
+    });
+
+    it('从低的那一头跳上来：一起跳就往上走，不先往下沉', () => {
+      const step = platform('step', { x: 880, y: 470, width: 300, height: 40 });
+      const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, step, poster], ledges: [slant] }) };
+      const l = official();
+      standing(l, page, 'step', 900);
+      expect(l.navigateToPlatform(entityId('poster'))).toBe(true);
+      const seen = watch(l, page, 6);
+      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('poster') });
+      expect(Math.max(...seen.map((s) => s.y))).toBeLessThan(471);
+    });
+
+    it('迎着高的那一头扔过来：落在它上面，不从中间穿过去', () => {
+      const wide = { x0: 200, y0: 380, x1: 1000, y1: 464 };
+      const poster2 = platform('wide', { x: 194, y: 380, width: 812, height: 200 }, { walkableSegments: [[204, 240]] });
+      const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, poster2], ledges: [{ ...poster2, topLine: wide, walkableSegments: [[200, 1000]] }] }) };
+      const lineAt = (x: number): number => wide.y0 + ((x - wide.x0) / (wide.x1 - wide.x0)) * (wide.y1 - wide.y0);
+      const random = seededRandom(5);
+      for (let i = 0; i < 250; i++) {
+        const l = official(i + 1);
+        const [x, y, vx, vy] = [450 + random() * 450, 150 + random() * 120, -600 + random() * 300, -200 + random() * 500];
+        putAt(l, page, x, y);
+        l.beginDrag(x, y);
+        l.step(1 / 60, page, [], viewportFor(page));
+        l.releaseDrag(vx, vy);
+        for (const s of watch(l, page, 1.5)) if (s.stance === 'airborne' && s.x > 220 && s.x < 980) expect(s.y - lineAt(s.x), `${String(i)} 在 ${s.x.toFixed(0)},${s.y.toFixed(0)}`).toBeLessThan(1);
+      }
+    });
+
+    it('睡在上面，节点重建中间空了几帧：认得出同一处换上的那张，接着睡', () => {
+      const l = official();
+      putAt(l, leaning, 640, 366);
+      watch(l, leaning, 2);
+      l.setComposure('asleep');
+      const { x, y } = watch(l, leaning, 6).at(-1) ?? expect.fail('nothing');
+      watch(l, createSnapshot({ platforms: [ground, card] }), 0.1);
+      const again = { id: entityId('again') };
+      const seen = watch(l, { ...leaning, platforms: [ground, card, { ...poster, ...again }], ledges: [{ ...slant, ...again }] }, 2);
+      expect(seen.at(-1)).toMatchObject({ lying: true, anchorPlatformId: again.id });
+      for (const s of seen) expect(Math.hypot(s.x - x, s.y - y)).toBeLessThan(1);
+    });
+
+    it('不躲到它后面去：身子照外框裁，头会悬在歪着的上沿外面；正躲着的时候它歪了起来，就不看了', () => {
+      const behind = (page: PageSnapshot): PageSnapshot => ({ ...page, occluders: page.platforms.filter((p) => p.id === entityId('poster')).map((p) => ({ id: p.id, scrollParentId: null, rect: p.rect, borderRadius: 0, zOrder: 0, alwaysFront: false })) });
+      const shy = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, peekOver: { sink: 0.36, show: 0.4 } });
+      putAt(shy, behind(leaning), 740, 366);
+      watch(shy, behind(leaning), 2);
+      expect(shy.enterPeek(entityId('poster'))).toBe(false);
+      watch(shy, behind(upright), 1);
+      expect(shy.enterPeek(entityId('poster'))).toBe(true);
+      expect(watch(shy, behind(upright), 3).at(-1)?.peekOccluderId).toBe(entityId('poster'));
+      expect(watch(shy, behind(leaning), 2).at(-1)).toMatchObject({ stance: 'grounded', peekOccluderId: null });
+    });
+
+    it('歪着的那条一截能站的都没有：台面那一份照样算', () => {
+      const l = official();
+      const none: PageSnapshot = { ...createSnapshot({ platforms: [ground, card, poster], ledges: [{ ...slant, walkableSegments: [] }] }) };
+      putAt(l, none, 460, 366);
+      expect(watch(l, none, 5).at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('poster') });
+    });
+  });
+
   it('那样东西没了：吃一惊掉下去', () => {
     const l = official();
     putAt(l, snap, 600, 340);

@@ -314,6 +314,285 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     expect(off).toBeLessThanOrEqual(0.5);
   });
 
+  it.each([['外面那层自己就是一块', 'background:#ddd'], ['外面那层看不见', '']])('滚过一大截的滚动区一下子歪过去，刚好又重扫了一遍、认出它歪了多少：里面的卡片不往旁边错开一截（%s）', async (_, look) => {
+    fixture(`<div id="phone" style="margin:40px;width:300px;${look}"><div id="in" style="height:420px;overflow-y:auto;scrollbar-width:none;background:#fff;border:4px solid #222">
+      ${Array.from({ length: 16 }, (_, i) => `<div id="c${String(i)}" style="height:90px;margin:60px 16px 0;background:#c8553d"></div>`).join('')}</div></div>`);
+    $('#in').scrollTop = 750;
+    const sheet = new CSSStyleSheet(); // 和 :hover 一样，没有任何变更记录
+    document.adoptedStyleSheets = [sheet];
+    /** 一上来就转到头，过渡还没完 */
+    const lean = (deg: number): Promise<void> => sheet.replace(`#phone { transition: transform .5s steps(1, start); transform: rotate(${String(deg)}deg) }`).then(() => undefined);
+    const mid = (q: { readonly x: number; readonly width: number } | undefined): number => (q ? q.x + q.width / 2 : Number.NaN);
+    try {
+      await lean(0);
+      r = rig();
+      await r.until(() => stands('#c6'));
+      await r.settle(300);
+      for (const deg of [3, 0]) {
+        await lean(deg);
+        let told = false;
+        for (const t0 = performance.now(); performance.now() - t0 < 700;) {
+          await frame();
+          if (!told && performance.now() - t0 > 250) told = $('#in').classList.toggle('told') || true;
+          r.p.beginFrame(performance.now());
+          if (performance.now() - t0 > 60) expect(Math.abs(mid(found('#c6')?.rect) - mid(rectOf($('#c6')))), `转到 ${String(deg)} 度，${String(Math.round(performance.now() - t0))} 毫秒`).toBeLessThan(4);
+        }
+      }
+    } finally {
+      document.adoptedStyleSheets = [];
+    }
+  });
+
+  it('脚本播的动画（el.animate，常见的动画库都走它）没有开始、结束的事件：路上跟得上，停下就在停下的地方', async () => {
+    fixture(`<div id="slide" style="${CARD};margin:120px 40px;padding:20px"><button id="in" style="width:44px;height:28px;border:0;background:#1f6feb">+</button></div><div id="still" style="${CARD};margin:0 40px"></div>`);
+    r = rig();
+    await r.until(() => stands('#slide', '#in', '#still'));
+    await r.settle(300);
+    // 停在终点不收回，样式里什么也没写：网页上再没有别的信号
+    const a = $('#slide').animate([{ transform: 'none' }, { transform: 'translate(160px, 60px)' }], { duration: 700, easing: 'ease-in-out', fill: 'forwards' });
+    await r.settle(150);
+    const seen = await trail(['#slide', '#in', '#still'], 450);
+    expect(seen.moved).toBeGreaterThan(40);
+    expect(seen).toMatchObject({ gone: 0 });
+    expect(seen.off).toBeLessThanOrEqual(0.5);
+    await r.settle(600);
+    for (const sel of ['#slide', '#in']) expect(Math.abs((found(sel)?.rect.y ?? 0) - rectOf($(sel)).y), sel).toBeLessThan(0.5);
+    // 同一段再倒着播一回
+    a.reverse();
+    await r.settle(150);
+    const back = await trail(['#slide', '#in'], 450);
+    expect(back.moved).toBeGreaterThan(40);
+    expect(back.off).toBeLessThanOrEqual(0.5);
+    await r.settle(600);
+    a.cancel();
+    await r.settle(300);
+    expect(Math.abs((found('#slide')?.rect.x ?? 0) - rectOf($('#slide')).x)).toBeLessThan(0.5);
+  });
+
+  it('脚本播的，写了延迟的：等它真的动起来再追，一直追到停', async () => {
+    fixture(`<div id="slide" style="${CARD};margin:120px 40px"></div>`);
+    r = rig();
+    await r.until(() => stands('#slide'));
+    await r.settle(300);
+    $('#slide').animate([{ transform: 'none' }, { transform: 'translate(200px, 80px)' }], { delay: 1500, duration: 1000, fill: 'forwards' });
+    await r.settle(1650);
+    const seen = await trail(['#slide'], 1100);
+    expect(seen.moved).toBeGreaterThan(120);
+    expect(seen.off).toBeLessThanOrEqual(0.5);
+  });
+
+  it('脚本播的，停在终点的那一段后来取消了：回到原处也知道', async () => {
+    fixture(`<div id="slide" style="${CARD};margin:160px 40px"></div>`);
+    r = rig();
+    await r.until(() => stands('#slide'));
+    await r.settle(300);
+    const y = rectOf($('#slide')).y;
+    const a = $('#slide').animate([{ transform: 'none' }, { transform: 'translateY(-80px)' }], { duration: 200, fill: 'forwards' });
+    await r.settle(900);
+    expect(found('#slide')?.rect.y).toBeCloseTo(y - 80, 0);
+    a.cancel();
+    await r.settle(900);
+    expect(found('#slide')?.rect.y).toBeCloseTo(y, 0);
+  });
+
+  it('脚本播的，在网页组件里面：组件再多，装着卡片的那几个都问得到；几百个字一起蹦出来，后面的卡片照样跟', async () => {
+    fixture(`<div id="many" style="display:grid;grid-template-columns:repeat(8,90px);gap:12px;padding:80px 10px">${'<x-pawge-card style="display:block"></x-pawge-card>'.repeat(80)}</div>`);
+    const cards = [...document.querySelectorAll('x-pawge-card')].map((host) => {
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<div style="width:80px;height:50px;background:#fff;border:1px solid #888"></div><i></i><i></i><i></i><i></i>';
+      return root;
+    });
+    const el = cards[0]?.firstElementChild ?? expect.fail('no card');
+    r = rig();
+    const at = (): number => r?.platformOf(el)?.rect.y ?? Number.NaN;
+    await r.until(() => (r?.platformOf(el)?.walkableSegments.length ?? 0) > 0);
+    await r.settle(1300);
+    for (const root of cards) for (const i of root.querySelectorAll('i')) i.animate([{ transform: 'translateY(6px)' }, { transform: 'none' }], { duration: 700 });
+    el.animate([{ transform: 'none' }, { transform: 'translateY(40px)' }], { duration: 900, fill: 'forwards' });
+    await r.settle(250);
+    let off = 0;
+    for (const t0 = performance.now(); performance.now() - t0 < 500;) {
+      await frame();
+      const before = rectOf(el).y;
+      r.p.beginFrame(performance.now());
+      off = Math.max(off, beyond(at(), before, rectOf(el).y));
+    }
+    expect(off).toBeLessThanOrEqual(0.5);
+    await r.settle(700);
+    expect(at()).toBeCloseTo(rectOf(el).y, 0);
+  });
+
+  it('脚本播的，隔一会儿就重播一回的小东西（音量条、正在输入的三个点）：不为它们一遍遍重新核对整页的边', async () => {
+    fixture(`<div style="height:60px">${'<i class="bar" style="display:inline-block;width:8px;height:40px;margin:2px;background:#1f6feb"></i>'.repeat(12)}</div><div id="card" style="${CARD};margin:120px 40px"></div>`);
+    r = rig();
+    await r.until(() => stands('#card'));
+    await r.settle(1200);
+    let on = true;
+    for (const [i, el] of [...document.querySelectorAll('.bar')].entries()) {
+      const go = (): void => {
+        if (!on) return;
+        el.animate([{ transform: 'scaleY(.3)' }, { transform: 'scaleY(1)' }], { duration: 90 });
+        setTimeout(go, 130 + i * 9);
+      };
+      go();
+    }
+    // 头几回照样看一眼，越看越少
+    await r.settle(1500);
+    let asked = 0;
+    const real = document.elementsFromPoint.bind(document);
+    document.elementsFromPoint = (x, y) => {
+      asked++;
+      return real(x, y);
+    };
+    try {
+      await r.settle(1500);
+    } finally {
+      on = false;
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+    expect(asked).toBeLessThan(80);
+  });
+
+  it.each(['样式表里的过渡', '脚本播的', '脚本暂停着拨的'])('宠物正借它做动作，网页自己也把它挪走了（%s）：还回来以后位置是新的，动作里的歪斜不记成它的', async (how) => {
+    fixture(`<style>#card { transition: transform .3s } .away #card { transform: translateY(60px) }</style><div id="wrap"><button id="card" style="width:260px;height:60px;border:0;background:#1f6feb;margin:160px 60px">Pull</button></div>`);
+    r = rig();
+    await r.until(() => stands('#card'));
+    await r.settle(300);
+    const id = r.idOf($('#card')) ?? expect.fail('no id');
+    const y = rectOf($('#card')).y;
+    r.frozen.add(id);
+    const act = $('#card').animate([{ transform: 'rotate(3deg)' }, { transform: 'rotate(3deg)' }], { duration: 9000, composite: 'add', id: 'pawge:1:pull' });
+    if (how !== '样式表里的过渡') {
+      const a = $('#card').animate([{ transform: 'none' }, { transform: 'translateY(60px)' }], { duration: 300, fill: 'forwards' });
+      if (how === '脚本暂停着拨的') {
+        a.pause();
+        setTimeout(() => (a.currentTime = 299.9), 200);
+      }
+    } else $('#wrap').classList.add('away');
+    await r.settle(500);
+    // 刚好网页又添了点东西：这时重扫，看到的是歪着的样子
+    document.body.append(document.createElement('p'));
+    await r.settle(600);
+    expect(found('#card')?.rect.y).toBeCloseTo(y, 0);
+    act.cancel();
+    r.frozen.delete(id);
+    await r.settle(1200);
+    expect(found('#card')?.rect.y).toBeCloseTo(y + 60, 0);
+    expect(r.p.getSnapshot().ledges?.find((q) => q.id === id)).toBeUndefined();
+    expect(found('#card')?.walkableSegments.reduce((n, [a, b]) => n + b - a, 0)).toBeGreaterThan(230);
+  });
+
+  /** 这些帧里拼快照一共量了几回位置 */
+  const reading = async (frames: number): Promise<number> => {
+    const count = counting();
+    let n = 0;
+    try {
+      for (let i = 0; i < frames; i++) {
+        await frame();
+        const was = count.reads();
+        r?.p.beginFrame(performance.now());
+        n += count.reads() - was;
+      }
+    } finally {
+      count.stop();
+    }
+    return n;
+  };
+  const rises = '@keyframes pawge-test-reveal { from { transform: translateY(90px) } to { transform: none } }';
+
+  it.for(['样式表里跟着滚动条走的', '脚本暂停着，滚一点拨一点的'] as const)('推一下走一下的（%s）：滚着的时候贴着，停在半路也贴着；不滚了就不再量', async (how, { skip }) => {
+    skip(how === '样式表里跟着滚动条走的' && !CSS.supports('animation-timeline: view()'), '这个浏览器还不认识 animation-timeline');
+    const css = how === '脚本暂停着，滚一点拨一点的' ? '' : `${rises} #card { animation: pawge-test-reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 60% }`;
+    fixture(`<style>${css}</style><div style="height:${window.innerHeight - 160}px"></div><div id="card" style="${CARD};margin:0 40px"><button id="in" style="margin:30px;width:60px;height:30px;border:0;background:#1f6feb">+</button></div><div style="height:3000px"></div>`);
+    const card = $('#card');
+    const ac = new AbortController();
+    if (css === '') {
+      const a = card.animate([{ transform: 'translateY(90px)' }, { transform: 'none' }], { duration: 1000, fill: 'both' });
+      a.pause();
+      const drive = (): void => {
+        a.currentTime = Math.min(1000, 200 + window.scrollY * 1.5);
+      };
+      drive();
+      window.addEventListener('scroll', drive, { signal: ac.signal });
+    }
+    r = rig();
+    await r.until(() => stands('#card', '#in'));
+    await r.settle(500);
+    let y = 0;
+    const roll = (): ReturnType<typeof setInterval> => setInterval(() => {
+      window.scrollTo(0, (y += 3));
+    }, 16);
+    try {
+      for (let leg = 0; leg < 2; leg++) {
+        const timer = roll();
+        await r.settle(200);
+        const seen = await trail(['#card', '#in'], 500).finally(() => clearInterval(timer));
+        expect(seen.moved).toBeGreaterThan(30);
+        expect(seen.gone).toBe(0);
+        expect(seen.off).toBeLessThanOrEqual(0.5);
+        // 停在半路
+        await r.settle(400);
+        const at = new DOMMatrix(getComputedStyle(card).transform).f;
+        expect(at).toBeGreaterThan(5);
+        expect(at).toBeLessThan(85);
+        for (const sel of ['#card', '#in']) expect(Math.abs((found(sel)?.rect.y ?? 0) - rectOf($(sel)).y), sel).toBeLessThan(0.5);
+        await r.settle(2500);
+        expect(await reading(20)).toBe(0);
+      }
+    } finally {
+      ac.abort();
+    }
+  });
+
+  it('样式表里写的动画先暂停着，后来才放开；播到一半又停下、再放开：都没有事件，照样跟；停着的时候不量', async () => {
+    fixture(`<style>${rises} #card { animation: pawge-test-reveal 1.2s linear both paused } #card.go { animation-play-state: running }</style><div id="card" style="${CARD};margin:120px 40px"></div>`);
+    r = rig();
+    await r.until(() => stands('#card'));
+    await r.settle(2500);
+    for (let leg = 0; leg < 2; leg++) {
+      expect(await reading(20)).toBe(0);
+      $('#card').classList.add('go');
+      await r.settle(120);
+      const seen = await trail(['#card'], 350);
+      expect(seen.moved).toBeGreaterThan(18);
+      expect(seen.gone).toBe(0);
+      expect(seen.off).toBeLessThanOrEqual(0.5);
+      $('#card').classList.remove('go');
+      await r.settle(2500);
+      expect(Math.abs((found('#card')?.rect.y ?? 0) - rectOf($('#card')).y)).toBeLessThan(0.5);
+    }
+  });
+
+  it('脚本播的：没完没了的、只是淡入淡出的不追；一直有很多在播的页面，隔一阵才问一回', async () => {
+    fixture(`<div id="float" style="${CARD};margin:120px 40px"></div><div id="fade" style="${CARD};margin:0 40px"></div>${'<i style="display:inline-block;width:4px;height:4px"></i>'.repeat(300)}`);
+    r = rig();
+    await r.until(() => stands('#float', '#fade'));
+    $('#float').animate([{ transform: 'none' }, { transform: 'translateY(-20px)' }], { duration: 900, iterations: Infinity, direction: 'alternate' });
+    for (const el of document.querySelectorAll('i')) el.animate([{ transform: 'none' }, { transform: 'translateY(3px)' }], { duration: 700, iterations: Infinity });
+    await r.settle(1500);
+    $('#fade').animate([{ opacity: 1 }, { opacity: 0.6 }], { duration: 600 });
+    const count = counting();
+    let [reads, asked] = [0, 0];
+    const real = document.getAnimations.bind(document);
+    document.getAnimations = () => {
+      asked++;
+      return real();
+    };
+    try {
+      for (const t0 = performance.now(); performance.now() - t0 < 500;) {
+        await frame();
+        const was = count.reads();
+        r.p.beginFrame(performance.now());
+        reads += count.reads() - was;
+      }
+    } finally {
+      count.stop();
+      Reflect.deleteProperty(document, 'getAnimations');
+    }
+    expect(reads).toBe(0);
+    expect(asked).toBeLessThanOrEqual(11);
+  });
+
   it('几百样东西同一帧开始动（骨架屏、一个字一个字淡入的标题）：不挨个去问，能站的照样跟', async () => {
     fixture(`<style>@keyframes pawge-test-rise { from { transform: translateY(12px) } } .rise i, .rise .card { animation: pawge-test-rise .5s } i { display: inline-block; width: 6px; height: 6px }</style>
       <div id="all"><div class="card" id="card" style="${CARD};margin:100px 40px 20px"></div>${Array.from({ length: 5 }, () => `<div class="card" style="display:inline-block;margin:6px;width:60px;height:40px;background:#cbd5e1"></div>`).join('')}<p>${'<i></i>'.repeat(230)}</p></div>`);

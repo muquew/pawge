@@ -31,6 +31,8 @@ export const API_VERSION = 1 as const;
 export const STAGE_HOST_TAG = 'pawge-stage-host' as const;
 /** 文字租约共享高亮名（蓝图 5.3） */
 export const HIDDEN_HIGHLIGHT_NAME = 'pawge-hidden' as const;
+/** 宠物借网页元素做动作时播的动画，id 都以它开头：感知层据此分得出哪些是网页自己播的 */
+export const EFFECT_ANIMATION_PREFIX = 'pawge:' as const;
 /** 舞台默认层级（蓝图 7.4） */
 export const DEFAULT_STAGE_Z_INDEX = 2147483000 as const;
 

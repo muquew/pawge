@@ -9,6 +9,9 @@ type Platform = PageSnapshot['platforms'][number];
 /** 感知只报离可见区这么近的台面（以视口高度计，与 @pawge/perception 的 NEAR_VIEWPORT_RATIO 一致） */
 const NEAR_VIEWPORTS = 0.5;
 
+/** 歪着的上沿离最高处这么近的那一截，自己去的时候也认得出 */
+const LEVEL_PX = 3;
+
 /** 身高的大概（像素）：只用来判断身子还露不露在底边上面 */
 const BODY_PX = 64;
 
@@ -18,6 +21,8 @@ export interface SimBlock {
   /** over.lines（一行行的字）和 rect 用同一种坐标，跟着一起滚 */
   readonly over?: Partial<Platform>;
   readonly fixed?: boolean;
+  /** 歪着放的：上沿右头比左头低多少像素（负的是左头低）。rect 是它的外框，和真实感知一样，自己去只认得出最高的那一头，访客放上去整条都站得住 */
+  readonly lean?: number;
   /** 在哪个内层滚动区里：rect 仍是文档坐标，按那个滚动区还没滚动时的位置算 */
   readonly inside?: string;
 }
@@ -120,6 +125,7 @@ export class SimPage {
     const near = this.height * NEAR_VIEWPORTS;
     const shown = (r: Rect2D): boolean => r.y < this.height + near && r.y + r.height > -near;
     const cards: Array<PageSnapshot['occluders'][number]> = [];
+    const ledges: Platform[] = [];
     const platforms: Platform[] = [
       platform('ground', { x: 0, y: this.height, width: this.width, height: 0 }, { semantic: 'edge', material: 'ground', climbLeft: false, climbRight: false, isFixed: true, domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null } }),
     ];
@@ -131,7 +137,12 @@ export class SimPage {
       // 吸顶页头、底部条盖着的，顶边滚出了滚动区的：那一截不能站
       const hidden = (b.fixed !== true && ((this.header > 0 && rect.y < this.header) || (this.footer > 0 && rect.y > this.height - this.footer))) || rect.y > full.y + 0.5;
       const lines = b.over?.lines?.map((l) => ({ ...l, x: l.x + full.x - b.rect.x, y: l.y + full.y - b.rect.y }));
-      platforms.push(platform(id, rect, { ...b.over, ...(lines ? { lines } : {}), isFixed: b.fixed === true, scrollParentId: b.inside === undefined ? null : entityId(b.inside), ...(hidden ? { walkableSegments: [] } : {}) }));
+      const made = platform(id, rect, { ...b.over, ...(lines ? { lines } : {}), isFixed: b.fixed === true, scrollParentId: b.inside === undefined ? null : entityId(b.inside), ...(hidden ? { walkableSegments: [] } : {}) });
+      const lean = b.lean ?? 0;
+      const [left, right] = [rect.x, rect.x + rect.width];
+      const level = Math.min(rect.width, (rect.width * LEVEL_PX) / Math.max(LEVEL_PX, Math.abs(lean)));
+      platforms.push(lean === 0 || hidden ? made : { ...made, walkableSegments: [lean > 0 ? [left, left + level] : [right - level, right]] });
+      if (lean !== 0) ledges.push({ ...made, topLine: { x0: left, y0: rect.y + Math.max(0, -lean), x1: right, y1: rect.y + Math.max(0, lean) } });
       // 有底色的卡片能躲到后面去探头；标题、按钮、插图不能
       if (b.over?.semantic === undefined && b.fixed !== true) cards.push({ id: entityId(id), scrollParentId: b.inside === undefined ? null : entityId(b.inside), rect, borderRadius: 8, zOrder: 0, alwaysFront: false });
     }
@@ -144,6 +155,7 @@ export class SimPage {
       width: this.width,
       height: this.height,
       platforms,
+      ...(ledges.length > 0 ? { ledges } : {}),
       bareText,
       ...(this.backdrops.length > 0 ? { backdrops: this.backdrops } : {}),
       scrollY: this.scrollY,
@@ -257,8 +269,15 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
     m.fw.peers = made.filter((o) => o !== m && o.frames.length > 0).map(peerOf);
     await m.pet.mount(m.fw.world);
   }
-  const groundOf = (anchor: EntityId | null): Rect2D | null => {
-    for (const id of page.blocks.keys()) if (entityId(id) === anchor) return page.rectOf(id);
+  /** 歪着的，上边是 x 处那么高 */
+  const groundOf = (anchor: EntityId | null, x: number): Rect2D | null => {
+    for (const [id, { lean = 0 }] of page.blocks) {
+      if (entityId(id) !== anchor) continue;
+      const r = page.rectOf(id);
+      const k = r && r.width > 0 ? Math.min(1, Math.max(0, (x - r.x) / r.width)) : 0;
+      const down = lean > 0 ? lean * k : -lean * (1 - k);
+      return r && { ...r, y: r.y + down, height: r.height - down };
+    }
     return null;
   };
   const shows = (x: number, y: number, anchor: EntityId | null): boolean => {
@@ -304,7 +323,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
       skill: inspect?.activeSkill?.id ?? null,
       skillStage: inspect?.activeSkill?.stage ?? null,
       intent: s?.intent,
-      ground: groundOf(s?.anchorPlatformId ?? null),
+      ground: groundOf(s?.anchorPlatformId ?? null, s?.x ?? 0),
       inView: shows(s?.x ?? 0, s?.y ?? 0, s?.anchorPlatformId ?? null),
       whole: (s?.y ?? 0) - BODY_PX > page.header && (s?.y ?? 0) < page.height && (s?.x ?? 0) > BODY_PX / 2 && (s?.x ?? 0) < page.width - BODY_PX / 2,
       toldToSleep: m.told,

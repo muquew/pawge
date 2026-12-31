@@ -135,6 +135,18 @@ export const LEDGE_MIN_WIDTH = 24;
 export const LEDGE_MIN_HEIGHT = 16;
 export const LEDGE_LINE_MIN_HEIGHT = 2;
 export const LEDGE_EMBED_MIN_PX = 48;
+/**
+ * 歪着的上沿（转过一点的卡片、贴纸，斜着的标签）：歪过这个坡度就站不稳了。和别的东西比高低时分成一截一截，每截高低差这么多，
+ * 最多这么多截（再长再斜的，每截差得就多一点，超过 LEAN_STEP_MAX_PX 的不认；够放下斜着横穿整个窗口的一条）
+ */
+export const LEAN_MAX_SLOPE = 0.18;
+export const LEAN_STEP_PX = 2.4;
+/** 歪着的东西宠物自己也会站的，只有正着量的框和真的上沿差在这么多以内的那一头 */
+export const LEAN_LEVEL_PX = 3;
+export const LEAN_STEP_MAX_PX = 5;
+export const LEAN_STEPS_MAX = 28;
+/** 歪得还不到这么多（px），照平的算 */
+export const LEAN_MIN_PX = 2;
 /** 占了窗口这么大一片的输入区是整个编辑器，不是一个框 */
 export const LEDGE_EDITOR_MAX_AREA = 0.5;
 /** 快照里画面外的最多给这么多处，离画面近的先给。画面里看得见的都给：访客放在哪一个上都该接得住 */
@@ -151,6 +163,23 @@ export const ROUTE_CONTENT_MS = 5000;
  */
 export const FOLLOW_READS = 8;
 export const FOLLOW_MAX_MS = 2000;
+/**
+ * 脚本播的动画（el.animate，常见的动画库都走它）没有开始的事件，跟着滚动条走的、暂停了又放开的也没有：
+ * 隔这么久问一回浏览器这会儿有什么在播、走到哪儿了。
+ * 在播的多，问一回就慢：问完歇上问的那段工夫的这么多倍，最多歇到 SCRIPTED_MAX_MS
+ */
+export const SCRIPTED_EVERY_MS = 50;
+export const SCRIPTED_REST = 50;
+export const SCRIPTED_MAX_MS = 1000;
+/** 除了整个文档，最多再问这么多个组件里面（shadow root）；隔这么久重新找一回是哪些 */
+export const SCRIPTED_ROOTS = 64;
+export const SCRIPTED_ROOTS_MS = 1000;
+export const ROOTS_LATELY = 16;
+/** 同一个元素停了又播、播了又停：隔这么久才再为它重新量一回，越隔越久 */
+export const SCRIPTED_SETTLE_MS = 250;
+export const SCRIPTED_SETTLE_MAX_MS = 4000;
+/** 面积（px²）小过这么多的，停在哪儿都挡不住什么 */
+export const SCRIPTED_BIG_PX = 10_000;
 /** 鼠标、手指点下去、松开、移上来、移开之后这么久里，每帧看一眼那儿能站的（最多这么多个）挪没挪：:hover、:active 没写过渡时什么信号都没有 */
 export const POKE_MS = 100;
 export const POKE_READS = 4;

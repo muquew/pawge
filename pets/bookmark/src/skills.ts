@@ -621,6 +621,18 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
   return { at: { x: box.x + Math.max(box.width / 2, box.width - r - 2), y: box.y + Math.max(box.height / 2, box.height - r - 2) }, radius };
 }
 
+/**
+ * The box a seal goes in. A card put down askew does not reach the corners of its frame: up to its own lower right
+ * corner only, or the seal would land on the bare page beside it.
+ */
+export function sheetOf(snap: PageSnapshot, p: Platform): Rect2D {
+  const lean = snap.ledges?.find((q) => q.id === p.id && q.topLine !== undefined);
+  if (!lean?.topLine) return p.rect;
+  const { x0, y0, x1, y1 } = lean.topLine;
+  const drop = y1 - y0;
+  return drop > 0 ? { ...p.rect, width: p.rect.width - ((lean.rect.height - drop) * drop) / (x1 - x0) } : { ...p.rect, height: p.rect.height + drop };
+}
+
 /** A block, or as much of it as shows, and the lines of words in that */
 interface Words {
   readonly box: Rect2D;
@@ -648,7 +660,9 @@ function partShown(snap: PageSnapshot, box: Rect2D, lines: ReadonlyArray<Rect2D>
 /** The words of the target: asked for, those the visitor can see (null: none, nor a blank beside them) */
 function wordsShown(ctx: SkillExecutionContext, p: Platform): Words | null {
   const lines = ctx.world.domSandbox.textLines?.(p.id) ?? [];
-  return ctx.origin === 'user' ? partShown(ctx.world.getSnapshot(), p.rect, lines) : { box: p.rect, lines };
+  const snap = ctx.world.getSnapshot();
+  const box = sheetOf(snap, p);
+  return ctx.origin === 'user' ? partShown(snap, box, lines) : { box, lines };
 }
 
 /** A seal there is on screen, with nothing in front of it */
@@ -709,12 +723,13 @@ function stamp(reader: ReaderWatch): SkillDefinition {
   // one seal to a section
   const stamped = new Set<EntityId>();
   const blank = (snap: PageSnapshot, p: Platform): boolean => {
-    const spot = sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL);
+    const spot = sealSpot(sheetOf(snap, p), p.lines ?? [p.rect], MEASURE_LABEL);
     return spot.onWords !== true && !overOthers(snap, p, spot);
   };
   const reachable = (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean => {
     const h = tallIn(loco);
-    const sealAt = (x: number): SealSpot => sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL, x);
+    const box = sheetOf(snap, p);
+    const sealAt = (x: number): SealSpot => sealSpot(box, p.lines ?? [p.rect], MEASURE_LABEL, x);
     const words = keepOff(snap, p, () => rowsOf(p));
     return workPlace(snap, clearOf(snap, h), loco, h, (x) => sealAt(x).at.x, (who) => sealJob(sealAt(who.x), footOf(p.lines ?? [p.rect]), words, who)) !== null;
   };
@@ -735,7 +750,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
     for (const p of snap.platforms) {
       if (!ok(p)) continue;
       const bare = p.framed === true && p.lines === undefined;
-      const part = partShown(snap, p.rect, bare ? [] : rowsOf(p));
+      const part = partShown(snap, sheetOf(snap, p), bare ? [] : rowsOf(p));
       const spot = part && sealSpot(part.box, part.lines, MEASURE_LABEL);
       if (spot && sealShows(snap, spot) && !overOthers(snap, p, spot)) (spot.onWords === true ? full : bare ? boxes : words).add(p.id);
     }

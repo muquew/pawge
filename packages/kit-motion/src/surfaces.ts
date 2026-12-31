@@ -33,6 +33,19 @@ export function findPlatform(snapshot: PageSnapshot | null, id: EntityId | null)
   return null;
 }
 
+/** 上沿在 x 处有多高。x 过了两头的照那一头 */
+export function topAt(p: Platform, x: number): number {
+  const t = p.topLine;
+  return t ? t.y0 + (t.y1 - t.y0) * (t.x1 > t.x0 ? Math.min(1, Math.max(0, (x - t.x0) / (t.x1 - t.x0))) : 0) : p.rect.y;
+}
+
+/** 上沿歪着的（Platform.topLine），站在 x 处看它就是一块平的，和脚一样高：走动、睡觉、跳上去都照平的算，一步步走过去高低跟着变 */
+export function levelAt(p: Platform, x: number): Platform {
+  if (!p.topLine) return p;
+  const y = Math.max(p.rect.y, topAt(p, x));
+  return { ...p, rect: { ...p.rect, y, height: Math.max(0, p.rect.y + p.rect.height - y) } };
+}
+
 /** x 落在平台哪条可走区段上（-1 表示不在任何区段） */
 export function segmentAt(p: Platform, x: number, slack = 0): number {
   for (let i = 0; i < p.walkableSegments.length; i++) {

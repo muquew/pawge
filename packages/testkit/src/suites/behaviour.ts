@@ -228,6 +228,34 @@ const EVENTS: Readonly<Record<string, Step>> = {
   },
 };
 
+/** 歪卡片的上沿两头差多少像素 */
+const ASKEW_PX = 26;
+
+/** 同一页，卡片都歪着放：一张左头高，一张右头高 */
+function askew(phone: boolean): SimPage {
+  const p = page(phone);
+  for (const [id, b] of p.blocks) if (/^c\d/.test(id)) p.blocks.set(id, { ...b, rect: { ...b.rect, height: b.rect.height + ASKEW_PX }, lean: Number(id.slice(1)) % 2 === 1 ? ASKEW_PX : -ASKEW_PX });
+  return p;
+}
+
+/** 访客把它放到第二张歪卡片靠低的那一头：它自己只认得出高的那一头，在这儿才看得出是照哪一份算的 */
+const putLow: Step = async (st) => {
+  await st.run(3);
+  const p = subject(st);
+  const r = st.page.rectOf('c1') ?? { x: 0, y: 0, width: 0 };
+  const [x, y] = [r.x + r.width * 0.7, r.y + ASKEW_PX * 0.7 - 24];
+  p.touch({ type: 'grabStart', x: p.now().x, y: p.now().y - 30 });
+  await st.run(0.5, () => {
+    p.touch({ type: 'dragMove', x, y, dx: 0, dy: 0 });
+  });
+  p.touch({ type: 'throwRelease', x, y, vx: 0, vy: 0 });
+  await st.run(2);
+  expect(p.now(), '前提：站在歪卡片上').toMatchObject({ stance: 'grounded', anchor: entityId('c1') });
+};
+
+/** 站在歪的上面时最容易出岔子的几件事：脚下的高度要跟着它的横坐标算，挪了、窄了、翻了页都不能算成最高的那一头 */
+const ASKEW_EVENTS = ['轻轻滚一下', '往下滚走一屏', '滚走又滚回来', '滚到钻进页头后面', '沉到底部条后面', '脚下那块原地重建', '脚下那块变窄', '改窗口大小'] as const;
+
 /** 演着把戏时最容易出岔子的几件事 */
 const SKILL_EVENTS = ['轻轻滚一下', '往下滚走一屏', '滚走又滚回来', '脚下那块收起来了', '滚到贴着页头', '改窗口大小', '弹出对话框又关掉', '旁边出现密码框', '又点了一个把戏', '说完又叫它过来'] as const;
 
@@ -264,6 +292,15 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
         }, { phone: Object.keys(EVENTS).indexOf(event) % 3 === 1 });
       });
     }
+
+    it.each(['被哄睡了', '站着'].flatMap((state) => ASKEW_EVENTS.map((e) => [state, e] as const)))('在歪着放的卡片上%s，%s', async (state, event) => {
+      await on(async (st) => {
+        await putLow(st);
+        await STATES[state]?.(st);
+        await EVENTS[event]?.(st);
+        sound(st);
+      }, { page: askew(false) });
+    });
 
     it.for(['正往卡片后面跳', '躲在卡片后面偷看'].flatMap((s) => Object.keys(EVENTS).map((e) => [s, e] as const)))('%s，%s', async ([state, event], { skip }) => {
       await on(async (st) => {

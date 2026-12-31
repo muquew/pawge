@@ -602,6 +602,24 @@ describe('PlatformDecalProjector（mark）', () => {
     }
   });
 
+  it('上沿歪着的卡片：印记的位置从外框算起，不从宠物脚下的高低算起', async () => {
+    const base = createSnapshot();
+    const card = base.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('card-a');
+    const { rect } = card;
+    const foot = { ...card, rect: { ...rect, y: rect.y + 24, height: rect.height - 24 } };
+    const ledges = [{ ...card, topLine: { x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + 30 } }];
+    const fw = createFakeWorld({ snapshot: { ...base, platforms: base.platforms.map((p) => (p === card ? foot : p)), ledges } });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: card.id, origin: 'user' });
+    void createSkillEffects(fc.ctx).mark({ kind: 'highlight', drawSec: 0.1, color: '#000', lines: [{ x: rect.x + 10, y: rect.y + 50, width: 200, height: 20 }] });
+    await new Promise((r) => setTimeout(r, 20));
+    const c = Object.assign(document.createElement('canvas'), { width: 1280, height: 800 }).getContext('2d', { willReadFrequently: true });
+    if (!c) throw new Error('no 2d context');
+    fc.decals[0]?.render(c, rect, 1, 1);
+    const inked = (y: number): boolean => (c.getImageData(rect.x + 100, y, 1, 1).data[3] ?? 0) > 60;
+    expect([inked(rect.y + 45), inked(rect.y + 64), inked(rect.y + 88)]).toEqual([false, true, false]);
+  });
+
   it('until：笔抬起来了线就停在那儿，不自己接着往下划', async () => {
     const fw = createFakeWorld({ snapshot: createSnapshot() });
     const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('card-a'), origin: 'auto' });

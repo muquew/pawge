@@ -559,6 +559,44 @@ describe('穿透输入管线（蓝图 3.3）', () => {
       expect(foot()).toBeCloseTo(rest - 30, 0);
       s.stage.dispose();
     });
+
+    it('鼠标一直在垫着的上面，宠物换了地方：照新地方重描，不在 iframe 前面的那一截收起来，不挡旁边的链接', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      put('iframe', { x: 0, y: 0, width: 400, height: 600 });
+      s.frame(250);
+      const pad = s.root().querySelector('.pawge-pad');
+      if (!pad) throw new Error('没有垫');
+      pointer('pointerover', { clientX: 130, clientY: 120, target: pad });
+      body.x = 370;
+      s.frame();
+      s.frame(250);
+      s.frame();
+      expect(covered(s, 385, 120)).toBe(true);
+      expect(covered(s, 420, 120), 'iframe 外面的链接').toBe(false);
+      s.stage.dispose();
+    });
+
+    it('拎着宠物滚滚轮：不用让开，一放下就又点得到它', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      pointer('pointerdown', { clientX: 130, clientY: 120, buttons: 1 });
+      s.frame(16);
+      pointer('pointermove', { clientX: 200, clientY: 120, buttons: 1 });
+      s.frame(16);
+      expect(s.log.interactions.map((i) => i.event.type)).toContain('grabStart');
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaY: 120 });
+      Object.defineProperties(e, { clientX: { value: 130 }, clientY: { value: 100 } });
+      s.root().querySelector('.pawge-pad')?.dispatchEvent(e);
+      s.frame(16);
+      expect(pads(s)).not.toEqual([]);
+      pointer('pointerup', { clientX: 200, clientY: 120 });
+      s.frame(250);
+      expect(covered(s, 130, 120)).toBe(true);
+      s.stage.dispose();
+    });
   });
 
   it('菜单开着时按住另一只宠物：菜单关掉，不留在页面上', () => {

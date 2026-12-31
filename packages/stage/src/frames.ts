@@ -68,6 +68,8 @@ interface Cover {
   x: number;
   y: number;
   hovered: boolean;
+  /** 描好以后又挪过：样子要在新的地方重描一遍 */
+  moved: boolean;
 }
 
 export interface FrameHooks {
@@ -152,6 +154,8 @@ export class FrameCatcher {
       this.#at = now;
       this.#frames = this.#measure();
     }
+    // 宠物拎在手里：滚轮滚的是外面这一页，不是底下的 iframe，不用让开，不然一放下就点不到它
+    if (this.#layer.hasAttribute('data-capturing')) this.#wheelUntil = -Infinity;
     if (this.#frames.length === 0 || now < Math.max(this.#asideUntil, this.#wheelUntil)) {
       this.clear();
       return;
@@ -164,7 +168,7 @@ export class FrameCatcher {
         continue;
       }
       const cover = this.#covers.get(id);
-      if (cover && held(cover, box)) continue;
+      if (cover && !cover.moved && held(cover, box)) continue;
       if (cover && now - cover.at < SHAPE_EVERY_MS && Math.abs(cover.width - box.width) < 1 && Math.abs(cover.height - box.height) < 1) continue;
       const shape = parts.flatMap((p) => this.#shapeIn(id, p)).map((r) => ({ ...r, x: r.x - box.x, y: r.y - box.y }));
       this.#wear(id, shape, box, now);
@@ -177,6 +181,7 @@ export class FrameCatcher {
       const box = this.#hooks.boxOf(id);
       if (!box) this.drop(id);
       else if (!held(cover, box)) {
+        cover.moved = !Number.isNaN(cover.x) && (cover.moved || cover.x !== box.x || cover.y !== box.y);
         [cover.x, cover.y] = [box.x, box.y];
         cover.el.style.transform = `translate(${String(Math.round(box.x))}px, ${String(Math.round(box.y))}px)`;
       }
@@ -256,7 +261,7 @@ export class FrameCatcher {
         this.#passWheel(e);
       }, { passive: false });
       this.#layer.insertBefore(el, this.#before);
-      const made: Cover = { el, pads: [], shape: [], width: 0, height: 0, at: now, x: NaN, y: NaN, hovered: false };
+      const made: Cover = { el, pads: [], shape: [], width: 0, height: 0, at: now, x: NaN, y: NaN, hovered: false, moved: false };
       el.addEventListener('pointerover', () => {
         made.hovered = true;
       }, { passive: true });
@@ -267,6 +272,9 @@ export class FrameCatcher {
     cover.width = box.width;
     cover.height = box.height;
     cover.at = now;
+    // 新样子是照着身子这会儿的位置描的：等它动完，摆到那儿去
+    cover.x = cover.y = NaN;
+    cover.moved = false;
     while (cover.pads.length > shape.length) cover.pads.pop()?.remove();
     for (const [i, r] of shape.entries()) {
       let pad = cover.pads[i];

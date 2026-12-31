@@ -192,6 +192,26 @@ test.describe('站在文章里的地图、整页的编辑器（跨站的 iframe�
     }).toBeGreaterThan(100);
   });
 
+  test('拎着宠物滚滚轮，再放到 iframe 前面：马上又拎得起来', async ({ page }) => {
+    await openFixture(page);
+    await stand(page, 420, 300);
+    await page.mouse.move(450, 330);
+    await page.mouse.down();
+    await page.mouse.move(480, 330, { steps: 4 });
+    await expect.poll(() => logTypes(page)).toContain('grabStart');
+    await page.mouse.wheel(0, 60);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60);
+    // 从旁边的网页上绕一圈再回来
+    await page.mouse.move(800, 300, { steps: 6 });
+    await page.mouse.move(460, 270, { steps: 6 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+    await page.mouse.down();
+    await page.mouse.move(500, 250, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await logTypes(page)).filter((t) => t === 'grabStart').length).toBe(2);
+  });
+
   test('从上面一段往下选字，经过宠物、松在宠物身上：和松在旁边选中的一样', async ({ page }) => {
     await openFixture(page, { body: `<article style="margin:40px;width:760px;font:16px/1.5 sans-serif"><p id="one">The first paragraph, where the selection starts.</p><iframe src="${OTHER}/frame.html" style="display:block;width:760px;height:220px;border:0"></iframe><p id="two">The second paragraph, under the map.</p><p>The last one, far below.</p></article>` });
     await stand(page, 420, 160);

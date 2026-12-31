@@ -1,9 +1,6 @@
 // @ts-check
 /**
- * 渲染门面图（docs/BRAND.md 第 7 节）：GitHub 社交预览（中英）、架构图（中英、深浅）、Pet Studio 截图。README 的动图见 render-readme.mjs。
- * 社交预览右边是一扇浏览器窗口，里面是一页文章上的两张卡片，
- * 变色龙站在黄色卡片上，舌头射向“收藏”按钮；窗口顶上站着书签精灵。两只宠物都由 Studio 立绘页 portrait.html 用真实躯体后端画出：
- * 变色龙按原生像素渲染、整数倍显示（image-rendering: pixelated），不缩放、不发糊。
+ * 渲染架构图（中英、深浅）和 Pet Studio 截图（docs/BRAND.md 第 7 节）。README 的画面、转发链接时带出来的图见 render-readme.mjs。
  * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
  * 字体与官网相同：拉丁 Bricolage Grotesque，中文得意黑（docs/SITE_DESIGN.md）。
  * 中文正文：与 render-readme.mjs 一样，设 `PAWGE_FILM_SANS_ZH=<Noto Sans SC 可变字体路径>` 时用它顶替苹方，
@@ -18,7 +15,6 @@ import { chromium } from '@playwright/test';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '../dist');
 const REPO = resolve(HERE, '../../..');
-const LOGO = await readFile(join(REPO, 'brand/pawge-logo.svg'), 'utf8');
 const font = async (/** @type {string} */ rel) => (await readFile(join(REPO, rel))).toString('base64');
 const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
@@ -40,108 +36,13 @@ const THEMES = {
 const SANS = "'Bricolage Grotesque','PingFang SC','Noto Sans CJK SC','WenQuanYi Zen Hei',sans-serif";
 const MONO = "ui-monospace,'SF Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
 
-/** @param {Theme} theme @param {Lang} lang */
-function css(theme, lang) {
+/** @param {Theme} theme */
+function css(theme) {
   const c = THEMES[theme];
-  const display = lang === 'zh' ? '400 1em/1.1 "Smiley Sans",sans-serif' : '700 1em/1 "Bricolage Grotesque",sans-serif';
   return `${FONTS}
   *{box-sizing:border-box;margin:0}
   body{width:var(--w);height:var(--h);overflow:hidden;background:${c.bg};color:${c.ink};font-family:${SANS};position:relative;-webkit-font-smoothing:antialiased}
-  .abs{position:absolute}
-  .lockup{display:flex;align-items:center;gap:12px;font:750 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em}
-  .lockup svg{width:44px;height:44px;display:block}
-  .display{font:${display};letter-spacing:${lang === 'zh' ? '0' : '-.024em'};font-variation-settings:"opsz" 96}
-  .hl{position:relative;z-index:0;white-space:nowrap;color:#16130f}
-  .hl::before{content:"";position:absolute;z-index:-1;inset:${lang === 'zh' ? '.1em .34em .02em -.05em' : '.1em -.08em .02em -.06em'};border-radius:.06em .12em .08em .14em;background:${c.mark};transform:skewX(-9deg) rotate(-1.3deg)}
-  .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
-  .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
-  .win{position:absolute;overflow:hidden;border-radius:16px;background:#ffffff;box-shadow:0 0 0 1.5px ${c.ink},8px 8px 0 1.5px ${c.lift}}
-  .win .bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#f4f3f0;border-bottom:1.5px solid #16130f}
-  .win .bar i{width:10px;height:10px;border-radius:50%;background:#d6cfc2}
-  .win .bar i:first-child{background:#16130f}
-  .win .url{margin:0 auto;padding:0 18px;height:26px;border-radius:8px;background:#ffffff;box-shadow:inset 0 0 0 1px #e6e2db;font:500 12.5px/26px "Bricolage Grotesque",sans-serif;color:#736c62}
-  .page{position:absolute;left:0;right:0;top:44px;bottom:0;background:#ffffff;color:#16130f}
-  .card{position:absolute;border-radius:14px;background:#ffffff;box-shadow:0 0 0 1.5px #16130f,5px 5px 0 1.5px #16130f;padding:22px 24px}
-  .card.mark{background:#ffe14a}
-  .card h3{font:${lang === 'zh' ? '400 27px/1.1 "Smiley Sans",sans-serif' : '700 23px/1.1 "Bricolage Grotesque",sans-serif'};letter-spacing:${lang === 'zh' ? '0' : '-.022em'}}
-  .card p{margin-top:10px;font:400 15px/1.5 ${SANS};color:#48423b}
-  .card.mark p{color:#3a342c}
-  .card .btn{position:absolute;display:block;border-radius:999px;background:#16130f;color:#ffffff;text-align:center;font:600 15px/40px ${SANS}}
-  .pet{position:absolute;display:block}
-  .pet.px{image-rendering:pixelated}
-  .shadow{border-radius:50%;background:rgba(22,19,15,.5)}`;
-}
-
-/**
- * 社交预览：转发链接的人多半没听说过 Pawge，所以左边用官网首屏的标语和那句说明，最下面写官网地址，不写安装命令。
- * 官网的说法改了（apps/site/src/pages/[lang]/index.astro），这里跟着改、重跑
- */
-const COPY = {
-  en: {
-    head: 'Keep a <span class="hl">pet</span><br>in your browser.',
-    size: 72,
-    sub: 'Pawge is a browser extension that puts a small pet on the page you’re reading.',
-    card: ['Enjoyed this?', 'Save it and pick up right here next time.', 'Save'],
-    nook: ['Reading nook', 'A window, a cup of tea, a book.'],
-  },
-  zh: {
-    head: '在网页上<br>养只<span class="hl">宠物。</span>',
-    size: 106,
-    sub: 'Pawge 是个浏览器扩展（插件），装好以后，<br>你上网的时候就可以叫一只小宠物来陪你。',
-    card: ['喜欢这篇？', '收藏起来，下次从这里接着读。', '收藏'],
-    nook: ['阅读角', '窗边，一杯茶，一本书。'],
-  },
-};
-const SITE = 'muquew.github.io/pawge';
-
-/** 右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413。左缘离文字栏约 110px，右边留 56px（含 8px 投影） */
-const WIN = { w: 600, x: 616, y: 146 };
-const WIN_H = 44 + 413;
-/**
- * 窗口里那页的版面（相对地址栏下沿，CSS 像素，全是整数：变色龙按整像素贴上去，1 倍、2 倍像素比下都不糊）。
- * a = “喜欢这篇”卡片，save = 它的按钮（相对卡片），nook = 黄色阅读角（变色龙站在它上沿，左右位置由舌头的台阶定）。
- */
-const PAGE = {
-  a: { x: 40, y: 32, w: 520, h: 156 },
-  save: { x: 24, y: 96, w: 88, h: 40 },
-  nook: { x: 40, y: 300, w: 520, h: 90 },
-};
-
-/** @typedef {{ png: string, width: number, height: number }} Portrait */
-/** @typedef {Portrait & { left: number, top: number }} Placed */
-/** @typedef {Portrait & { feet: { cx: number, w: number, gap: number } }} Standing */
-
-/**
- * 社交预览（1280 × 640 的版面）：左边字标、标语、一句话、官网地址；右边一扇浏览器窗口，一页文章的两张卡片，
- * 变色龙站在黄色阅读角上朝“收藏”按钮吐舌；书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
- * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Lang} lang
- */
-function socialCard(P, lang) {
-  const t = COPY[lang];
-  // 书签精灵：2 倍像素、裁到脚底，脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
-  const pw = P.bookmark.width / 2;
-  const ph = P.bookmark.height / 2;
-  const subTop = lang === 'zh' ? 438 : 404;
-  const box = (/** @type {{ x: number, y: number, w: number, h: number }} */ r) => `left:${String(r.x)}px;top:${String(r.y)}px;width:${String(r.w)}px;height:${String(r.h)}px`;
-  const c = P.chameleon;
-  const bx = Math.round(WIN.x + WIN.w * 0.74 - pw / 2);
-  // 接触阴影：扁平、单色、硬边的一枚小椭圆，宽约等于两脚外沿，压在窗口上沿那条线上：上半落在背景上，下半落在地址栏上
-  const srx = Math.round(Math.max(12, (P.bookmark.feet.w / 2) * 0.55));
-  const sry = 4;
-  return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
-  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 196}px;font-size:${String(t.size)}px">${t.head}</div>
-  <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
-  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px">${SITE}</div>
-  <div class="win" style="left:${String(WIN.x)}px;top:${String(WIN.y)}px;width:${String(WIN.w)}px;height:${String(WIN_H)}px">
-    <div class="bar"><i></i><i></i><i></i><span class="url">your-site.com/notes/the-life-of-a-page</span></div>
-    <div class="page">
-      <div class="card" style="${box(PAGE.a)}"><h3>${t.card[0]}</h3><p>${t.card[1]}</p><span class="btn" style="${box(PAGE.save)}">${t.card[2]}</span></div>
-      <div class="card mark" style="${box(PAGE.nook)}"><h3>${t.nook[0]}</h3><p>${t.nook[1]}</p></div>
-    </div>
-  </div>
-  <img class="pet px" src="${c.png}" style="left:${String(WIN.x + c.left)}px;top:${String(WIN.y + 44 + c.top)}px;width:${String(c.width)}px;height:${String(c.height)}px" alt="">
-  <div class="abs shadow" style="left:${String(bx + P.bookmark.feet.cx / 2 - srx)}px;top:${String(WIN.y - 0.75 - sry)}px;width:${String(srx * 2)}px;height:${String(sry * 2)}px"></div>
-  <img class="pet" src="${P.bookmark.png}" style="left:${String(bx)}px;top:${String(WIN.y - 1.5 - ph + P.bookmark.feet.gap / 2)}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
+  .abs{position:absolute}`;
 }
 
 const ARCH_H = 626;
@@ -231,69 +132,6 @@ const port = typeof addr === 'object' && addr ? addr.port : 0;
 const SANS_ZH_FACE = SANS_ZH ? `@font-face{font-family:"PingFang SC";font-weight:100 900;font-display:block;src:url(http://127.0.0.1:${String(port)}/__sanszh) format("truetype")}` : '';
 const browser = await chromium.launch();
 try {
-  /** @param {string} query */
-  const portrait = async (query) => {
-    const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${String(port)}/portrait.html?${query}`);
-    const out = /** @type {Portrait & { mouth?: { x: number, y: number } }} */ (await page.evaluate(() => globalThis.window.__pawgePortrait));
-    await page.close();
-    return out;
-  };
-  // 书签精灵立绘：真实躯体后端，挥手、侧身朝左（朝着标语），2 倍像素、不留白（脚底就是图片下沿）
-  const standing = await portrait('subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2');
-  // 脚在哪：图片最下面 6 行里不透明像素的左右范围（图片像素），接触阴影按它对齐
-  const feetPage = await browser.newPage();
-  const feet = await feetPage.evaluate(async (src) => {
-    const img = new globalThis.Image();
-    img.src = src;
-    await img.decode();
-    const cv = globalThis.document.createElement('canvas');
-    cv.width = img.width;
-    cv.height = img.height;
-    const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
-    g.drawImage(img, 0, 0);
-    // 最下面一行不透明像素才是脚底（图片下沿可能还有几行描边的半透明边）
-    let bottom = img.height - 1;
-    const all = g.getImageData(0, 0, img.width, img.height).data;
-    const opaqueRow = (/** @type {number} */ y) => {
-      for (let x = 0; x < img.width; x++) if (all[(y * img.width + x) * 4 + 3] >= 128) return true;
-      return false;
-    };
-    while (bottom > 0 && !opaqueRow(bottom)) bottom--;
-    const rows = 6;
-    const d = g.getImageData(0, bottom + 1 - rows, img.width, rows).data;
-    let x0 = img.width;
-    let x1 = 0;
-    for (let i = 3; i < d.length; i += 4) {
-      if (d[i] < 128) continue;
-      const x = ((i - 3) / 4) % img.width;
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-    }
-    return { cx: (x0 + x1) / 2, w: x1 - x0, gap: img.height - 1 - bottom };
-  }, standing.png);
-  await feetPage.close();
-  const bookmark = { ...standing, feet };
-  // 变色龙：原生像素画按 3 倍整数放大（站高 96，1 个美术像素 = 3 CSS px），弹射那一帧，朝左。先不带舌头量出嘴在哪，
-  // 让脚踩在阅读角的上沿；再按嘴到“收藏”按钮中心的距离和坡度画出舌头，按嘴的位置对齐贴回去
-  const CHAM = 'subject=chameleon&backend=pixel&size=96&pose=x-tongueShot&t=0.36&turn=0.5&facing=-1&expression=happy&pad=0&dpr=1';
-  const body = await portrait(CHAM);
-  if (!body.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
-  // 舌尖黏在按钮右端，不挡按钮上的字
-  const aim = { x: PAGE.a.x + PAGE.save.x + PAGE.save.w - 13, y: PAGE.a.y + PAGE.save.y + PAGE.save.h / 2 };
-  // 舌头画成规整的 2:1 像素台阶（横走两格、上抬一格）：按嘴到按钮的高差定格数，再把变色龙左右挪到正好的距离上
-  const CELL = 3; // 舌头一格 = 美术像素 2 × 缩放 1.5（站高 96 / 角色 64）
-  const mouthY = PAGE.nook.y - 1 - body.height + body.mouth.y;
-  const up = Math.round((mouthY - aim.y) / CELL);
-  const reach = 2 * up * CELL;
-  const petRight = aim.x + reach - body.mouth.x + body.width;
-  if (petRight > PAGE.nook.x + PAGE.nook.w - 12) throw new Error(`变色龙会站出阅读角：petRight=${String(petRight)}`);
-  const mouth = { x: aim.x + reach, y: mouthY };
-  const shot = await portrait(`${CHAM}&tongue=${String(reach)}&rise=0.5`);
-  if (!shot.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
-  /** @type {Placed} */
-  const chameleon = { ...shot, left: Math.round(mouth.x - shot.mouth.x), top: Math.round(mouth.y - shot.mouth.y) };
-  const P = { bookmark, chameleon };
   /** 输出文件、版面宽高（CSS 像素）、像素比、内容、主题、语言 */
   const jobs = /** @type {Array<[string, number, number, number, string, Theme, Lang]>} */ ([]);
   for (const lang of /** @type {Lang[]} */ (['en', 'zh'])) {
@@ -301,11 +139,10 @@ try {
     for (const theme of /** @type {Theme[]} */ (['light', 'dark'])) {
       jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
     }
-    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, socialCard(P, lang), 'light', lang]);
   }
   for (const [out, w, h, dpr, body, theme, lang] of jobs) {
     const shot = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
-    await shot.setContent(`<!doctype html><html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><style>${SANS_ZH_FACE}:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme, lang)}</style><body>${body}</body></html>`);
+    await shot.setContent(`<!doctype html><html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><style>${SANS_ZH_FACE}:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme)}</style><body>${body}</body></html>`);
     await shot.evaluate(() => globalThis.document.fonts.ready);
     await shot.screenshot({ path: join(REPO, out) });
     await shot.close();

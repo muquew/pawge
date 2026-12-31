@@ -45,6 +45,8 @@ try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{out}/%05d.png", "-c:v", "libx264", "-crf", "17", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", spec["mp4"]], check=True)
         print(f"{os.path.basename(spec['mp4'])}  {len(frames) / FPS:.1f} s  {os.path.getsize(spec['mp4']) // 1024} KB")
     if spec.get("still"):
-        picture(spec["still"]["src"]).save(spec["still"]["out"], quality=90, method=6)
+        out_still = spec["still"]["out"]
+        picture(spec["still"]["src"]).save(out_still, **({"optimize": True} if out_still.endswith(".png") else {"quality": 90, "method": 6}))
+        print(f"{os.path.basename(out_still)}  {os.path.getsize(out_still) // 1024} KB")
 finally:
     shutil.rmtree(out)

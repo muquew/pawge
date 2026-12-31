@@ -4,7 +4,7 @@ import { borderRadius, hasVisualBox, isRendered, parentAcrossShadow } from './cl
 import { colorDistance, over, parseColor, type RGBA } from './color.js';
 import { COLOR, gradientOf, splitTop, type Spot } from './gradient.js';
 import { nativeModals } from './modal.js';
-import { arcInset, cornerInset } from './model.js';
+import { arcInset, between, cornerInset, placed, type TopLine } from './model.js';
 
 /**
  * 台面的边看不看得见。任何网站都有大量“有盒子、没有边”的元素：底色和周围一样的卡片和整段版块、`box-shadow` 全透明、
@@ -45,6 +45,8 @@ const MAX_CROSSING = 6;
 /** 取点离边多远：外面贴着一点取（上面那块的下边线紧挨着它，也是一道看得见的边），里面在边线以内取 */
 const OUTSIDE_GAP_PX = 1;
 const INSIDE_GAP_PX = 1.5;
+/** 歪着的边：浏览器按整像素答，边又是斜着穿过去的，退远一点 */
+const LEAN_GAP_PX = 2;
 /** 侧边：在这几个高度上取点，多数看得见才算墙 */
 const SIDE_PROBES = [0.25, 0.5, 0.75] as const;
 /** 淡得只剩这么多的图片看不出边 */
@@ -354,8 +356,10 @@ const COATED = 'button, a, summary, label, [role="button"], [role="link"], [role
 /** 伪元素四边离控件的框不到这么远（px）就算铺满；往下、往两侧多伸出去一些也算（底下露出一截厚度的按钮） */
 const COAT_WITHIN_PX = 4;
 const COAT_BEYOND_PX = 16;
+/** 平行四边形的底色，上边最多往旁边错开这么多 */
+const COAT_SKEW_PX = 12;
 /** 淡得只剩这么点的多半是鼠标移上去才变实的那一层 */
-const COAT_OPACITY = 0.9;
+export const COAT_OPACITY = 0.9;
 
 /** 占到窗口这么大（宽、高各自的比例）就是铺满窗口的一层：弹窗的暗幕、全屏的菜单 */
 const SPANS_WINDOW = 0.85;
@@ -364,9 +368,9 @@ const CURTAIN_OPACITY = 0.75;
 /** 毛玻璃把后面糊到这个份上（px）就认不出边了，它自己多淡都一样 */
 const FROST_PX = 3;
 
-const px = (v: string): number => Number.parseFloat(v) || 0;
+export const px = (v: string): number => Number.parseFloat(v) || 0;
 /** translate、rotate、scale 这三个单独的属性没写；旧内核不认识它们，读出来是空的 */
-const unset = (v: string | undefined): boolean => v === undefined || v === '' || v === 'none';
+export const unset = (v: string | undefined): boolean => v === undefined || v === '' || v === 'none';
 
 /** 伪元素连内边距、边框多宽多高 */
 export function pseudoSize(s: Style): { readonly w: number; readonly h: number } {
@@ -389,8 +393,14 @@ function frosted(style: Style): boolean {
   return Number(/\bblur\(([\d.]+)px\)/.exec(filter)?.[1] ?? 0) >= FROST_PX;
 }
 
+/** 铺着一整块实色（没有图，也不是渐变） */
+export function solidGround(style: Style): boolean {
+  const g = groundOf(style);
+  return !g.picture && !g.layers.some((l) => typeof l === 'function') && groundAt(g, null)[3] >= 200;
+}
+
 /** 垫到外面哪一层实底的后面去了：画了也看不见 */
-function buried(el: Element, style: Style, styleOf: (e: Element) => Style): boolean {
+export function buried(el: Element, style: Style, styleOf: (e: Element) => Style): boolean {
   if (stacks(el, style, styleOf)) return false;
   for (let cur = parentAcrossShadow(el); cur && cur !== el.ownerDocument.body; cur = parentAcrossShadow(cur)) {
     const s = styleOf(cur);
@@ -417,6 +427,9 @@ export function coatOf(el: Element, style: Style, styleOf: (e: Element) => Style
     // 位置从控件的内边距算起；缩放、挪动按中心算
     const { w, h } = pseudoSize(s);
     const m = /^matrix\(([^)]*)\)$/.exec(s.transform)?.[1]?.split(',').map(Number) ?? [1, 0, 0, 1, 0, 0];
+    // 上边歪着的一块：看得见的上沿不是控件的上边，照标签认（lean.ts labelTop）。只往旁边斜的（平行四边形的按钮）上边还是平的，
+    // 斜得太多、上边整个错到旁边去的也照标签认
+    if (Math.abs(m[1] ?? 0) > 1e-3 || Math.abs((m[2] ?? 0) * px(s.transformOrigin.split(' ')[1] ?? '')) > COAT_SKEW_PX) continue;
     const [kx, ky] = (unset(s.scale) ? '1' : s.scale).split(' ').map(Number);
     const [w1, h1] = [w * Math.abs(m[0] ?? 1) * (kx ?? 1), h * Math.abs(m[3] ?? 1) * (ky ?? kx ?? 1)];
     const [tx = '0', ty = '0'] = unset(s.translate) ? [] : s.translate.split(' ');
@@ -438,7 +451,7 @@ interface MaskLayer {
 }
 
 /** 旧一点的 Safari 只认带前缀的，不带前缀的读出来是空的 */
-function maskOf(style: Style): string {
+export function maskOf(style: Style): string {
   const m = style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image');
   return m === '' || /^none(?:,\s*none)*$/.test(m) ? '' : m;
 }
@@ -538,7 +551,7 @@ function shapeColor(style: Style): RGBA | null {
 }
 
 /** 图片、视频按比例缩进框里（object-fit: contain 等）时真正画到的范围。视频自己铺了底、还停在封面上的（封面多大读不到）按整个框 */
-function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } {
+function paintedBox(el: Element, style: Style, r: Omit<DOMRect, 'x' | 'y' | 'toJSON'>): { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } {
   const tag = el.tagName.toUpperCase();
   const img = el as Partial<Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>>;
   const video = tag === 'VIDEO' && (parseColor(style.backgroundColor)?.[3] ?? 0) < 128 ? (el as HTMLVideoElement) : null;
@@ -556,6 +569,12 @@ function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: numbe
 /** 另一个页面，里面有什么从外面读不到 */
 export const EMBEDS: ReadonlySet<string> = new Set(['IFRAME', 'OBJECT', 'EMBED']);
 
+/** 这一点上最靠前的元素，宠物自己的那一层不算（菜单开着、宠物站在 iframe 前面时，它在最上面） */
+export function topmostAt(doc: Document, x: number, y: number): Element | null {
+  const el = doc.elementFromPoint(x, y);
+  return el?.localName === STAGE_HOST_TAG ? doc.elementsFromPoint(x, y).find((e) => e.localName !== STAGE_HOST_TAG) ?? null : el;
+}
+
 /** 浏览器自己画的控件：进度条、刻度条、带控制条的音频，样式里看不出框，但一直看得见 */
 export function selfDrawn(el: Element): boolean {
   return /^(?:PROGRESS|METER)$/.test(el.tagName) || (el.tagName === 'AUDIO' && (el as HTMLAudioElement).controls);
@@ -564,6 +583,12 @@ export function selfDrawn(el: Element): boolean {
 /** 视频这会儿画着东西：有封面、有控制条，或者已经载到能显示的一帧；都没有的是透明的一块空白 */
 function videoShows(el: HTMLVideoElement): boolean {
   return el.hasAttribute('poster') || el.controls || el.readyState >= 2;
+}
+
+/** 没画框的图、视频，这会儿看不出上沿：四周透明的插图、还没载好的 */
+function blank(el: Element, style: Style): boolean {
+  const tag = el.tagName.toUpperCase();
+  return (tag === 'IMG' && !fullyPainted(el, style)) || (tag === 'VIDEO' && !videoShows(el as HTMLVideoElement));
 }
 
 const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
@@ -639,6 +664,17 @@ interface Look {
   readonly borders: ReadonlyArray<{ readonly side: Side; readonly width: number; readonly color: RGBA }>;
 }
 
+/** 一条歪着的上沿：在 x 处它的上边在哪儿 */
+interface Lean {
+  readonly el: Element;
+  readonly left: number;
+  readonly right: number;
+  readonly height: number;
+  readonly yAt: (x: number) => number;
+  /** 画在伪元素上、又不接鼠标的：伸出字框外面的那一截浏览器报不出来 */
+  readonly ghost: boolean;
+}
+
 interface ProbePoint {
   readonly side: Side;
   readonly out: { readonly x: number; readonly y: number };
@@ -668,6 +704,8 @@ export class EdgeProbe {
   readonly #faces = new Map<Element, Style>();
   readonly #inert = new Map<Element, boolean>();
   #modals: readonly Element[] | null = null;
+  /** 正在核对的那条歪着的上沿：在 x 处它的上边在哪儿 */
+  #lean: Lean | null = null;
   /** 正在核对的那个元素四边的投影 */
   #shadows: { el: Element | null } & Partial<Record<Side, ReturnType<typeof shadowAt>>> = { el: null };
 
@@ -757,25 +795,25 @@ export class EdgeProbe {
    * 只有访客放才站的上沿（PageSnapshot.ledges）哪几段看得见，`foot` 是页头那样的条的下沿。比台面松：
    * 颜色浅一点也认（VISIBLE_LEDGE），满幅的照片、视频不问和外面是不是一个颜色。
    * 两种只问露没露在最上面：嵌进来的页面里、浏览器自己画的进度条里画了什么读不到；钉在窗口上的（`pinned`：页头、角上的提示）
-   * 底下滚过什么颜色一直在变，扫描时已经看过它画了框，不能因为正好经过一块同色的就当它没了
+   * 底下滚过什么颜色一直在变，扫描时已经看过它画了框，不能因为正好经过一块同色的就当它没了。
+   * `line`：上沿不在元素框的上边（歪着放的、底色画在伪元素上的标签），沿着那条线取点
    */
   ledge(
     el: Element,
     clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
     vp: { readonly width: number; readonly height: number },
-    how: { readonly foot: boolean; readonly boxed: boolean; readonly pinned: boolean },
+    how: { readonly foot: boolean; readonly boxed: boolean; readonly pinned: boolean; readonly line: TopLine | null },
     crossing: readonly number[],
     progress: ProbeProgress,
     late: () => boolean,
   ): Pick<VisibleEdges, 'top' | 'lids'> | 'more' | null {
+    if (how.line) return this.#leaning(el, clip, vp, how.line, how, crossing, progress, late);
     const r = this.#rect(el);
     const style = this.#face(el);
     const [y, away] = how.foot ? [r.bottom, 1] : [r.top, -1];
     const [near, far] = [y + away * OUTSIDE_GAP_PX, y - away * INSIDE_GAP_PX];
     if (Math.min(near, far) < 0 || Math.max(near, far) >= vp.height) return null;
-    const tag = el.tagName.toUpperCase();
-    // 没画框的图、视频：四周透明的插图、还没载好的都看不出上沿
-    if (!how.boxed && ((tag === 'IMG' && !fullyPainted(el, style)) || (tag === 'VIDEO' && !videoShows(el as HTMLVideoElement)))) return NO_EDGES;
+    if (!how.boxed && blank(el, style)) return NO_EDGES;
     const painted = paintedBox(el, style, r);
     if (how.foot ? r.bottom > clip.y + clip.height + 0.5 : painted.y0 - r.top > 3) return NO_EDGES;
     const inset = arcInset(borderRadius(style, r.width, r.height));
@@ -786,12 +824,70 @@ export class EdgeProbe {
     const border = borderOf(style, how.foot ? 'Bottom' : 'Top')?.width ?? 0;
     const depth = Math.min(border + INSIDE_GAP_PX, Math.max(0.5, r.height - 0.5));
     const at = (x: number): ProbePoint => ({ side: how.foot ? 'Bottom' : 'Top', out: { x, y: near }, inside: { x, y: y - away * depth }, line: { x, y: y - away * 0.5 } });
-    const trusted = EMBEDS.has(tag) || selfDrawn(el) || (how.pinned && this.#look(el)?.picture !== true);
+    const trusted = this.#trusted(el, how.pinned);
     const test = (p: ProbePoint): Answer => (trusted ? this.#onTop(el, p.inside.x, p.inside.y) : this.#answer(el, style, p, true));
     const seen = this.#ask(test, xs.map(at), [x0 - r.left, x1 - r.left, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
     if (seen === 'more' || !this.#cut(test, xs, seen, at, r.left, progress, late)) return 'more';
     const [from, to] = [painted.x0 - r.left, painted.x1 - r.left];
     return { top: runsOf(seen, progress.cuts, from, to), lids: lidsOf(seen, xs.map((x) => x - r.left), progress.cuts, from, to) };
+  }
+
+  /** 只问它露没露在最上面，不问颜色的（见 `ledge`） */
+  #trusted(el: Element, pinned: boolean): boolean {
+    return EMBEDS.has(el.tagName.toUpperCase()) || selfDrawn(el) || (pinned && this.#look(el)?.picture !== true);
+  }
+
+  /** 沿着歪着的上沿一点一点问：每一点把它当成一个上边正好在那儿的正的框（#lean），其余和 `ledge` 一样 */
+  #leaning(
+    el: Element,
+    clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    vp: { readonly width: number; readonly height: number },
+    line: TopLine,
+    how: { readonly boxed: boolean; readonly pinned: boolean },
+    crossing: readonly number[],
+    progress: ProbeProgress,
+    late: () => boolean,
+  ): Pick<VisibleEdges, 'top' | 'lids'> | 'more' | null {
+    const r = this.#rect(el);
+    const on = placed(line, r);
+    const yAt = (x: number): number => on.y0 + ((x - on.x0) / (on.x1 - on.x0)) * (on.y1 - on.y0);
+    const style = line.layer === null ? this.#face(el) : this.#win.getComputedStyle(el, line.layer);
+    let [x0, x1] = [on.x0 - r.left, on.x1 - r.left];
+    if (!how.boxed) {
+      if (blank(el, style)) return NO_EDGES;
+      // 图片按比例缩在框里：没歪的时候空着哪儿，歪着也是
+      const { offsetWidth: width, offsetHeight: height } = el as HTMLElement;
+      const painted = paintedBox(el, style, { left: 0, right: width, top: 0, bottom: height, width, height });
+      if (painted.y0 > 3) return NO_EDGES;
+      [x0, x1] = [x0 + ((x1 - x0) * painted.x0) / width, x0 + ((x1 - x0) * painted.x1) / width];
+    }
+    const border = borderOf(style, 'Top')?.width ?? 0;
+    const [left, right] = [Math.max(r.left + x0, clip.x, 0), Math.min(r.left + x1, clip.x + clip.width, vp.width)];
+    if (right - left < 4) return NO_EDGES;
+    // 一头伸到窗口上下边外面去的，和左右一样只问露着的那一截
+    const shown = between(on, LEAN_GAP_PX, vp.height - LEAN_GAP_PX - border);
+    const [from, to] = [Math.max(left, shown[0]), Math.min(right, shown[1])];
+    if (to - from < 4) return null;
+    const { xs } = rowOf(from, to, crossing);
+    const at = (x: number): ProbePoint => ({ side: 'Top', out: { x, y: yAt(x) - LEAN_GAP_PX }, inside: { x, y: yAt(x) + border + LEAN_GAP_PX }, line: { x, y: yAt(x) + 0.5 } });
+    // 问它的时候照伪元素那一层的样式、那条线算；问完换回来，别的元素还要照它平常的样子看
+    const known = [this.#faces.get(el), this.#looks.get(el)] as const;
+    this.#faces.set(el, style);
+    this.#looks.delete(el);
+    this.#lean = { el, left: r.left + x0, right: r.left + x1, height: r.height, yAt, ghost: line.layer !== null && style.pointerEvents === 'none' };
+    try {
+      const trusted = this.#trusted(el, how.pinned);
+      const test = (p: ProbePoint): Answer => (trusted ? this.#onTop(el, p.inside.x, p.inside.y) : this.#answer(el, style, p, true));
+      const seen = this.#ask(test, xs.map(at), [x0, x1, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
+      if (seen === 'more' || !this.#cut(test, xs, seen, at, r.left, progress, late)) return 'more';
+      return { top: runsOf(seen, progress.cuts, x0, x1), lids: lidsOf(seen, xs.map((x) => x - r.left), progress.cuts, x0, x1) };
+    } finally {
+      this.#lean = null;
+      if (known[0]) this.#faces.set(el, known[0]);
+      else this.#faces.delete(el);
+      if (known[1] !== undefined) this.#looks.set(el, known[1]);
+      else this.#looks.delete(el);
+    }
   }
 
   /** 这一点上露在最外面的是它吗：盖在上面的只有透明的、淡淡的（整张卡片的链接、播放器的浮层）就算 */
@@ -1015,8 +1111,9 @@ export class EdgeProbe {
     walk(this.#win.document);
     if (el && !out.includes(el)) {
       const chain: Element[] = [];
-      for (let cur: Element | null = el; cur && !out.includes(cur) && this.#unhit(cur); cur = cur.parentElement) {
-        const r = this.#rect(cur);
+      const lean = this.#lean?.ghost === true ? this.#lean : null;
+      for (let cur: Element | null = el; cur && !out.includes(cur) && (cur === lean?.el || this.#unhit(cur)); cur = cur.parentElement) {
+        const r = cur === lean?.el ? this.#leanBox(lean, x) : this.#rect(cur);
         if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) chain.push(cur);
       }
       const at = out.findIndex((e) => within(el, e));
@@ -1050,7 +1147,7 @@ export class EdgeProbe {
     for (let i = els.length - 1; i >= 0; i--) {
       const e = els[i];
       if (!e) continue;
-      const r = this.#rect(e);
+      const r = this.#lean?.el === e ? this.#leanBox(this.#lean, x) : this.#rect(e);
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
       const look = this.#look(e);
       if (!look) continue;
@@ -1069,6 +1166,11 @@ export class EdgeProbe {
       }
     }
     return { color, picture };
+  }
+
+  #leanBox({ left, right, height, yAt }: Lean, x: number): Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'> {
+    const top = yAt(x);
+    return { left, right, top, bottom: top + height, width: right - left, height };
   }
 
   #shadow(el: Element, style: Style, side: Side): ReturnType<typeof shadowAt> {

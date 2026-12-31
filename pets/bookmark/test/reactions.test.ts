@@ -4,7 +4,7 @@ import { LABEL_SEAL_LANDING, labelSealWidth } from '@pawge/kit-skills';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createBookmarkSkills, TRIGGERED } from '../src/index.js';
-import { sealSpot } from '../src/skills.js';
+import { sealSpot, sheetOf } from '../src/skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -331,6 +331,29 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     const wide = sealSpot(row, [version, { x: 178, y: 540, width: 100, height: 14 }], 'READ');
     expect(wide.at.x - wide.radius).toBeGreaterThan(278);
     expect(sealSpot(row, [version, { x: 178, y: 540, width: 190, height: 14 }], 'READ').onWords).toBe(true);
+  });
+
+  it.each([5, 3, -3, -5])('歪着放的卡片（%i 度）：章盖在卡片上，不盖到外框的角上空着的地方去', (deg) => {
+    const [w, h, a] = [420, 430, (deg * Math.PI) / 180];
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    // 四个角绕着中心转过以后在哪儿；外框是它们外面那个正的方框
+    const turned = (x: number, y: number): readonly [number, number] => [600 + (x - w / 2) * cos - (y - h / 2) * sin, 400 + (x - w / 2) * sin + (y - h / 2) * cos];
+    const [tl, tr, bl, br] = [turned(0, 0), turned(w, 0), turned(0, h), turned(w, h)];
+    const [x, y] = [Math.min(tl[0], bl[0]), Math.min(tl[1], tr[1])];
+    const rect = { x, y, width: Math.max(tr[0], br[0]) - x, height: Math.max(bl[1], br[1]) - y };
+    const note = platform('note', rect);
+    const topLine = { x0: tl[0], y0: tl[1], x1: tr[0], y1: tr[1] };
+    const on = sheetOf(createSnapshot({ platforms: [note], ledges: [{ ...note, topLine }] }), note);
+    const row = { x: x + 40, y: rect.y + rect.height - 60, width: rect.width - 90, height: 40 };
+    for (const lines of [[], [row]]) {
+      const { at, radius } = sealSpot(on, lines, 'READ');
+      // 转回去看：在卡片里面离右边、下边多远
+      const [dx, dy] = [at.x - 600, at.y - 400];
+      expect(w / 2 - (dx * cos + dy * sin), `右边 ${String(lines.length)}`).toBeGreaterThan(radius * 0.8);
+      expect(h / 2 - (dy * cos - dx * sin), `下边 ${String(lines.length)}`).toBeGreaterThan(radius * 0.8);
+    }
+    // 平着放的照旧用整个外框
+    expect(sheetOf(createSnapshot({ platforms: [note] }), note)).toEqual(rect);
   });
 
   it('拿不到逐行外框时照旧盖在框的右下角', () => {

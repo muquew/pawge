@@ -106,6 +106,19 @@ describe('Bed：睡着的身子跟着床走', () => {
     for (const top of [280, 190, 100]) bed.follow(inner(top), 1 / 60, VIEW, 36);
     expect([bed.y, bed.id]).toEqual([200, id('a')]);
   });
+
+  it('睡在内层滚动区里：卡片滚到贴着区的上边、量不到了，不错认成睡在装着它的那个区上', () => {
+    const pane = platform('m', { x: 200, y: 100, width: 700, height: 600 });
+    const inner = (top: number, shown = true): PageSnapshot => createSnapshot({
+      platforms: [ground, pane, ...(shown ? [platform('a', { x: 300, y: 300 - top, width: 400, height: 120 }, { scrollParentId: id('m') })] : [])],
+      walls: [], scrollContainers: [{ id: id('m'), parentId: null, clipRect: pane.rect, scrollLeft: 0, scrollTop: top }],
+    });
+    const bed = new Bed(inner(0), id('a'), 500, 300);
+    bed.follow(inner(197, false), 1 / 60, VIEW, 36);
+    expect([bed.id, bed.y]).toEqual([id('a'), 103]);
+    bed.follow(inner(0), 1 / 60, VIEW, 36);
+    expect([bed.id, bed.y]).toEqual([id('a'), 300]);
+  });
 });
 
 function loco(extra: Partial<Parameters<typeof createMotionLocomotion>[0]> = {}): MotionLocomotion {

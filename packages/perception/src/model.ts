@@ -1,6 +1,7 @@
 import type { EntityId, PageSnapshot, PlatformMaterial, PlatformSemantic, Rect2D } from '@pawge/contracts';
-import { MIN_SEGMENT_PX, WIDGET_CORNER_PX } from './constants.js';
+import { LEAN_STEPS_MAX, LEAN_STEP_PX, MIN_SEGMENT_PX, WIDGET_CORNER_PX } from './constants.js';
 import type { EdgeRuns, Lid, ProbeProgress, VisibleEdges } from './edges.js';
+import type { Turn } from './lean.js';
 
 type AvoidReason = PageSnapshot['avoidZones'][number]['reason'];
 type DomCaps = PageSnapshot['platforms'][number]['domCapabilities'];
@@ -105,6 +106,30 @@ export function visibleSegments(segs: ReadonlyArray<readonly [number, number]>, 
   return out;
 }
 
+/**
+ * 看得见的上沿不是元素框的上边：歪着放的卡片、贴纸（元素框是它外面那个正的方框），底色画在伪元素上、比框矮一截或者歪着的标签。
+ * 从左上角到右上角一条线，相对元素框左上角
+ */
+export interface TopLine {
+  /** 量的时候元素框多大 */
+  readonly width: number;
+  readonly height: number;
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  /** 框画在哪一层伪元素上；null 是元素自己 */
+  readonly layer: '::before' | '::after' | null;
+}
+
+/** 核对边的时候，那条上沿从哪儿到哪儿（相对元素框左边） */
+export type Extent = readonly [x0: number, x1: number];
+
+/** 核对过的边，和核对时元素框多宽 */
+export interface KnownEdges extends VisibleEdges {
+  readonly width: number;
+}
+
 /** 只有访客放才站的上沿长什么样（扫描时认出来的） */
 export interface LedgeLook {
   readonly semantic: PlatformSemantic;
@@ -114,6 +139,8 @@ export interface LedgeLook {
   readonly borderRadius: number;
   /** 自己画了框（底色、描边、投影）；没画的是图片、视频、嵌进来的页面，要看它这会儿画没画出东西来 */
   readonly boxed: boolean;
+  /** 上沿不在元素框的上边时，它在哪儿 */
+  readonly line: TopLine | null;
 }
 
 /**
@@ -123,13 +150,15 @@ export interface LedgeLook {
 export interface Ledge extends LedgeLook {
   /** 上沿哪几段看得见；null 表示还没核对过 */
   edges: EdgeRuns | null;
+  /** 核对的时候上沿从哪儿到哪儿：歪着的转正、转正的又歪回来，两头都挪了，看得见的那几段跟着一起挪（stretched） */
+  extent: Extent;
   /** 先前看得见、这会儿让别的东西盖住了的几截 */
   lids: ReadonlyArray<Lid>;
   stale: boolean;
   /** 上一次核对的时刻，0 是一次都没轮到 */
   at: number;
   readonly progress: ProbeProgress;
-  readonly seenPass: number;
+  seenPass: number;
 }
 
 export interface OccluderInfo {
@@ -151,8 +180,10 @@ export interface Scroller {
   inset: { l: number; t: number; w: number; h: number };
   scrollLeft: number;
   scrollTop: number;
-  /** 里面的 1px 在屏幕上是多少（外面有缩放时不是 1）：滚动距离、内容区尺寸是缩放前的数，位置是缩放后的 */
-  scale: number;
+  /** 里面的 1px 在屏幕上往哪边走多远（放大、歪着放）：滚动距离、内容区尺寸是变换前的数，位置是变换后的 */
+  turn: Turn;
+  /** 外框多大时算出来的 */
+  turnFor: { readonly width: number; readonly height: number };
   /** 与全部祖先求交后的可见裁剪框 */
   clip: Rect2D;
   /** 真正可滚动（overflow auto/scroll），只裁剪的容器不监听滚动 */
@@ -195,7 +226,7 @@ export interface Entity {
   /** 只让开底角上的一块，不是整个框（看不见里面的透明大框）：哪一边的角 */
   avoidCorner: 'left' | 'right' | null;
   /** 上沿和两侧哪些看得见（进了画面才核对得出，见 edges.ts）；null 表示还没核对过 */
-  edges: VisibleEdges | null;
+  edges: KnownEdges | null;
   /** 核对之后它或它周围变过，要再核对；上一次的结果在那之前照用 */
   edgesStale: boolean;
   /** 上一次核对完的时刻 */
@@ -231,10 +262,75 @@ export function clipOf(s: Scroller | null): Rect2D {
   return s ? s.clip : INFINITE_CLIP;
 }
 
+/** 里面滚过这么多，东西在屏幕上挪了多少：歪着的滚动区里是斜着走的 */
+export function travelled({ turn: [a, b, c, d] }: Scroller, x: number, y: number): { readonly x: number; readonly y: number } {
+  return { x: a * x + c * y, y: b * x + d * y };
+}
+
 export function recomputeClip(s: Scroller): void {
   const own: Rect2D = { x: s.layout.x + s.inset.l, y: s.layout.y + s.inset.t, width: s.inset.w, height: s.inset.h };
   s.clip = intersect(clipOf(s.parent), own);
   for (const c of s.children) recomputeClip(c);
+}
+
+/** 上沿这会儿从哪儿到哪儿（相对元素框左边） */
+export function extentOf(line: TopLine | null, box: { readonly width: number }): Extent {
+  const k = line === null ? 0 : box.width / line.width;
+  return line === null ? [0, box.width] : [line.x0 * k, line.x1 * k];
+}
+
+/** 核对时上沿从 `was[0]` 到 `was[1]`，这会儿从 `now[0]` 到 `now[1]`：原来在 x 的那一点这会儿在哪儿 */
+export function stretched(was: Extent, now: Extent): (x: number) => number {
+  const k = was[1] > was[0] ? (now[1] - now[0]) / (was[1] - was[0]) : 1;
+  return (x) => now[0] + (x - was[0]) * k;
+}
+
+/** 窗口里从左到右的一条线 */
+interface Placed {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** 那条线这会儿在窗口里的哪儿 */
+export function placed(line: TopLine, box: Rect2D): Placed {
+  const [kx, ky] = [box.width / line.width, box.height / line.height];
+  return { x0: box.x + line.x0 * kx, y0: box.y + line.y0 * ky, x1: box.x + line.x1 * kx, y1: box.y + line.y1 * ky };
+}
+
+/** 那条线的高低落在 `top` 和 `bottom` 之间的一截，从左到右；没有的话右边不比左边大 */
+export function between({ x0, y0, x1, y1 }: Placed, top: number, bottom: number): readonly [number, number] {
+  if (y0 === y1) return [x0, y0 > top && y0 < bottom ? x1 : x0];
+  const [a, b] = [top, bottom].map((y) => x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)) as [number, number];
+  return [Math.max(x0, Math.min(a, b)), Math.min(x1, Math.max(a, b))];
+}
+
+/** 歪着的上沿从左到右分成几截，每一截里高低差不了一两像素：和别的东西比谁高谁低、问页头盖没盖住，一截一截地问 */
+export function stepsOf(line: TopLine, box: Rect2D): Rect2D[] {
+  const { x0, y0, x1, y1 } = placed(line, box);
+  const n = Math.max(1, Math.min(LEAN_STEPS_MAX, Math.ceil(Math.abs(y1 - y0) / LEAN_STEP_PX)));
+  const at = (i: number): number => x0 + ((x1 - x0) * i) / n;
+  return Array.from({ length: n }, (_, i) => {
+    const y = y0 + ((y1 - y0) * (i + 0.5)) / n;
+    return { x: at(i), y, width: at(i + 1) - at(i), height: Math.max(1, box.y + box.height - y) };
+  });
+}
+
+/** 一截一截接起来：前后挨着的合成一段，太窄的不要 */
+export function joined(segs: ReadonlyArray<readonly [number, number]>): Array<readonly [number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const [a, b] of segs) {
+    const last = out.at(-1);
+    if (last && a <= last[1] + 0.5) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out.filter(([a, b]) => b - a >= MIN_SEGMENT_PX);
+}
+
+/** 歪着的那一样，正着量的框的上边只有最高的一头碰得到：离真的上沿不到 `within` 的那一截，从 x0 到 x1 */
+export function levelPart(line: TopLine, box: Rect2D, within: number): readonly [number, number] {
+  return between(placed(line, box), -Infinity, box.y + within);
 }
 
 /** 元素已经离开页面，记录还没来得及清 */

@@ -1,5 +1,5 @@
 import type { EntityId, PageSnapshot, Rect2D } from '@pawge/contracts';
-import { findPlatform, type Platform } from './surfaces.js';
+import { findPlatform, levelAt, topAt, type Platform } from './surfaces.js';
 
 /** 台面的横向范围；left 是它所在的一层层滚动区这会儿一共往右滚了多少 */
 export interface Span {
@@ -105,8 +105,7 @@ export class Bed {
   /** 上一帧快照里有没有它 */
   #present = true;
 
-  constructor(page: PageSnapshot, id: EntityId | null, x: number, y: number) {
-    const p = findPlatform(page, id);
+  constructor(page: PageSnapshot, id: EntityId | null, x: number, y: number, p: Platform | null = findPlatform(page, id)) {
     this.id = id;
     this.x = x;
     this.y = y;
@@ -179,7 +178,7 @@ export class Bed {
       const clip = clipOf(page, p);
       this.x = carryX(this.#home.x, this.#home.span, p, page, inset);
       // 顶边让滚动区切掉了：量到的是框的边，床其实已经滚到框外面去了，按滚过的距离算
-      this.y = clip !== null && p.rect.y <= clip.y + CLIPPED_PX && y < clip.y ? y : p.rect.y;
+      this.y = clip !== null && p.rect.y <= clip.y + CLIPPED_PX && y < clip.y ? y : topAt(p, this.x);
       this.#span = spanOf(page, p);
       if (p.id !== this.id || p.scrollParentId !== this.#parent) {
         this.id = p.id;
@@ -212,12 +211,12 @@ export class Bed {
     if (this.#lost >= (this.#present ? LOST_SEC : LOST_ON_RETURN_SEC)) this.gone = true;
   }
 
-  /** 同一处的另一块台面：框架把卡片重建了一遍、换了节点，人眼看着还是那张床 */
+  /** 同一处的另一块台面：框架把卡片重建了一遍、换了节点，人眼看着还是那张床。装着这张床的滚动区不算 */
   #sameSpot(page: PageSnapshot, x: number, y: number): Platform | null {
     let best: Platform | null = null;
     const off = (p: Platform): number => Math.abs(p.rect.y - y) * 50 + Math.abs(p.rect.width - this.#span.width) + Math.abs(p.rect.x - this.#span.x);
-    for (const p of page.platforms) {
-      if (p.semantic === 'edge' || p.perch === 'never' || p.framed === false || Math.abs(p.rect.y - y) > SAME_TOP_PX || x < p.rect.x || x > p.rect.x + p.rect.width) continue;
+    for (const p of [...page.platforms, ...(page.ledges ?? []).map((q) => levelAt(q, x))]) {
+      if (this.#scroll.chain.has(p.id) || p.semantic === 'edge' || p.perch === 'never' || p.framed === false || Math.abs(p.rect.y - y) > SAME_TOP_PX || x < p.rect.x || x > p.rect.x + p.rect.width) continue;
       if (!best || off(p) < off(best)) best = p;
     }
     return best;

@@ -851,6 +851,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       preemptAtPoint: (x, y) => this.#rt?.sandbox.preemptAtPoint(x, y) ?? false,
       hitTestSlots: (x, y) => this.#hitTest(x, y),
       hitTestTrail: (x, y) => this.#hitTrail(x, y),
+      drawnBoxOf: (slotId) => this.#drawnBoxOf(slotId),
       onInteraction: (slotId, event) => this.#onInteraction(slotId, event),
       onMenuRequest: (req) => this.#openMenu(req.slotId, req.x, req.y, req.via, req.held === true),
       onFrame: (frame) => this.#onFrame(frame),
@@ -882,6 +883,15 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (hit === true) return slot.id;
     }
     return null;
+  }
+
+  /** 画出来的那个方框；躲在卡片后面、只露出一截时也是整个方框，哪几点点得中由 #hitTest 说 */
+  #drawnBoxOf(slotId: string): Rect2D | null {
+    const slot = this.#slots.get(slotId);
+    const pet = slot?.live === true ? slot.pet : null;
+    if (!slot || !pet || !this.#visible || !this.#primary || this.#appHidden()) return null;
+    const b = this.#breaker.call(slot.id, 'getPaintBounds', () => pet.getPaintBounds());
+    return b === FAULT ? null : b;
   }
 
   /** 走动中的宠物，AIM_LAG_MS 内到过这一点的。站着不动的不算：它身边的网页，右键该出浏览器自己的菜单 */

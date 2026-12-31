@@ -3,7 +3,7 @@
  * 在 React 每秒 20 次重渲染的标题上连续施放深度抠字，同时随机点击、Ctrl+C 复制、拎起打断，可选注入帧异常。
  * 统计每次复制的完整性、框架报错与沙箱自检问题。
  */
-import type { SkillLogEntry, StudioRuntime } from './runtime.js';
+import type { FaultablePet, SkillLogEntry, StudioRuntime } from './runtime.js';
 import { CHAOS_SKILL_ID } from './studio-pet.js';
 
 export interface ChaosOptions {
@@ -78,6 +78,21 @@ function randomClick(): void {
   el.dispatchEvent(new MouseEvent('click', init));
 }
 
+/** 脚正踩在这个元素的上沿上 */
+function standsOn(pet: FaultablePet | undefined, el: Element): boolean {
+  const b = pet?.getBounds?.();
+  if (!b) return false;
+  const r = el.getBoundingClientRect();
+  const x = b.x + b.width / 2;
+  return Math.abs(b.y + b.height - r.top) < 4 && x > r.left && x < r.right;
+}
+
+/** 标题旁边空着的地方：哪边宽去哪边 */
+function besideX(el: Element): number {
+  const r = el.getBoundingClientRect();
+  return window.innerWidth - r.right > r.left ? (r.right + window.innerWidth) / 2 : r.left / 2;
+}
+
 export async function runChaos(runtime: StudioRuntime, opts: ChaosOptions): Promise<ChaosStats> {
   const stats: ChaosStats = { runs: 0, started: 0, completed: 0, aborted: 0, timeouts: 0, copies: 0, copyMismatches: 0, clicks: 0, interrupts: 0, faults: 0, frameworkErrors: [], sandboxIssues: [] };
   const onError = (e: ErrorEvent): void => {
@@ -104,7 +119,11 @@ export async function runChaos(runtime: StudioRuntime, opts: ChaosOptions): Prom
       for (let tries = 0; tries < 40 && end === null; tries++) {
         const pending = runtime.nextSkillEnd(slotId, 20_000, skillId);
         if (runtime.castSkill(slotId, skillId, el)) end = pending;
-        else await new Promise((r) => window.setTimeout(r, 100));
+        else {
+          // 宠物自己溜达到标题上站着了：脚下的东西不能拿来演（kit.target.anchored）。和访客一样，先把它拎到旁边去
+          if (standsOn(runtime.pets.get(slotId), el)) runtime.pets.get(slotId)?.dropAt(besideX(el), el.getBoundingClientRect().top - 8);
+          await new Promise((r) => window.setTimeout(r, 100));
+        }
       }
       if (end === null) {
         stats.timeouts++;

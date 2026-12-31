@@ -22,7 +22,8 @@ export function fixtureBundle(): Promise<string> {
 
 export const NONCE = 'pawge-e2e-nonce';
 export const HOST = 'http://host.pawge.test';
-export const OTHER = 'http://other.pawge.test';
+/** 换一个站点，不只是换一个子域：Chromium 按站点分进程 */
+export const OTHER = 'http://frame.elsewhere.test';
 
 /** 严格 CSP + Trusted Types（蓝图 11.4）：只放行带 nonce 的脚本与样式 */
 export const STRICT_CSP: string = `default-src 'none'; script-src 'nonce-${NONCE}'; style-src 'nonce-${NONCE}'; img-src 'self'; frame-src ${OTHER}; require-trusted-types-for 'script'; trusted-types 'none'`;
@@ -30,7 +31,13 @@ export const STRICT_CSP: string = `default-src 'none'; script-src 'nonce-${NONCE
 export interface PageOptions {
   readonly csp?: boolean;
   readonly body?: string;
+  /** 舞台的 Shadow；不写就是默认的 closed，要拿 locator 找里面的东西时用 open */
+  readonly shadow?: 'open';
 }
+
+/** 嵌在里面的网页：一个能放东西的框，框里有一件能拖的；放下了什么记在 dropped 里 */
+const FRAME = `<!doctype html><html><body style="margin:0"><div id="zone" style="height:200px;background:#cde"><i id="piece" draggable="true" style="position:absolute;left:10px;top:10px;width:50px;height:30px;background:#fa0"></i></div>
+<script>window.dropped=[];piece.addEventListener('dragstart',e=>e.dataTransfer.setData('text','piece'));zone.addEventListener('dragover',e=>e.preventDefault());zone.addEventListener('drop',e=>{e.preventDefault();dropped.push(e.dataTransfer.getData('text'))})</script></body></html>`;
 
 const DEFAULT_BODY = `
 <h1 id="title">Pawge stage e2e</h1>
@@ -42,9 +49,7 @@ const DEFAULT_BODY = `
 /** 打开夹具页：主文档与跨域 iframe 都由路由拦截返回 */
 export async function openFixture(page: Page, opts: PageOptions = {}): Promise<{ violations: () => Promise<string[]> }> {
   const code = await fixtureBundle();
-  await page.route(`${OTHER}/**`, (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><p>cross-origin frame</p></body></html>' }),
-  );
+  await page.route(`${OTHER}/**`, (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
   await page.route(`${HOST}/**`, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -57,9 +62,10 @@ document.addEventListener('securitypolicyviolation',e=>window.__violations.push(
 for (const t of ['pointerdown','mousedown','pointerup','mouseup','click','auxclick','contextmenu','touchstart'])
   document.addEventListener(t,e=>window.__host.push(t),true);
 </script></head><body>${opts.body ?? DEFAULT_BODY}
-<script nonce="${NONCE}">${code}</script></body></html>`,
+<script nonce="${NONCE}" data-shadow="${opts.shadow ?? 'closed'}">${code}</script></body></html>`,
     }),
   );
+  await page.route(`${HOST}/frame.html`, (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
   await page.goto(`${HOST}/index.html`);
   await page.waitForFunction(() => window.__pawge.frames > 2);
   return { violations: () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations) };

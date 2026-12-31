@@ -223,6 +223,382 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  describe('站在嵌进来的网页（iframe）前面：那儿按下去外面听不见，舞台替宠物垫几片接住', () => {
+    interface Box {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    }
+    const at = { x: 100, y: 80, width: 60, height: 90 };
+    const inside = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+    /** 垫着的几片合起来盖到哪儿 */
+    const pads = (s: ReturnType<typeof makeStage>): Box[] =>
+      [...s.root().querySelectorAll<HTMLElement>('.pawge-pad')].map((el) => {
+        const [ox = 0, oy = 0] = (el.parentElement?.style.transform.match(/-?[\d.]+/g) ?? []).map(Number);
+        const n = (v: string): number => Number.parseFloat(v);
+        return { x: ox + n(el.style.left), y: oy + n(el.style.top), width: n(el.style.width), height: n(el.style.height) };
+      });
+    const covered = (s: ReturnType<typeof makeStage>, x: number, y: number): boolean => pads(s).some((p) => inside(p, x, y));
+
+    /** happy-dom 不排版：框由测试给，越后面放的越靠前 */
+    const placed: Array<{ readonly el: HTMLElement; readonly box: Box }> = [];
+    const put = (tag: string, box: Box, into: ParentNode = document.body): HTMLElement => {
+      const el = document.createElement(tag);
+      el.getBoundingClientRect = () => ({ ...box, left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, toJSON: () => null });
+      into.append(el);
+      placed.push({ el, box });
+      return el;
+    };
+    const stackAt = (root: Document | ShadowRoot) => (x: number, y: number): Element[] => placed.filter((p) => p.el.isConnected && p.el.getRootNode() === root && p.el.style.pointerEvents !== 'none' && inside(p.box, x, y)).map((p) => p.el).reverse();
+
+    beforeEach(() => {
+      Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: stackAt(document) });
+    });
+    afterEach(() => {
+      for (const p of placed.splice(0)) p.el.remove();
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    });
+
+    /** 身子画在 box() 里，点得中的是 hit 说的那些 */
+    const rig = (box: () => Box | null, hit: (x: number, y: number) => boolean = (x, y) => {
+      const b = box();
+      return b !== null && inside(b, x, y);
+    }): ReturnType<typeof makeStage> => {
+      const s = makeStage({}, (x, y) => (hit(x, y) ? 'slot-0' : null), 'site', () => null, box);
+      s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+      return s;
+    };
+
+    it('只垫身子和它重叠的那一块；跟着身子走，走开了、它没了就收起来', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      s.frame();
+      expect(pads(s)).toEqual([]);
+      const el = put('iframe', { x: 120, y: 0, width: 400, height: 300 });
+      s.frame(250);
+      expect(covered(s, 125, 100)).toBe(true);
+      expect(covered(s, 155, 165)).toBe(true);
+      expect(covered(s, 110, 100)).toBe(false);
+      body.x = 130;
+      s.frame();
+      expect(covered(s, 180, 100), '没到重新量的时候，也先跟着挪').toBe(true);
+      s.frame(250);
+      expect(covered(s, 135, 100)).toBe(true);
+      expect(covered(s, 185, 100)).toBe(true);
+      body.x = 600;
+      s.frame();
+      s.frame();
+      expect(pads(s)).toEqual([]);
+      body.x = 130;
+      s.frame();
+      expect(pads(s)).not.toEqual([]);
+      el.remove();
+      s.frame(250);
+      expect(pads(s)).toEqual([]);
+      s.stage.dispose();
+    });
+
+    it('照着身子的样子垫：透明的角上还是 iframe 自己的，高出头顶的那一截也接得住', () => {
+      // 上半截只有中间一条（回形针、冠子），下半截是整个身子
+      const s = rig(() => at, (x, y) => inside(at, x, y) && (y > 125 || (x > 122 && x < 138)));
+      put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      expect(covered(s, 130, 85)).toBe(true);
+      expect(covered(s, 104, 150)).toBe(true);
+      expect(covered(s, 104, 85)).toBe(false);
+      expect(covered(s, 156, 85)).toBe(false);
+      s.stage.dispose();
+    });
+
+    it('按下去外面听得见的地方不垫：iframe 不接鼠标、被别的盖着，或者只被盖住一截', () => {
+      const s = rig(() => at);
+      const el = put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      el.style.pointerEvents = 'none';
+      s.frame(250);
+      expect(pads(s)).toEqual([]);
+      el.style.pointerEvents = '';
+      s.frame(250);
+      expect(pads(s)).not.toEqual([]);
+      const bar = put('a', { x: 0, y: 130, width: 800, height: 60 });
+      s.frame(250);
+      expect(covered(s, 130, 100)).toBe(true);
+      expect(covered(s, 130, 150), '盖在 iframe 上面的链接').toBe(false);
+      bar.remove();
+      put('div', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      expect(pads(s)).toEqual([]);
+      s.stage.dispose();
+    });
+
+    it('藏着的、统计用的小框不算，也不占名额', () => {
+      const s = rig(() => at);
+      for (let i = 0; i < 80; i++) put('object', { x: 110, y: 90, width: i % 2, height: i % 2 });
+      s.frame(250);
+      expect(pads(s)).toEqual([]);
+      put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      expect(pads(s)).not.toEqual([]);
+      s.stage.dispose();
+    });
+
+    it('页面上没有嵌着的网页时，不去描身子的样子', () => {
+      let hits = 0;
+      const s = rig(() => at, () => {
+        hits += 1;
+        return true;
+      });
+      for (let i = 0; i < 40; i++) s.frame(100);
+      expect(hits).toBe(0);
+      s.stage.dispose();
+    });
+
+    it('收起宠物、让开弹窗、挑地方、停放、撤下的时候都不垫', async () => {
+      const s = rig(() => at);
+      put('embed', { x: 0, y: 0, width: 800, height: 600 });
+      const shown = (): void => {
+        s.frame(250);
+        expect(pads(s)).not.toEqual([]);
+      };
+      shown();
+      s.stage.setModalYield(true, 1000);
+      expect(pads(s)).toEqual([]);
+      s.frame(250);
+      expect(pads(s)).toEqual([]);
+      s.stage.setModalYield(false, null);
+      shown();
+      const stop = new AbortController();
+      const picked = s.stage.pickTarget([], { timeoutMs: 1000, signal: stop.signal });
+      expect(pads(s)).toEqual([]);
+      stop.abort();
+      await picked;
+      shown();
+      s.stage.setSlotParked('slot-0', true);
+      expect(pads(s)).toEqual([]);
+      s.stage.setSlotParked('slot-0', false);
+      shown();
+      s.stage.releaseSlotSurfaces('slot-0');
+      expect(pads(s)).toEqual([]);
+      s.stage.dispose();
+    });
+
+    it('有东西正被拖着：马上收起来，放下了再垫；从 iframe 里拖起又放回里面的，外面听不见放下，过一阵也垫回来', () => {
+      const s = rig(() => at);
+      const el = put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      const later = put('b', { x: 0, y: 700, width: 80, height: 40 });
+      const drag = (type: string, target: Element): void => void target.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      const shown = (ms: number): boolean => {
+        s.advance(ms);
+        s.frame();
+        return pads(s).length > 0;
+      };
+      expect(shown(250)).toBe(true);
+      pointer('pointerover', { clientX: 10, clientY: 710, target: later });
+      drag('dragenter', later);
+      expect(pads(s)).toEqual([]);
+      expect(shown(60_000), '拖多久都不挡着').toBe(false);
+      drag('dragend', later);
+      expect(shown(250)).toBe(true);
+      // 窗口外面拖来的文件：放下以后鼠标一动，就是刚进来
+      drag('dragenter', document.body);
+      expect(shown(60_000)).toBe(false);
+      pointer('pointerover', { clientX: 500, clientY: 100, target: el });
+      expect(shown(250)).toBe(true);
+      drag('dragenter', s.stage.hostElement);
+      expect(pads(s)).toEqual([]);
+      expect(shown(2000)).toBe(false);
+      expect(shown(4000)).toBe(true);
+      s.stage.dispose();
+    });
+
+    it('Shadow 里的 iframe：没有鼠标进去过也认得出来；鼠标一进去就算离开了宠物', () => {
+      const s = rig(() => at);
+      const host = put('div', { x: 0, y: 0, width: 800, height: 600 });
+      const shadow = host.attachShadow({ mode: 'open' });
+      const inner = put('iframe', { x: 0, y: 0, width: 800, height: 600 }, shadow);
+      Object.defineProperty(shadow, 'elementsFromPoint', { configurable: true, value: stackAt(shadow) });
+      s.frame(1100);
+      s.frame(250);
+      expect(pads(s)).not.toEqual([]);
+      pointer('pointermove', { clientX: 130, clientY: 100 });
+      s.frame();
+      pointer('pointermove', { clientX: 131, clientY: 100 });
+      pointer('pointerover', { clientX: 130, clientY: 100, target: inner });
+      s.frame();
+      expect(s.log.interactions.map((i) => i.event.type)).toEqual(['hoverStart', 'hoverEnd']);
+      s.stage.dispose();
+    });
+
+    describe('按下以后', () => {
+      const pressed = (kind: 'mouse' | 'touch'): { s: ReturnType<typeof makeStage>; pad: Element; view: HTMLElement; held: number[] } => {
+        const s = rig(() => at);
+        put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+        s.frame(250);
+        const pad = s.root().querySelector('.pawge-pad');
+        const view = s.root().querySelector<HTMLElement>('.pawge-viewport');
+        if (!pad || !view) throw new Error('没有垫');
+        const held: number[] = [];
+        view.setPointerCapture = (id) => void held.push(id);
+        pointer('pointerdown', { clientX: 130, clientY: 100, buttons: 1, pointerType: kind, target: pad });
+        return { s, pad, view, held };
+      };
+
+      it('马上把指针留住：手一滑松在旁边的 iframe 里，外面也听得见；画面里没有 iframe 就等拎起来再说', () => {
+        const { s, held, view } = pressed('mouse');
+        expect(held).toEqual([1]);
+        expect(view.hasAttribute('data-capturing'), '还没拎起来，不挡着网页').toBe(false);
+        pointer('pointerup', { clientX: 130, clientY: 100 });
+        for (const p of placed.splice(0)) p.el.remove();
+        s.frame(250);
+        pointer('pointerdown', { clientX: 130, clientY: 100, buttons: 1 });
+        expect(held).toEqual([1]);
+        s.stage.dispose();
+      });
+
+      it('手指按着的那一片换给了舞台，不当成松手，接着拖得动', () => {
+        const { s, pad, view } = pressed('touch');
+        pointer('pointermove', { clientX: 160, clientY: 100, buttons: 1, pointerType: 'touch', target: pad });
+        pad.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, composed: true, pointerId: 1, pointerType: 'touch' }));
+        pointer('pointermove', { clientX: 200, clientY: 100, buttons: 1, pointerType: 'touch', target: view });
+        expect(s.log.interactions.map((i) => i.event.type)).toEqual(['grabStart', 'dragMove', 'dragMove']);
+        view.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, composed: true, pointerId: 1, pointerType: 'touch' }));
+        expect(s.log.interactions.at(-1)?.event.type).toBe('throwRelease');
+        s.stage.dispose();
+      });
+
+      it('鼠标在听不见的地方松开了：回来时一个键都没按着，就放下，不一直粘在鼠标上', () => {
+        const { s } = pressed('mouse');
+        pointer('pointermove', { clientX: 160, clientY: 100, buttons: 1 });
+        pointer('pointermove', { clientX: 300, clientY: 200, buttons: 0 });
+        expect(s.log.interactions.map((i) => i.event.type)).toEqual(['grabStart', 'dragMove', 'throwRelease']);
+        s.stage.dispose();
+      });
+    });
+
+    it('滚轮停在宠物身上：iframe 放在网页自己会滚的一栏里，就替它滚那一栏；滚到头了、没有这样的一栏，照常滚整页', () => {
+      const s = rig(() => at);
+      const column = put('main', { x: 0, y: 0, width: 800, height: 600 });
+      column.style.overflowY = 'auto';
+      Object.defineProperties(column, { scrollHeight: { value: 2000 }, clientHeight: { value: 600 }, scrollTop: { value: 0, writable: true } });
+      column.scrollBy = (o?: ScrollToOptions | number) => {
+        if (typeof o === 'object') column.scrollTop += o.top ?? 0;
+      };
+      put('iframe', { x: 0, y: 0, width: 800, height: 600 }, column);
+      const turn = (deltaY: number, more: WheelEventInit = {}): boolean => {
+        // 上一下滚过以后让开了：鼠标去别处转一圈再回来
+        pointer('pointerover', { clientX: 900, clientY: 100, target: document.body });
+        s.frame(250);
+        const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaY, ...more });
+        // happy-dom 的滚轮事件没有位置
+        Object.defineProperties(e, { clientX: { value: 130 }, clientY: { value: 100 }, ctrlKey: { value: more.ctrlKey ?? false } });
+        s.root().querySelector('.pawge-pad')?.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      expect(turn(120)).toBe(true);
+      expect(column.scrollTop).toBe(120);
+      expect(turn(3, { deltaMode: 1 })).toBe(true);
+      expect(column.scrollTop).toBe(168);
+      expect(turn(120, { ctrlKey: true }), '按着 Ctrl 是放大网页').toBe(false);
+      column.scrollTop = 1400;
+      expect(turn(120)).toBe(false);
+      expect(column.scrollTop).toBe(1400);
+      s.stage.dispose();
+    });
+
+    it('在宠物身上滚过底下的 iframe：让开，接下来的滚轮归它；鼠标到了别处再垫上，一直没动静的过一阵也垫回来', () => {
+      const s = rig(() => at);
+      const el = put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      const shown = (ms: number): boolean => {
+        s.advance(ms);
+        s.frame();
+        return pads(s).length > 0;
+      };
+      const wheel = (): void => {
+        const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaY: 120 });
+        Object.defineProperties(e, { clientX: { value: 130 }, clientY: { value: 100 } });
+        s.root().querySelector('.pawge-pad')?.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(false);
+      };
+      expect(shown(250)).toBe(true);
+      wheel();
+      expect(shown(16)).toBe(false);
+      pointer('pointerover', { clientX: 130, clientY: 100, target: el });
+      expect(shown(2000)).toBe(false);
+      pointer('pointerover', { clientX: 900, clientY: 100, target: document.body });
+      expect(shown(250)).toBe(true);
+      wheel();
+      expect(shown(2000)).toBe(false);
+      expect(shown(4000)).toBe(true);
+      s.stage.dispose();
+    });
+
+    it('鼠标停在垫着的上面，卡片带着宠物抬起来一点：垫着的不跟，鼠标不会一会儿在上面一会儿不在；挪远了、鼠标走了再跟', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      const el = put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      const foot = (): number => Math.max(...pads(s).map((p) => p.y + p.height));
+      const rest = foot();
+      const pad = s.root().querySelector('.pawge-pad');
+      if (!pad) throw new Error('没有垫');
+      pointer('pointerover', { clientX: 130, clientY: 165, target: pad });
+      body.y -= 10;
+      s.frame();
+      s.frame(250);
+      expect(foot()).toBe(rest);
+      body.y -= 30;
+      s.frame();
+      s.frame(250);
+      expect(foot()).toBeCloseTo(rest - 40, 0);
+      body.y += 10;
+      s.frame(250);
+      expect(foot()).toBeCloseTo(rest - 40, 0);
+      pointer('pointerout', { clientX: 130, clientY: 165, target: pad });
+      pointer('pointerover', { clientX: 130, clientY: 400, target: el });
+      s.frame(250);
+      expect(foot()).toBeCloseTo(rest - 30, 0);
+      s.stage.dispose();
+    });
+
+    it('鼠标一直在垫着的上面，宠物换了地方：照新地方重描，不在 iframe 前面的那一截收起来，不挡旁边的链接', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      put('iframe', { x: 0, y: 0, width: 400, height: 600 });
+      s.frame(250);
+      const pad = s.root().querySelector('.pawge-pad');
+      if (!pad) throw new Error('没有垫');
+      pointer('pointerover', { clientX: 130, clientY: 120, target: pad });
+      body.x = 370;
+      s.frame();
+      s.frame(250);
+      s.frame();
+      expect(covered(s, 385, 120)).toBe(true);
+      expect(covered(s, 420, 120), 'iframe 外面的链接').toBe(false);
+      s.stage.dispose();
+    });
+
+    it('拎着宠物滚滚轮：不用让开，一放下就又点得到它', () => {
+      const body = { ...at };
+      const s = rig(() => body);
+      put('iframe', { x: 0, y: 0, width: 800, height: 600 });
+      s.frame(250);
+      pointer('pointerdown', { clientX: 130, clientY: 120, buttons: 1 });
+      s.frame(16);
+      pointer('pointermove', { clientX: 200, clientY: 120, buttons: 1 });
+      s.frame(16);
+      expect(s.log.interactions.map((i) => i.event.type)).toContain('grabStart');
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaY: 120 });
+      Object.defineProperties(e, { clientX: { value: 130 }, clientY: { value: 100 } });
+      s.root().querySelector('.pawge-pad')?.dispatchEvent(e);
+      s.frame(16);
+      expect(pads(s)).not.toEqual([]);
+      pointer('pointerup', { clientX: 200, clientY: 120 });
+      s.frame(250);
+      expect(covered(s, 130, 120)).toBe(true);
+      s.stage.dispose();
+    });
+  });
+
   it('菜单开着时按住另一只宠物：菜单关掉，不留在页面上', () => {
     const s = makeStage({ chrome: new DefaultChrome() }, (x) => (x > 100 ? 'slot-0' : null));
     s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
@@ -427,7 +803,7 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     const [held, other] = ['[data-slot="slot-0"]', '[data-slot="slot-1"]'] as const;
     expect(z(held)).toBe(z(other));
     pointer('pointerdown', { clientX: 100, clientY: 100 });
-    pointer('pointermove', { clientX: 120, clientY: 100 });
+    pointer('pointermove', { clientX: 120, clientY: 100, buttons: 1 });
     expect(z(held)).toBeGreaterThan(z(other));
     expect(z('.pawge-chrome-layer')).toBeGreaterThan(z(held));
     pointer('pointerup', { clientX: 120, clientY: 100 });
@@ -439,7 +815,7 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     const s = makeStage({}, () => 'slot-0');
     const vp = s.root().querySelector('.pawge-viewport');
     pointer('pointerdown', { clientX: 100, clientY: 100 });
-    pointer('pointermove', { clientX: 120, clientY: 100 });
+    pointer('pointermove', { clientX: 120, clientY: 100, buttons: 1 });
     expect(vp?.hasAttribute('data-capturing')).toBe(true);
     expect(s.log.interactions.map((i) => i.event.type)).toEqual(['grabStart', 'dragMove']);
     window.dispatchEvent(new Event('blur'));

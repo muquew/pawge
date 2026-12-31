@@ -13,6 +13,7 @@ import type {
 } from '@pawge/contracts';
 import { API_VERSION } from '@pawge/vocab';
 import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from './constants.js';
+import { FrameCatcher } from './frames.js';
 import { buildStageDom, findExistingStage, pressedIn, type StageDom } from './host.js';
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
@@ -122,6 +123,7 @@ export class DomStage implements StageController {
   readonly #scheduler: FrameScheduler;
   readonly #viewport: ViewportTracker;
   readonly #input: InputPipeline;
+  readonly #frames: FrameCatcher;
   readonly #ac = new AbortController();
   #visible = true;
   #modalYield = false;
@@ -146,6 +148,10 @@ export class DomStage implements StageController {
     this.#dom = buildStageDom(doc, opts);
     if (origin === 'extension') this.#dom.host.setAttribute(STAGE_ORIGIN_ATTR, 'extension');
     this.proxyHostElement = this.#dom.proxiesEl;
+    this.#frames = new FrameCatcher(doc, this.#dom.viewportEl, this.#dom.targetLayer, {
+      boxOf: (slotId) => (this.#interactive && this.#slots.get(slotId)?.surfaces.container.hasAttribute('data-parked') === false ? this.#hooks.drawnBoxOf?.(slotId) ?? null : null),
+      hitTest: (x, y) => this.#hooks.hitTestSlots(x, y),
+    });
 
     const clock: FrameClock = env.clock ?? {
       requestFrame: (cb) => win.requestAnimationFrame(cb),
@@ -156,9 +162,11 @@ export class DomStage implements StageController {
     this.#scheduler = new FrameScheduler(
       clock,
       (frame) => {
+        this.#frames.look(frame.nowMs, this.#slots.keys());
         try {
           this.#hooks.onFrame(frame);
         } finally {
+          this.#frames.follow();
           for (const { slotId } of frame.dueSlots) this.#slots.get(slotId)?.surfaces.releaseIdle();
         }
       },
@@ -175,7 +183,14 @@ export class DomStage implements StageController {
       hooks: opts.hooks,
       hotkeys: opts.hotkeys,
       now: this.#now,
-      interactive: () => this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible,
+      interactive: () => this.#interactive,
+      onOver: (target) => {
+        this.#frames.over(target);
+      },
+      framesInView: () => this.#frames.inView,
+      onDrag: (until) => {
+        this.#frames.aside(until);
+      },
       isChromeTarget: (e, x, y) => pressedIn(this.#dom.chromeLayer, e, x, y) || pressedIn(this.#dom.targetLayer, e, x, y),
       onPetPress: () => {
         this.#chrome.closeContextMenu();
@@ -196,6 +211,10 @@ export class DomStage implements StageController {
     this.#layoutChrome(this.#viewport.info);
     this.#followZoom();
     this.#listenLifecycle();
+  }
+
+  get #interactive(): boolean {
+    return this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible;
   }
 
   get viewport(): StageViewportInfo {
@@ -277,6 +296,7 @@ export class DomStage implements StageController {
     const slot = this.#slots.get(slotId);
     if (!slot) return;
     this.#slots.delete(slotId);
+    this.#frames.drop(slotId);
     this.#scheduler.removeSlot(slotId);
     slot.surfaces.destroy();
   }
@@ -284,7 +304,10 @@ export class DomStage implements StageController {
   setModalYield(active: boolean, modalMinZIndex: number | null): void {
     this.#modalYield = active;
     this.#dom.setZIndex(active && modalMinZIndex !== null ? Math.max(0, modalMinZIndex - 1) : this.#baseZ);
-    if (active) this.#input.reset();
+    if (active) {
+      this.#input.reset();
+      this.#frames.clear();
+    }
   }
 
   setVisible(visible: boolean): void {
@@ -306,6 +329,7 @@ export class DomStage implements StageController {
     const slot = this.#slots.get(slotId);
     if (!slot) return;
     slot.surfaces.container.toggleAttribute('data-parked', parked);
+    if (parked) this.#frames.drop(slotId);
     this.#scheduler.setParked(slotId, parked);
   }
 
@@ -317,6 +341,7 @@ export class DomStage implements StageController {
   async pickTarget(candidates: ReadonlyArray<PickCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined; readonly again?: (() => ReadonlyArray<PickCandidate>) | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
+    this.#frames.clear();
     const cancel = new AbortController();
     this.#pick = cancel;
     const forward = (): void => {

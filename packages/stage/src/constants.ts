@@ -44,6 +44,8 @@ export const SURFACE_OFFSCREEN_MARGIN_PX = 256;
 export const TOUCHSTART_WARN_MS = 1;
 /** 按在宠物上的那串事件里，click / auxclick / contextmenu 最晚会在松手后多久到达 */
 export const SWALLOW_TAIL_MS = 500;
+/** 从嵌着的网页里拖起来的东西，放下了没有听不见：从宠物身上经过后这么久就当放下了 */
+export const DRAG_UNHEARD_MS = 5000;
 /** 握手事件名（蓝图 3.1 第 3 条、7.6） */
 export const HANDSHAKE_EVENT = 'pawge:handshake';
 /** 舞台宿主元素上标记来源的属性：扩展装的舞台为 'extension'，站长 SDK 的舞台不带此属性（蓝图 7.6 第 2 条） */

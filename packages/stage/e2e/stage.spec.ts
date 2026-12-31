@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { hostEvents, logTypes, openFixture } from './harness.js';
+import { expect, test, type Page } from '@playwright/test';
+import { HOST, hostEvents, logTypes, openFixture, OTHER } from './harness.js';
 
 /** 宠物方块中心（夹具初始位置 80,260，60×60） */
 const PET = { x: 110, y: 290 };
@@ -50,9 +50,186 @@ test.describe('零侵入穿透（蓝图 3.3）', () => {
     await page.mouse.move(800, 500, { steps: 5 });
     const after = await page.evaluate(() => ({ ...window.__pawge.pet }));
     expect(after).toEqual(pet);
-    const capturing = await page.evaluate(() => window.__pawge.stage instanceof Object && document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-viewport')?.hasAttribute('data-capturing'));
+    const capturing = await page.evaluate(() => window.__pawge.root.querySelector('.pawge-viewport')?.hasAttribute('data-capturing'));
     expect(capturing).toBe(false);
     expect(await hostEvents(page)).not.toContain('click');
+  });
+});
+
+test.describe('站在嵌进来的网页（iframe，300..620 × 220..420）前面', () => {
+  /** 把宠物放到这儿，等舞台替它垫好 */
+  const stand = async (page: Page, x: number, y: number): Promise<void> => {
+    await page.evaluate(([px, py]) => {
+      Object.assign(window.__pawge.pet, { x: px, y: py });
+    }, [x, y] as const);
+    await padded(page);
+  };
+  /** 垫好了，而且就垫在它这会儿站的地方 */
+  const padded = (page: Page): Promise<void> =>
+    expect.poll(() => page.evaluate(() => {
+      const { pet, root } = window.__pawge;
+      const pads = [...root.querySelectorAll('.pawge-pad')].map((el) => el.getBoundingClientRect());
+      return pads.length > 0 && pads.every((r) => r.left > pet.x - 3 && r.right < pet.x + pet.w + 3 && r.top > pet.y - 3 && r.bottom < pet.y + pet.h + 3);
+    }), { timeout: 8000 }).toBe(true);
+
+  for (const [where, x, from] of [['整个在 iframe 前面', 420, 450], ['只有半个在前面，按在外面那半个上', 270, 285]] as const) {
+    test(`按下去一把拽走（${where}）：跟着手走，在 iframe 上松开就放下`, async ({ page }) => {
+      await openFixture(page);
+      await stand(page, x, 300);
+      await page.mouse.move(from, 330);
+      await page.mouse.down();
+      // 头一下就越过了垫着的那几片
+      for (const dx of [60, 100, 140]) {
+        await page.mouse.move(from + dx, 330 - dx / 3);
+        await page.waitForTimeout(16);
+      }
+      await page.mouse.up();
+      await expect.poll(() => logTypes(page)).toContain('throwRelease');
+      expect((await page.evaluate(() => ({ ...window.__pawge.pet }))).x).toBe(x + 140);
+      expect(await logTypes(page)).not.toContain('tap');
+    });
+  }
+
+  test('点一下，手滑出去几像素才松开：还是点了一下，不粘在鼠标上', async ({ page }) => {
+    await openFixture(page);
+    await stand(page, 420, 300);
+    await page.mouse.move(478, 330);
+    await page.mouse.down();
+    await page.mouse.move(484, 330);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    expect((await logTypes(page)).filter((t) => t === 'tap' || t === 'grabStart')).toEqual(['tap']);
+  });
+
+  test('按下以后没在网页上松开（拖出窗口、窗口失焦、捕获丢了）：都放得下，接着还点得到', async ({ page }) => {
+    await openFixture(page);
+    const types = async (t: string): Promise<number> => (await logTypes(page)).filter((v) => v === t).length;
+    const ends: ReadonlyArray<() => Promise<void>> = [
+      () => page.mouse.move(-30, 330),
+      () => page.evaluate(() => void window.dispatchEvent(new Event('blur'))),
+      () => page.evaluate(() => {
+        const view = window.__pawge.root.querySelector('.pawge-viewport');
+        for (let id = 0; id < 5; id++) if (view?.hasPointerCapture(id)) view.releasePointerCapture(id);
+      }),
+    ];
+    for (const [n, end] of ends.entries()) {
+      await stand(page, 420, 300);
+      await page.mouse.move(476, 330);
+      await page.mouse.down();
+      await page.mouse.move(520, 330);
+      await end();
+      await page.waitForTimeout(300);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      expect(await types('throwRelease'), String(n)).toBe(await types('grabStart'));
+      await stand(page, 420, 300);
+      await page.mouse.click(450, 330);
+      await expect.poll(() => types('tap')).toBe(n + 1);
+    }
+  });
+
+  test('拖着东西放进 iframe：宠物让开，里面收得到；放下以后又点得到它', async ({ page }) => {
+    // 拖进跨站的 iframe，自动化的鼠标做不到
+    await openFixture(page, { body: `<b id="item" draggable="true" style="position:absolute;left:40px;top:500px;width:80px;height:40px;background:#fc8"></b><iframe id="frame" src="${HOST}/frame.html"></iframe>` });
+    await page.evaluate(() => {
+      document.querySelector('#item')?.addEventListener('dragstart', (e) => (e as DragEvent).dataTransfer?.setData('text', 'item'));
+    });
+    await stand(page, 420, 300);
+    const inner = page.frame({ url: `${HOST}/frame.html` });
+    const drag = async (x: number, y: number): Promise<void> => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 12, y + 4);
+      await page.mouse.move(440, 325, { steps: 4 });
+      await page.mouse.move(450, 330, { steps: 3 });
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+    };
+    const dropped = (): Promise<string[] | undefined> | undefined => inner?.evaluate(() => (window as unknown as { dropped: string[] }).dropped);
+    await drag(80, 520);
+    await expect.poll(dropped).toEqual(['item']);
+    await padded(page);
+    // 从里面拖起、又放回里面
+    await drag(330, 245);
+    await expect.poll(dropped).toEqual(['item', 'piece']);
+    // WebKit 里拖放之后的头一次按下，外面的网页只听得见松开
+    await page.mouse.click(110, 600);
+    await padded(page);
+    await page.mouse.click(450, 330);
+    await expect.poll(() => logTypes(page)).toContain('tap');
+  });
+
+  for (const [name, css] of [['整页自己滚', ''], ['<body> 是滚动的那一栏', 'html,body{height:100%;overflow:auto}'], ['<html> 藏住溢出，<body> 滚', 'html{overflow:hidden}body{height:100vh;overflow:auto}'], ['<body> 写了滚动，滚的还是整页', 'body{height:100vh;overflow:auto}']] as const) {
+    test(`滚轮停在宠物身上（${name}）：和停在旁边的 iframe 上一样滚`, async ({ page }) => {
+      await openFixture(page, { body: `<style>${css}</style><iframe id="frame" src="${HOST}/frame.html"></iframe><div id="tall"></div>` });
+      await stand(page, 420, 300);
+      const top = (): Promise<number> => page.evaluate(() => document.querySelector('#tall')?.getBoundingClientRect().top ?? NaN);
+      const start = await top();
+      await page.mouse.move(450, 330);
+      await page.mouse.wheel(0, 60);
+      await expect.poll(async () => start - (await top())).toBe(60);
+    });
+  }
+});
+
+test.describe('站在文章里的地图、整页的编辑器（跨站的 iframe）前面', () => {
+  const stand = async (page: Page, x: number, y: number): Promise<void> => {
+    await page.evaluate(([px, py]) => {
+      Object.assign(window.__pawge.pet, { x: px, y: py });
+    }, [x, y] as const);
+    await expect.poll(() => page.evaluate(() => window.__pawge.root.querySelectorAll('.pawge-pad').length)).toBeGreaterThan(0);
+  };
+
+  test('滚轮停在宠物身上，iframe 自己会滚：滚得动它', async ({ page }) => {
+    await page.route('http://editor.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><div style="height:4000px"></div>' }));
+    await openFixture(page, { body: '<style>body{overflow:hidden}</style><iframe id="frame" src="http://editor.test/"></iframe>' });
+    await stand(page, 420, 300);
+    await page.mouse.move(450, 330);
+    // 头一下是垫着的接住的，往后都归它
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, 60);
+      return page.frame({ url: 'http://editor.test/' })?.evaluate(() => window.scrollY);
+    }).toBeGreaterThan(100);
+  });
+
+  test('拎着宠物滚滚轮，再放到 iframe 前面：马上又拎得起来', async ({ page }) => {
+    await openFixture(page);
+    await stand(page, 420, 300);
+    await page.mouse.move(450, 330);
+    await page.mouse.down();
+    await page.mouse.move(480, 330, { steps: 4 });
+    await expect.poll(() => logTypes(page)).toContain('grabStart');
+    await page.mouse.wheel(0, 60);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60);
+    // 从旁边的网页上绕一圈再回来
+    await page.mouse.move(800, 300, { steps: 6 });
+    await page.mouse.move(460, 270, { steps: 6 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+    await page.mouse.down();
+    await page.mouse.move(500, 250, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await logTypes(page)).filter((t) => t === 'grabStart').length).toBe(2);
+  });
+
+  test('从上面一段往下选字，经过宠物、松在宠物身上：和松在旁边选中的一样', async ({ page }) => {
+    await openFixture(page, { body: `<article style="margin:40px;width:760px;font:16px/1.5 sans-serif"><p id="one">The first paragraph, where the selection starts.</p><iframe src="${OTHER}/frame.html" style="display:block;width:760px;height:220px;border:0"></iframe><p id="two">The second paragraph, under the map.</p><p>The last one, far below.</p></article>` });
+    await stand(page, 420, 160);
+    const boxOf = async (id: string): Promise<{ x: number; y: number }> => (await page.locator(id).boundingBox()) ?? { x: NaN, y: NaN };
+    const [one, two] = [await boxOf('#one'), await boxOf('#two')];
+    const select = async (...to: ReadonlyArray<readonly [number, number]>): Promise<string> => {
+      await page.mouse.click(1000, 40);
+      await page.mouse.move(one.x + 1, one.y + 12);
+      await page.mouse.down();
+      for (const [x, y] of to) await page.mouse.move(x, y, { steps: 6 });
+      await page.mouse.up();
+      return page.evaluate(() => String(document.getSelection()).trim());
+    };
+    const beside = await select([300, 190]);
+    expect(beside).toContain('The first paragraph');
+    expect(beside).not.toContain('The last');
+    expect(await select([450, 190])).toBe(beside);
+    expect(await select([450, 190], [two.x + 200, two.y + 12])).toContain('The second paragraph');
   });
 });
 
@@ -76,7 +253,7 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
   });
 
   test('选目标时点中底下是链接的框：选中它，链接不被点开；滚动时框跟着内容走', async ({ page }) => {
-    await openFixture(page);
+    await openFixture(page, { shadow: 'open' });
     await page.evaluate(() => {
       const a = document.createElement('a');
       a.id = 'link';
@@ -103,8 +280,7 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
       page.evaluate(async (list) => {
         const ac = new AbortController();
         const done = window.__pawge.stage.pickTarget(list.map((f, i) => ({ id: `t${String(i)}` as never, rect: { x: 0, width: window.innerWidth, ...f }, ok: true as const })), { timeoutMs: 20_000, signal: ac.signal, hint: 'Pick a spot' });
-        const host = document.querySelector('pawge-stage-host');
-        const top = host?.shadowRoot?.querySelector('.pawge-pick-hint')?.getBoundingClientRect().top ?? -1;
+        const top = window.__pawge.root.querySelector('.pawge-pick-hint')?.getBoundingClientRect().top ?? -1;
         ac.abort();
         await done;
         return top;
@@ -125,7 +301,7 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
         page.evaluate(async ([text, clear]) => {
           const ac = new AbortController();
           const done = window.__pawge.stage.pickTarget([{ id: 't' as never, rect: { x: 0, y: 200, width: 100, height: 40 }, ok: true as const }], { timeoutMs: 20_000, signal: ac.signal, hint: text, avoid: clear });
-          const el = document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-pick-hint');
+          const el = window.__pawge.root.querySelector('.pawge-pick-hint');
           if (!el) throw new Error('no hint');
           const r = el.getBoundingClientRect();
           const range = document.createRange();
@@ -157,7 +333,7 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
   test('长按宠物打开的菜单带着“手指按着”，放在它旁边，整份在窗口里；换到原地的子菜单也不盖住它', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', '长按需要 CDP Input.dispatchTouchEvent，仅 Chromium 提供');
     await page.setViewportSize({ width: 390, height: 700 });
-    await openFixture(page);
+    await openFixture(page, { shadow: 'open' });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: PET.x, y: PET.y }] });
     await expect.poll(() => page.evaluate(() => window.__pawge.log.find((e) => e.type === 'menu')?.['held'])).toBe(true);
@@ -196,7 +372,7 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await openFixture(page);
     const at = (): Promise<number[]> =>
       page.evaluate(() => {
-        const layer = document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-viewport');
+        const layer = window.__pawge.root.querySelector('.pawge-viewport');
         if (!layer) throw new Error('no stage');
         const dot = document.createElement('div');
         dot.style.cssText = 'position:absolute;left:300px;top:200px;width:50px;height:40px';
@@ -253,7 +429,7 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await page.mouse.move(PET.x + 100, PET.y, { steps: 5 });
     await page.mouse.up();
     expect(await violations()).toEqual([]);
-    const sheetMode = await page.evaluate(() => (document.querySelector('pawge-stage-host')?.shadowRoot?.adoptedStyleSheets.length ?? 0) > 0);
+    const sheetMode = await page.evaluate(() => window.__pawge.root.adoptedStyleSheets.length > 0);
     expect(sheetMode).toBe(true);
   });
 
@@ -269,8 +445,7 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
       document.documentElement.dir = 'rtl';
       const show = (text: string): string => {
         window.__pawge.stage.showBubble({ slotId: 'slot-0', anchorX: 300, anchorY: 250, text, theme: 'light', durationMs: 0 }, []);
-        const host = document.querySelector('pawge-stage-host');
-        const el = [...(host?.shadowRoot?.querySelectorAll('.pawge-bubble') ?? [])].at(-1);
+        const el = [...window.__pawge.root.querySelectorAll('.pawge-bubble')].at(-1);
         return el ? getComputedStyle(el).direction : 'none';
       };
       return [show('Hello there.'), show('记住这一页。'), show('مرحبا.')];

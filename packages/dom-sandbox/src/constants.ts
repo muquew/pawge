@@ -31,7 +31,7 @@ export const REGION_MAX_AREA = 0.25;
 export const COMPOSITE_MAX_AREA = 0.35;
 
 /** Pawge 动画 id 前缀：复原自检与 domSnapshot 据此识别 */
-export const ANIMATION_ID_PREFIX = 'pawge:';
+export { EFFECT_ANIMATION_PREFIX as ANIMATION_ID_PREFIX } from '@pawge/vocab';
 
 /** 隐字规则（蓝图 5.3 第 2 步） */
 export const HIDDEN_GLYPH_RULE = 'color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; text-decoration-color: transparent;';

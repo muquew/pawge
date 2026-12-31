@@ -27,6 +27,7 @@ import {
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
   GROUND_MIN_SEGMENT_PX,
+  LEAN_LEVEL_PX,
   MAX_LEDGES,
   MIN_SEGMENT_PX,
   NESTED_TOP_SNAP_PX,
@@ -46,13 +47,14 @@ import {
   SCAN_HURRY_MS,
   SCAN_HURRY_WAIT_MS,
   SCAN_WAIT_MS,
+  ROOTS_LATELY,
   SWEEP_WAIT_MS,
 } from './constants.js';
-import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type EdgeRuns, type Lid, type VisibleEdges } from './edges.js';
+import { EdgeProbe, fullyPainted, SAMPLE_EVERY, topmostAt, type EdgeRuns, type Lid, type VisibleEdges } from './edges.js';
 import { BOX_PROPERTY, Follower } from './follow.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { arcInset, clipOf, cornerRect, inkBox, inkRects, intersect, left, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Ledge, type Scroller } from './model.js';
+import { arcInset, between, clipOf, cornerRect, extentOf, inkBox, inkRects, intersect, joined, left, levelPart, placed, recomputeClip, stepsOf, stretched, subtractSpan, translateSubtree, travelled, visibleSegments, walkableSegments, type Entity, type Ledge, type Scroller, type TopLine } from './model.js';
 import { FOOT_SUFFIX, footOf, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
@@ -201,6 +203,10 @@ export class DomPerception implements PerceptionController {
   #scrolledAt = -Infinity;
   /** 听着里面的过渡、动画的 shadow root */
   readonly #entered = new WeakSet<ShadowRoot>();
+  /** 最近走进去过的 open shadow root：脚本播的动画要一处处问（Follower） */
+  #roots: ReadonlyArray<WeakRef<ShadowRoot>> = [];
+  /** 正借去做动作时扫到过的：量到的带着动作里的偏移、歪斜，还回来以后连同里面的重新扫 */
+  readonly #leasedSeen = new Set<Element>();
   #staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
   // 变更风暴
   #stormBucketStart = 0;
@@ -284,7 +290,11 @@ export class DomPerception implements PerceptionController {
         // 里面的过渡、动画事件不出这个 shadow root
         if (this.#entered.has(root)) return;
         this.#entered.add(root);
+        this.#roots = [...this.#roots.filter((q) => q.deref()?.isConnected === true), new WeakRef(root)].slice(-ROOTS_LATELY);
         this.#listenMoves(root);
+      },
+      leased: (el) => {
+        this.#leasedSeen.add(el);
       },
       unseen: (el, whole) => {
         if (whole) this.#gone.add(el);
@@ -301,6 +311,10 @@ export class DomPerception implements PerceptionController {
       isFrozen: (id) => this.#leases.isFrozen(id),
       isFixed: (el) => this.#scanner.styleOf(el).position === 'fixed',
       viewport: () => this.#viewportSize(),
+      doc: win.document,
+      entered: () => this.#roots.flatMap((q) => q.deref() ?? []),
+      settled: (el) => this.#moveEnded(el, true),
+      resized: (e) => this.#scanner.lean(e),
     });
     this.#signals.onRouteChange = () => {
       this.#routeEpoch++;
@@ -323,6 +337,14 @@ export class DomPerception implements PerceptionController {
     if (this.#shifted && !this.#anyFrozen()) this.#idle.schedule();
     if ((this.#edgesMoved || this.#edgesTurns > 0) && this.#now() >= Math.max(this.#edgesNext, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
     if (this.#lookAt > 0 && this.#now() >= Math.max(this.#lookAt, this.#looked + EDGE_RECHECK_MS, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
+    for (const el of this.#leasedSeen) {
+      const e = this.#byElement.get(el);
+      if (e && this.#leases.isFrozen(e.id)) continue;
+      this.#leasedSeen.delete(el);
+      if (!el.isConnected) continue;
+      this.#dirtyRoots.add(el);
+      this.#idle.schedule();
+    }
     this.#syncScroll();
     if (this.#scrolled) {
       this.#scrolled = false;
@@ -389,6 +411,7 @@ export class DomPerception implements PerceptionController {
     this.#scrollers.clear();
     this.#overlays.clear();
     this.#dirtyRoots.clear();
+    this.#leasedSeen.clear();
   }
 
   // —— 观察与标脏（只做 O(1) 标记，不读布局） ——
@@ -477,18 +500,23 @@ export class DomPerception implements PerceptionController {
     for (const type of ['transitionend', 'animationend'] as const) {
       on.addEventListener(type, (e: Event) => {
         const t = e.target;
-        if (t instanceof Element) {
-          this.#follower.ended(t);
-          this.#markDirty(t);
-          // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
-          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。
-          // 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
-          if (t.childElementCount > 0 ? changes(e, BOX_PROPERTY) || changes(e, LOOK_PROPERTY) : changes(e, LOOK_PROPERTY)) this.#dirtyRoots.add(t);
-          this.#edgesMoved = true; // 淡入淡出的浮层
-        }
-        this.#idle.schedule();
+        if (!(t instanceof Element)) return;
+        this.#follower.ended(t);
+        this.#moveEnded(t, changes(e, LOOK_PROPERTY) || changes(e, BOX_PROPERTY));
       }, { capture: true, passive: true, signal });
     }
+  }
+
+  /**
+   * 一段动画停下了。`rescan`：一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
+   * 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。转歪了、转正了，上沿也要重新认。
+   * 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
+   */
+  #moveEnded(el: Element, rescan: boolean): void {
+    this.#markDirty(el);
+    if (rescan) this.#dirtyRoots.add(el);
+    this.#edgesMoved = true; // 淡入淡出的浮层
+    this.#idle.schedule();
   }
 
   #anyFrozen(): boolean {
@@ -689,8 +717,7 @@ export class DomPerception implements PerceptionController {
       s.scrollDirty = false;
       const el = s.ref.deref();
       if (!el) continue;
-      const dx = (el.scrollLeft - s.scrollLeft) * s.scale;
-      const dy = (el.scrollTop - s.scrollTop) * s.scale;
+      const { x: dx, y: dy } = travelled(s, el.scrollLeft - s.scrollLeft, el.scrollTop - s.scrollTop);
       s.scrollLeft = el.scrollLeft;
       s.scrollTop = el.scrollTop;
       if (dx === 0 && dy === 0) continue;
@@ -865,9 +892,10 @@ export class DomPerception implements PerceptionController {
     return el !== undefined && !e.foot && this.#asked.has(el);
   }
 
-  /** 上沿在画面里：这一刻核对得出它看不看得见 */
-  #edgeOnScreen(e: Entity, height: number): boolean {
-    return e.layout.y >= 2 && e.layout.y < height - 2;
+  /** 上沿在画面里（歪着的露出一截就算）：这一刻核对得出它看不看得见 */
+  #edgeOnScreen(e: Entity, height: number, line: TopLine | null = null): boolean {
+    const { y0, y1 } = line ? placed(line, e.layout) : { y0: e.layout.y, y1: e.layout.y };
+    return Math.max(y0, y1) >= 2 && Math.min(y0, y1) < height - 2;
   }
 
   /**
@@ -925,7 +953,7 @@ export class DomPerception implements PerceptionController {
         this.#edgesMoved = true; // 记着的位置和真实的对不上（正在动）：过一会儿再来
         continue;
       }
-      const seen = { ...edges, lids: stillLids(edges.lids, e.edges?.top, e.edges?.lids) };
+      const seen = { ...edges, width: e.layout.width, lids: stillLids(edges.lids, e.edges?.top, e.edges?.lids) };
       // 说得出是让什么盖住了的（弹窗的板子、铺满窗口的菜单）照实记
       if (edges.top.length === 0 && (this.#underCovers(e) || (seen.lids.length === 0 && (modal ??= this.#modalNow())))) {
         // 顶边这会儿整条藏在吸顶页头、底部条、弹窗（和它的暗幕）后面：看不见不等于没画，照先前量到的算（没量过的先不下结论）。
@@ -951,7 +979,7 @@ export class DomPerception implements PerceptionController {
    * 核对出一截看得见的就用不着这一份了
    */
   #ledgeDue(e: Entity, vp: { readonly width: number; readonly height: number }): boolean {
-    if (e.ledge?.stale !== true || !e.near || e.dirty || !this.#edgeOnScreen(e, vp.height) || this.#leases.isFrozen(e.id) || !onlyByHand(e)) return false;
+    if (e.ledge?.stale !== true || !e.near || e.dirty || !this.#edgeOnScreen(e, vp.height, e.ledge.line) || this.#leases.isFrozen(e.id) || !onlyByHand(e)) return false;
     const v = intersect(e.layout, clipOf(e.scrollParent));
     return v.width > 0 && v.height > 0 && v.x < vp.width - MIN_SEGMENT_PX && v.x + v.width > MIN_SEGMENT_PX;
   }
@@ -978,7 +1006,7 @@ export class DomPerception implements PerceptionController {
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
       this.#ledgesWaited = 0;
-      const edges = probe.ledge(el, clipOf(e.scrollParent), vp, { foot: e.foot, boxed: ledge.boxed, pinned: isPinned(e) }, this.#crossing(e), ledge.progress, late);
+      const edges = probe.ledge(el, clipOf(e.scrollParent), vp, { foot: e.foot, boxed: ledge.boxed, pinned: isPinned(e), line: ledge.line }, this.#crossing(e, ledge.line), ledge.progress, late);
       if (edges === 'more') return true;
       ledge.progress.seen.length = 0;
       ledge.at = now;
@@ -990,6 +1018,7 @@ export class DomPerception implements PerceptionController {
       if (edges.top.length === 0 && (this.#underCovers(e) || (lids.length === 0 && (modal ??= this.#modalNow())))) continue;
       ledge.lids = lids;
       ledge.edges = edges.top;
+      ledge.extent = extentOf(ledge.line, e.layout);
       this.#geomVersion++;
     }
     return false;
@@ -1014,13 +1043,14 @@ export class DomPerception implements PerceptionController {
   }
 
   /** 从这条边上横穿过去的别的块（盖在大版块下沿上的卡片）：露在这条边上的那一截中间在哪儿 */
-  #crossing(e: Entity): number[] {
+  #crossing(e: Entity, line: TopLine | null = null): number[] {
     const { x, y, width } = e.layout;
+    const on = line ? placed(line, e.layout) : { x0: x, y0: y, x1: x + width, y1: y };
     const out: number[] = [];
     for (const q of this.#entities.values()) {
-      if (q === e || !q.near || q.ledgeOnly || q.layout.y >= y - 1 || q.layout.y + q.layout.height <= y + 1 || (q.platform !== null && q.platform.ink !== null)) continue;
-      const a = Math.max(x, q.layout.x);
-      const b = Math.min(x + width, q.layout.x + q.layout.width);
+      if (q === e || !q.near || q.ledgeOnly || (q.platform !== null && q.platform.ink !== null)) continue;
+      const [x0, x1] = between(on, q.layout.y + 1, q.layout.y + q.layout.height - 1);
+      const [a, b] = [Math.max(x0, q.layout.x), Math.min(x1, q.layout.x + q.layout.width)];
       if (b - a >= CROSSING_MIN_PX && b - a < width - 1) out.push((a + b) / 2);
     }
     return out;
@@ -1136,6 +1166,7 @@ export class DomPerception implements PerceptionController {
       if (!was || samePlace(was, next) < SAME_PLACE) continue;
       if (next.ledge?.edges === null && was.ledge) {
         next.ledge.edges = was.ledge.edges;
+        next.ledge.extent = was.ledge.extent;
         next.ledge.lids = was.ledge.lids;
         next.ledge.at = was.ledge.at;
         next.ledge.progress.last = was.ledge.progress.last;
@@ -1221,7 +1252,7 @@ export class DomPerception implements PerceptionController {
     const doc = this.#win.document;
     const scrollH = Math.max(doc.documentElement.scrollHeight, (doc.body as HTMLElement | null)?.scrollHeight ?? 0);
     if (scrollH > vp.height * APP_SCROLL_RATIO) return false;
-    let el = doc.elementFromPoint(vp.width / 2, vp.height / 2);
+    let el = topmostAt(doc, vp.width / 2, vp.height / 2);
     for (let i = 0; el && i < 12; i++, el = el.parentElement) {
       if (!el.matches(DOMINANT)) continue;
       const r = el.getBoundingClientRect();
@@ -1337,6 +1368,7 @@ export class DomPerception implements PerceptionController {
         // 有框的也一样：上沿和周围同色、被盖住、是插图透明的边，都只留看得见的那几段。页面点名要宠物站的（perch=preferred）照站
         const onScreen = this.#edgeOnScreen(e, vp.height);
         let segs = ink ? [] : walkableSegments(visible, e.layout, clip, p.borderRadius);
+        if (e.ledge?.line?.layer === null) segs = clampSegments(segs, levelPart(e.ledge.line, e.layout, LEAN_LEVEL_PX));
         let covered: Covered = [];
         if (p.perch !== 'preferred') {
           if (e.edges) {
@@ -1414,13 +1446,37 @@ export class DomPerception implements PerceptionController {
       if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: e.avoidCorner === null ? visible : cornerRect(visible, e.avoidCorner), reason: e.avoid });
       if (!e.ledge) continue;
       if (e.ledge.at === 0 && this.#ledgeDue(e, vp)) ledgesPending = true;
-      if (walkable || !holds(e) || visible.width <= 0 || visible.height <= 0 || !onlyByHand(e)) continue;
-      const top = walkableSegments(visible, e.layout, clip, 0, arcInset(e.ledge.borderRadius));
-      let segs = visibleSegments(top, e.ledge.edges ?? [], e.layout.x);
-      const covered = coveredParts(top, segs, e.ledge.lids, e.layout);
-      if (top.length > 0 && segs.length === 0 && covered.length === 0) continue;
-      if (!e.fixed && covers.length > 0) segs = underBars(segs, covered, e.layout.y, covers.filter((c) => !isOwnBar(c.of, e)), seen);
-      held.push({ e, ledge: e.ledge, rect: visible, segs, covered, order: held.length });
+      const { ledge } = e;
+      const { line } = ledge;
+      if ((walkable && !line) || !holds(e) || visible.width <= 0 || visible.height <= 0 || !onlyByHand(e)) continue;
+      const bars = e.fixed ? [] : covers.filter((c) => !isOwnBar(c.of, e));
+      const at = stretched(ledge.extent, extentOf(line, e.layout));
+      const runs = (ledge.edges ?? []).map(([a, b]) => [at(a), at(b)] as const);
+      const lids = ledge.lids.map((q) => ({ ...q, x0: at(q.x0), x1: at(q.x1) }));
+      if (!line) {
+        const top = walkableSegments(visible, e.layout, clip, 0, arcInset(ledge.borderRadius));
+        let segs = visibleSegments(top, runs, e.layout.x);
+        const covered = coveredParts(top, segs, lids, e.layout);
+        if (top.length > 0 && segs.length === 0 && covered.length === 0) continue;
+        if (bars.length > 0) segs = underBars(segs, covered, e.layout.y, bars, seen);
+        held.push({ e, ledge, rect: visible, width: visible.width, slope: 0, segs, covered, order: held.length });
+        continue;
+      }
+      // 不在元素框的上边：看得见哪几段先整条一起算，和别的东西比高低、问页头盖没盖住，再一截一截地问
+      const on = placed(line, e.layout);
+      const top = clampSegments([[on.x0, on.x1]], [clip.x, clip.x + clip.width]);
+      const shown = visibleSegments(top, runs, e.layout.x);
+      const under = coveredParts(top, shown, lids, e.layout);
+      if (top.length > 0 && shown.length === 0 && under.length === 0) continue;
+      for (const box of stepsOf(line, e.layout)) {
+        const rect = intersect(box, clip);
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const cut = box.y < clip.y - 0.5;
+        const [x0, x1] = [rect.x, rect.x + rect.width];
+        const part = shown.map(([a, b]) => [Math.max(a, x0), Math.min(b, x1)] as const).filter(([a, b]) => b > a);
+        const covered = cut ? [] : under.map((q) => ({ ...q, x0: Math.max(q.x0, x0), x1: Math.min(q.x1, x1) })).filter((q) => q.x1 > q.x0);
+        held.push({ e, ledge, rect, width: line.layer ? on.x1 - on.x0 : visible.width, slope: (on.y1 - on.y0) / (on.x1 - on.x0), segs: cut ? [] : bars.length > 0 ? underBars(part, covered, box.y, bars, seen) : part, covered, order: held.length });
+      }
     }
     // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
     for (const [i, p] of platforms.entries()) {
@@ -1489,30 +1545,36 @@ export class DomPerception implements PerceptionController {
     for (const p of platforms) {
       const row = rows.get(rowOf(p.rect));
       const e = row && this.#entities.get(p.id);
-      // 上沿看得见的台面（这会儿整条滑到页头后面的也算）
-      if (e && (p.walkableSegments.length > 0 || someEdge(e.edges))) row.push({ e, ledge: null, rect: p.rect, segs: p.walkableSegments, order: 0 });
+      // 上沿看得见的台面（这会儿整条滑到页头后面的也算）。歪着的照它那条线比（已经在上面了），外框的上边不是它的上沿
+      if (e && e.ledge?.line?.layer !== null && (p.walkableSegments.length > 0 || someEdge(e.edges))) row.push({ e, ledge: null, rect: p.rect, width: p.rect.width, slope: 0, segs: p.walkableSegments, order: 0 });
     }
+    const slants = new Map<Entity, Held[]>();
     for (const h of kept) {
       const segs = ownPart(h, rows);
       if (!segs) continue;
-      const { semantic, material, materialSource, surfaceColor, borderRadius } = h.ledge;
-      out.push({
-        id: h.e.id,
-        scrollParentId: h.e.scrollParent?.id ?? null,
-        rect: h.rect,
-        walkableSegments: segs,
-        ...(h.covered.length > 0 ? { covered: h.covered } : {}),
-        semantic, material, materialSource, surfaceColor, borderRadius,
-        climbLeft: false,
-        climbRight: false,
-        framed: true,
-        ...(h.e.foot ? { drawn: { sides: false, bottom: false } } : {}),
-        isFixed: h.e.fixed,
-        perch: 'normal',
-        effectOffset: null,
-        hostCue: null,
-        domCapabilities: NOTHING_TO_DO,
-      });
+      if (h.ledge.line === null) {
+        out.push(ledgeOf(h, h.rect, segs, h.covered, undefined));
+        continue;
+      }
+      const parts = slants.get(h.e);
+      if (parts) parts.push({ ...h, segs });
+      else slants.set(h.e, [{ ...h, segs }]);
+    }
+    // 一截一截问过的接回一整条：谁都只当它是一样东西
+    for (const [e, parts] of slants) {
+      const line = e.ledge?.line;
+      const [h] = parts;
+      if (!line || !h) continue;
+      const on = placed(line, e.layout);
+      const y = Math.min(on.y0, on.y1);
+      const rect = intersect({ x: on.x0, y, width: on.x1 - on.x0, height: e.layout.y + e.layout.height - y }, clipOf(e.scrollParent));
+      const covered: Covered = [];
+      for (const q of parts.flatMap((p) => p.covered)) {
+        const last = covered.at(-1);
+        if (last?.by === q.by && q.x0 <= last.x1 + 0.5) covered[covered.length - 1] = { ...last, x1: q.x1 };
+        else covered.push(q);
+      }
+      out.push(ledgeOf(h, rect, joined(parts.flatMap((q) => q.segs)), covered, on));
     }
     return out;
   }
@@ -1640,19 +1702,44 @@ interface Edge {
   readonly e: Entity;
   readonly ledge: Ledge | null;
   readonly rect: Rect2D;
+  /** 整条上沿多宽（歪着的分成一截一截问，rect 只是其中一截；圆角让开的也算，不然外框输给铺满它的封面）、多斜 */
+  readonly width: number;
+  readonly slope: number;
   readonly segs: Platform['walkableSegments'];
   readonly order: number;
 }
 
-/** 要给出去的一处 ledge */
+/** 要给出去的一处 ledge；上沿歪着的是其中的一截 */
 type Held = Edge & { readonly ledge: Ledge; readonly covered: Covered };
 
 /** ledge 上没有哪一样能拿来演 */
 const NOTHING_TO_DO: Platform['domCapabilities'] = Object.freeze({ canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null });
 
-/** 台面那一份给不出能站的地方：它不是台面、只是一段字，或者核对过、一截上沿也看不见 */
+function ledgeOf(h: Held, rect: Rect2D, walkable: Platform['walkableSegments'], covered: Covered, topLine: Platform['topLine']): Platform {
+  const { semantic, material, materialSource, surfaceColor, borderRadius } = h.ledge;
+  return {
+    id: h.e.id,
+    scrollParentId: h.e.scrollParent?.id ?? null,
+    rect,
+    walkableSegments: walkable,
+    ...(covered.length > 0 ? { covered } : {}),
+    ...(topLine ? { topLine } : {}),
+    semantic, material, materialSource, surfaceColor, borderRadius,
+    climbLeft: false,
+    climbRight: false,
+    framed: true,
+    ...(h.e.foot ? { drawn: { sides: false, bottom: false } } : {}),
+    isFixed: h.e.fixed,
+    perch: 'normal',
+    effectOffset: null,
+    hostCue: null,
+    domCapabilities: NOTHING_TO_DO,
+  };
+}
+
+/** 台面那一份给不出能站的地方：它不是台面、只是一段字，或者核对过、一截上沿也看不见；歪着的，那一份最多认得出最高的那一头 */
 function onlyByHand(e: Entity): boolean {
-  return e.platform === null || e.platform.ink !== null || (e.edges !== null && !someEdge(e.edges));
+  return e.platform === null || (e.ledge?.line ?? null) !== null || e.platform.ink !== null || (e.edges !== null && !someEdge(e.edges));
 }
 
 /** 钉在窗口上，不跟着页面走 */
@@ -1677,11 +1764,13 @@ const NESTED_LEDGE_PX = 8;
 
 /**
  * ledge `q` 的上沿和 `p` 的是不是一回事：就在一条线上；或者 `q` 套在 `p` 里面、紧挨着它的上沿；
- * `q` 是条的下沿时，紧接在下面的那一块的上沿也算。一个钉在窗口上、一个跟着页面滚的只是正好路过
+ * `q` 是条的下沿时，紧接在下面的那一块的上沿也算。一个钉在窗口上、一个跟着页面滚的只是正好路过；
+ * 斜得不一样、一条横穿过另一条的也是，只在碰上的那一点附近一样高
  */
 function sameEdge(p: Edge, q: Edge): boolean {
   const below = q.rect.y - p.rect.y;
   if (Math.abs(below) >= NESTED_TOP_SNAP_PX || q.rect.x >= p.rect.x + p.rect.width || p.rect.x >= q.rect.x + q.rect.width || isPinned(p.e) !== isPinned(q.e)) return false;
+  if (Math.abs(p.slope - q.slope) * Math.min(p.width, q.width) >= SAME_EDGE_PX) return false;
   if (q.e.foot || Math.abs(below) < SAME_EDGE_PX) return true;
   return below > 0 && below < NESTED_LEDGE_PX && p.rect.y + p.rect.height > q.rect.y && spans(p.rect, q.rect);
 }
@@ -1691,9 +1780,13 @@ function rowOf(rect: Rect2D): number {
   return Math.floor(rect.y / NESTED_TOP_SNAP_PX);
 }
 
+/** 两处差不多一样宽：封面铺满整张卡片，外面里面的小数差一点点，正转着的时候谁大谁小还一帧一变 */
+const SAME_WIDTH_PX = 1;
+
 /** 两处挨着时这道边归 `q`：台面在先；都是 ledge 的归宽的那一处，一样宽的归先登记的（外层） */
 function outranks(q: Edge, h: Held): boolean {
-  return q.ledge === null || q.rect.width > h.rect.width || (q.rect.width === h.rect.width && q.order < h.order);
+  const wider = q.width - h.width;
+  return q.ledge === null || wider > SAME_WIDTH_PX || (wider >= -SAME_WIDTH_PX && q.order < h.order);
 }
 
 /** 除去和别的台面、别的 ledge 共用的，剩下归它自己的几截；整道边都归别人的返回 null */
@@ -1702,9 +1795,10 @@ function ownPart(h: Held, rows: ReadonlyMap<number, ReadonlyArray<Edge>>): Platf
   const row = rowOf(h.rect);
   for (let i = row - 1; i <= row + 1; i++) {
     for (const q of rows.get(i) ?? []) {
-      if (q === h || !sameEdge(q, h) || !outranks(q, h)) continue;
-      // 整条都在那一块里面的不剩零头：外框圆角让开的那几像素不是另一处能站的
-      if (spans(q.rect, h.rect)) return null;
+      if (q.e === h.e || !sameEdge(q, h) || !outranks(q, h)) continue;
+      // 整条都在那一块里面的不剩零头：外框圆角让开的那几像素不是另一处能站的。
+      // 歪着的是一截一截比的，那一块在这一截上可能正让它盖着，只除去那一块站得住的
+      if (q.slope === 0 && h.slope === 0 && spans(q.rect, h.rect)) return null;
       for (const [a, b] of q.segs) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
     }
   }
@@ -1785,6 +1879,11 @@ function belowCovers(x: number, top: number, bottom: number, covers: ReadonlyArr
     t = Math.max(t, c.y + c.height + COVER_ROOM_PX);
   }
   return t;
+}
+
+/** 几截里落在 [x0, x1] 之间的 */
+function clampSegments(segs: Array<readonly [number, number]>, [x0, x1]: readonly [number, number]): Array<readonly [number, number]> {
+  return segs.map(([a, b]) => [Math.max(a, x0), Math.min(b, x1)] as const).filter(([a, b]) => b - a >= MIN_SEGMENT_PX);
 }
 
 function uncovered(segs: Array<readonly [number, number]>, top: number, covers: ReadonlyArray<Rect2D>): Array<readonly [number, number]> {

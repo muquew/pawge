@@ -80,7 +80,9 @@ export function createFxLayers(opts: FxLayersOptions = {}): FxLayers {
       const placed: Array<{ readonly item: RenderFrame['decals'][number]; readonly rect: Rect2D }> = [];
       let bounds: Rect2D | null = null;
       for (const item of frame.decals) {
-        const rect = frame.snapshot.platforms.find((p) => p.id === item.spec.platformId)?.rect;
+        // 上沿歪着的照外框（和印记记位置时同一个），不照宠物脚下的高低：不然它一走动，字上划的线跟着上下跑
+        const { platforms, ledges } = frame.snapshot;
+        const rect = (ledges?.find((q) => q.id === item.spec.platformId && q.topLine !== undefined) ?? platforms.find((p) => p.id === item.spec.platformId))?.rect;
         if (!rect || rect.width <= 0 || rect.height <= 0) continue;
         placed.push({ item, rect });
         bounds = union(bounds, rect);

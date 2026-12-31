@@ -3,7 +3,7 @@
  * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
  * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
  * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）；
- * 变色龙另有 tongue（舌头水平伸出 px）、rise（每 px 上抬多少）与 bend（舌头弧度倍数），并回传嘴的位置（裁剪后的像素坐标）；
+ * 变色龙另有 tongue（舌头水平伸出 px）、rise（每 px 上抬多少）；
  * camo（如 ffe14a）让它拟态成这个颜色，和伪装技能走同一条调色通道。
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
@@ -13,11 +13,11 @@ import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './ba
 
 declare global {
   interface Window {
-    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number; readonly groundY: number; readonly mouth?: { x: number; y: number } }>;
+    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number; readonly groundY: number }>;
   }
 }
 
-async function render(): Promise<{ png: string; width: number; height: number; groundY: number; mouth?: { x: number; y: number } }> {
+async function render(): Promise<{ png: string; width: number; height: number; groundY: number }> {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number): number => {
     const v = Number(q.get(k));
@@ -92,25 +92,19 @@ async function render(): Promise<{ png: string; width: number; height: number; g
   } else {
     puppet.render2D?.(ctx, vp);
   }
-  // 变色龙：嘴在哪里（门面图要让舌头对准页面上的按钮）；弹射吐舌那一帧把真实的舌头道具也画上
+  // 变色龙弹射吐舌那一帧，把真实的舌头道具也画上
   // （tongue = 舌头水平伸出多远，rise = 每伸出 1 px 向上抬多少，CSS px）
   const tongue = reach;
   const rise = num('rise', 0.08);
   // 木偶自己报正在播哪一帧（和技能里给舌根定位用的是同一个口径）
   const pf = subject.id === 'chameleon' ? (puppet.getPoseFrame?.() ?? null) : null;
-  let mouthAt: { x: number; y: number } | null = null;
-  if (pf) {
+  if (pf && tongue > 0) {
     // 这里直接画木偶、锚点不吸附：舌根那一格按给定的脚底点算
     const from = chameleonMouthAt(x, y, facing, scale, pf.pose, pf.frame, false);
-    mouthAt = from;
-    if (tongue > 0) {
-      const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * rise }), () => scale);
-      prop.extension = 1;
-      // bend：舌头的弧度倍数（1 = 粘住时那道弧，0 = 拉直，更大 = 刚甩出去）
-      prop.bendScale = num('bend', 1);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      prop.renderForegroundProps(ctx);
-    }
+    const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * rise }), () => scale);
+    prop.extension = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    prop.renderForegroundProps(ctx);
   }
   // Crop to the painted pixels (paint bounds are conservative: a curled-up pose keeps its standing box)
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -143,9 +137,7 @@ async function render(): Promise<{ png: string; width: number; height: number; g
   const png = out.toDataURL('image/png');
   // the line it stands on, in the cropped image's pixels (sheets put a card's top edge there)
   const groundY = y * dpr - y0;
-  return mouthAt
-    ? { png, width: out.width, height: out.height, groundY, mouth: { x: mouthAt.x * dpr - x0, y: mouthAt.y * dpr - y0 } }
-    : { png, width: out.width, height: out.height, groundY };
+  return { png, width: out.width, height: out.height, groundY };
 }
 
 function start(): void {

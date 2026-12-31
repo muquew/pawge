@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.guyMHN3d.js";e();

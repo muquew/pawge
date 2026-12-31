@@ -67,7 +67,7 @@ async function shoot(lang, name) {
   if (still !== false && !holder) throw new Error(`${id}：停住的那张不在任何一刀里`);
   const spec = join(WORK, `${id}.json`);
   writeFileSync(spec, JSON.stringify({
-    size: [width, height], quality: cut.quality, fade: cut.fade ?? 0,
+    size: [width, height], quality: cut.quality, fade: cut.fade ?? 0, border: cut.border ?? 0,
     frames: shots.flatMap((s) => Array.from({ length: end(s) - frame(s.take, s.from) }, (_, i) => frameFile(dir(s.take), s.n, frame(s.take, s.from) + i))),
     ...(cut.out === 'webp' ? { webp: join(ASSETS, `${file}.webp`) } : cut.out === 'mp4' ? { mp4: join(FILM, `pawge-film-${lang}.mp4`) } : {}),
     ...(holder ? { still: { src: frameFile(dir(name), holder.n, still), out: join(ASSETS, cut.out === 'png' ? `${file}.png` : `${file}-still.webp`) } } : {}),

@@ -1,4 +1,4 @@
-"""Cut list to animated WebP (and MP4). Reads one JSON spec: {frames: [path], size, fade, quality, webp, mp4?, still?}."""
+"""Cut list to animated WebP (or MP4) and the held frame. Reads one JSON spec: {frames: [path], size, fade, border, quality, webp?, mp4?, still?}."""
 import json
 import os
 import shutil
@@ -7,7 +7,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 spec = json.load(open(sys.argv[1], encoding="utf-8"))
 W, H = spec["size"]
@@ -16,7 +16,10 @@ FPS = 30
 
 def picture(path):
     im = Image.open(path).convert("RGB")
-    return im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS)
+    im = im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS)
+    if spec.get("border"):  # an ink line round the browser window, so its white bar has an edge on a white page
+        ImageDraw.Draw(im).rectangle((0, 0, W - 1, H - 1), outline="#16130f", width=spec["border"])
+    return im
 
 
 out = tempfile.mkdtemp(prefix="pawge-cut-")

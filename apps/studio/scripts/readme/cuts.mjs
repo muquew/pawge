@@ -1,11 +1,11 @@
 /**
  * 剪辑表。每一刀 { take?, from, to }：时刻写秒数，或 [做到哪一步, 差几秒]（takes.mjs 的 marks）。
  * out：webp 会动，png 只有一张，都进 .github/assets；mp4 进 apps/studio/dist/film。
- * still 是停住的那一张：会动的另存一份 -still，给“减少动态效果”的人看。share 是中英文共用一张。
+ * still 是停住的那一张：会动的另存一份 -still，给“减少动态效果”的人看。border 是四周的墨线。share 是中英文共用一张。
  */
 export const CUTS = {
   /** README 开头：一页小故事，一镜到底 */
-  story: { out: 'webp', size: [1680, 1200], quality: 72, fade: 10, still: ['back', 0.7], shots: [{ from: 0, to: ['back', 4.7] }] },
+  story: { out: 'webp', size: [1680, 1200], border: 6, quality: 72, fade: 10, still: ['back', 0.7], shots: [{ from: 0, to: ['back', 4.7] }] },
   /** 介绍两只宠物的 */
   plane: { out: 'webp', size: [830, 580], quality: 78, fade: 8, still: ['go', 2.7], shots: [{ from: ['go', 0.2], to: ['go', 5.4] }] },
   tongue: { out: 'webp', size: [830, 580], quality: 80, fade: 8, still: ['go', 2.1], shots: [{ from: ['go', 0.6], to: ['go', 5.5] }] },

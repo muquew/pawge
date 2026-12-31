@@ -513,6 +513,16 @@ describe('LifeMind：清空记忆，重新认识', () => {
     }
   });
 
+  it('待了很久才清空的：照样会站起来四下看看，不用等到又过了那么久', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      // 只剩歇着四下看看这一个念头
+      const m = met(seed, { personality: { studious: 0 }, builtinRoutines: false, disableIntents: ['restSit', 'sleep', 'visitInterestingElement', 'patrolPlatform', 'followPointer'] });
+      run(m, 600);
+      m.resetMemory();
+      expect(run(m, 120).some((r) => r.decision?.type === 'pose' && r.decision.pose === 'look' && r.inspect.intent === 'idleObserve'), `种子 ${String(seed)}`).toBe(true);
+    }
+  });
+
   it('盘上的记忆读得晚：刚接过来的内驱不被交接以前存的盖掉，见过什么照换', () => {
     const saved = { v: 1, drives: { energy: 78, mood: 68, affinity: 25, curiosity: 55 }, affinityPeak: 25, lastInteractionMs: NOON, decayedDays: 0, lastSeenMs: NOON, semanticCounts: { code: 12 }, peers: {}, reunions: 2 };
     const m = met(1);

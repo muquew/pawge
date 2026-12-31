@@ -24,6 +24,7 @@ import {
   BOOKMARK_META,
   BOOKMARK_PERSONALITY,
   BOOKMARK_POSE_STYLE,
+  BOOKMARK_PRIVATE_EXPRESSIONS,
   BOOKMARK_PRIVATE_POSES,
   createBookmark,
   createBookmarkStyle,
@@ -85,7 +86,7 @@ describe('书签精灵角色档案', () => {
   it('私有姿态都有回退目标；随机出现的私有姿态经 poseStyle', () => {
     for (const pose of BOOKMARK_PRIVATE_POSES) expect(character.fallback[pose], pose).toBeDefined();
     for (const pose of ['x-standInCard', 'x-adjustClip', 'x-pageTurn']) expect(Object.values(BOOKMARK_POSE_STYLE).flat().map(([p]) => p)).toContain(pose);
-    for (const expr of ['x-proud', 'x-squint']) expect(character.fallback[expr]).toBeDefined();
+    for (const expr of BOOKMARK_PRIVATE_EXPRESSIONS) expect(character.fallback[expr]).toBeDefined();
   });
 
   it('睡觉、醒来、歇脚按所在的地方选姿态：卡片上、窗口下沿上插进去睡、醒来弹出；歇脚时卡片上插着站、窗口下沿上坐着', () => {

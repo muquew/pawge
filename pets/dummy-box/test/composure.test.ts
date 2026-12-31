@@ -1,6 +1,6 @@
 import type { BrainDecision, LocomotionComposure, LocomotionSnapshot, PetPeerInfo, PuppetFrameInput, PageSnapshot, PetWorld, SkillDefinition } from '@pawge/contracts';
 import { createModularPet } from '@pawge/kit-skills';
-import { createFakeWorld, createSnapshot, type FakeWorld } from '@pawge/testkit';
+import { createFakeWorld, createSnapshot, entityId, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxLocomotion, BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
@@ -54,6 +54,9 @@ function show(approachSec: number, showSec: number): SkillDefinition {
   };
 }
 
+/** 出生点是随机的，可能紧挨着窗口边：往窗口中间那头走，不然一步就走到头了 */
+const inward = (x: number, by: number): number => (x < createSnapshot().viewport.width / 2 ? x + by : x - by);
+
 interface Rig {
   readonly pet: ReturnType<typeof createModularPet>;
   readonly fw: FakeWorld;
@@ -82,6 +85,23 @@ async function rig(skills: ReadonlyArray<SkillDefinition> = []): Promise<Rig> {
 }
 
 describe('createModularPet：身子归谁管', () => {
+  it('脚下那块自己在动（内层滚动区在滚）：跟满帧，停下一会儿再歇', async () => {
+    const r = await rig();
+    const id = entityId('card');
+    r.loco.patch = { stance: 'grounded', anchorPlatformId: id, inTransit: false, vx: 0, y: 300 };
+    await r.run(1);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+    r.loco.patch = { ...r.loco.patch, y: 290 };
+    await r.run(1 / 60);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('active');
+    await r.run(1);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+    // 换到另一块上、自己走着去的不算
+    r.loco.patch = { ...r.loco.patch, anchorPlatformId: entityId('other'), y: 200 };
+    await r.run(1 / 60);
+    expect(r.fw.frameRateRequests.at(-1)).toBe('idle');
+  });
+
   it('睡着报 asleep；躺稳之前还醒着（睁着眼、不报 sleeping），躺稳了才摆睡姿', async () => {
     const r = await rig();
     r.loco.patch = { lying: false };
@@ -110,7 +130,7 @@ describe('createModularPet：身子归谁管', () => {
 
   it('走在半路被点了名：先站住再摆姿势；技能自己要走的那段照走', async () => {
     const r = await rig([show(0, 1)]);
-    r.loco.moveToPoint(r.loco.getState().x + 300);
+    r.loco.moveToPoint(inward(r.loco.getState().x, 300));
     await r.run(0.3);
     expect(r.loco.getState().inTransit).toBe(true);
     r.pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, r.fw.world);
@@ -420,7 +440,7 @@ describe('createModularPet：身子归谁管', () => {
     pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world);
     run(30);
     expect(fw.lastState().stance).toBe('sleeping');
-    loco.moveToPoint(loco.getState().x + 200);
+    loco.moveToPoint(inward(loco.getState().x, 200));
     run(4);
     expect(fw.lastState().stance).not.toBe('sleeping');
     expect(mind.woken).toBeGreaterThan(0);
@@ -513,6 +533,18 @@ describe('createModularPet：照大脑的主意办', () => {
     expect(Math.abs(seen[until]?.vx ?? 0), '脚动了才收').toBeGreaterThan(0);
     expect(seen.slice(until).some((f) => f.pose === 'sit')).toBe(false);
     expect(mind.refusals).toEqual([near]);
+  });
+
+  it('叫它往窗口边外面走：走到身子到得了的最近处就停，不对着墙一直迈步', async () => {
+    for (const x of [-50, 1400]) {
+      const loco = new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+      const seen = await play(new ScriptMind([]), 30, { loco, each: (t) => {
+        if (t === 2) loco.moveToPoint(x);
+      } });
+      expect(seen.some((f) => f.t > 2 && Math.abs(f.vx) > 1), String(x)).toBe(true);
+      expect(seen.at(-1)?.vx, String(x)).toBe(0);
+      expect(loco.getState().inTransit, String(x)).toBe(false);
+    }
   });
 
   it('背对着同伴挥手：先转过身来再挥，挥够原来那么久；就在头顶的不转', async () => {

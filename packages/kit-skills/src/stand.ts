@@ -42,12 +42,15 @@ function unreadStands(ctx: SkillExecutionContext, choices: ReadonlyArray<StandCh
  * skill, it then takes the first one it can reach even though it covers some words for a moment: doing nothing when
  * asked is worse, and it runs there: the visitor is waiting. What a pet does on its own never covers words. It never
  * goes out of the window to a stand the visitor can't see: it would only be brought back in, set out for it again, and
- * hop in and out at the window's edge. Resolves to false if it could get to none of them, or the one it was going to was
+ * hop in and out at the window's edge. On its own accord it walks and hops there like on any stroll, or not at all: no
+ * flying leap across the screen, no way round through the outside of the window. Resolves to false if it could get to none of them, or the one it was going to was
  * scrolled away. `orOverContent: false` leaves out the second choice (to look again in a moment, say, when the page is
  * still being read). A visitor's choice that is only just coming on screen gets a moment to be read first: setting off
  * at once, it would fall past the box and give up. `'only'`: only the second choice (the first was tried before).
+ * `leap`: it may take that flying leap after all, and it runs. For what it does on its own, only when it is answering the
+ * visitor there and then (they have just come back to the page), and staying where it is would read as not having noticed.
  */
-export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean | 'only' = ctx.origin === 'user'): Promise<boolean> {
+export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean | 'only' = ctx.origin === 'user', leap: boolean = ctx.origin === 'user'): Promise<boolean> {
   const first = choices[0];
   if (first !== undefined && ctx.origin === 'user') {
     await scrolledIn(ctx, first.id);
@@ -57,7 +60,7 @@ export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArr
   for (const overContent of orOverContent === 'only' ? [true] : orOverContent ? [false, true] : [false]) {
     for (const c of overContent ? buttonsLast(ctx, choices) : choices) {
       if (!inView(ctx, c.id)) continue;
-      if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, x: c.x, overContent, ...(ctx.origin === 'user' ? { speed: 'run' as const } : {}) })) continue;
+      if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, x: c.x, overContent, ...(leap ? { speed: 'run' as const } : { viaOffscreen: false }) })) continue;
       return arrive(ctx, c.id, maxWaitSec);
     }
   }

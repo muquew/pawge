@@ -87,6 +87,8 @@ const MOODS: Readonly<Record<string, Mood>> = {
   love: { eyes: OPEN, shut: 'smile', mouth: mouth({ w: 25, c: 12, h: 17, y: 3 }), blush: 1 },
   'x-proud': { eyes: eyes({ out: 0.34, in: 0.3, low: -0.98, pupil: 0.76, x: -0.95, y: 0.1, brow: 1.1, slant: 0.1, cock: 1 }), mouth: mouth({ w: 32, c: 13, x: 5, skew: 9 }), blush: 0.2 },
   'x-squint': { eyes: eyes({ out: 0.3, in: 0.12, bow: 0.18, low: -0.72, pupil: 0.72, x: 0.25, y: 0.15 }), mouth: mouth({ w: 16, c: 6 }), blush: 0 },
+  // neither cross nor smiling (its resting face smiles): lids half down, the mouth nearly a straight line
+  'x-glum': { eyes: eyes({ out: 0.6, in: 0.46, bow: 0.14, y: 0.12 }), mouth: mouth({ w: 17, c: -2, y: -3 }), blush: 0 },
 };
 
 /** A yawn: the mouth wide open and dark. */

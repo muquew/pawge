@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page as browser } from 'vitest/browser';
 import { cleanup, fixture, rig, type Rig } from './helpers.js';
 
 let r: Rig | null = null;
@@ -34,4 +35,43 @@ describe('预算（实施计划 P1.2 验收）', () => {
     expect(best).toBeLessThanOrEqual(9);
     expect(platforms).toBeGreaterThan(5);
   });
+
+  it('一屏上千块小卡片、九十个小标签（PageSnapshot.ledges）滚起来：每帧拼快照不比没有标签的多花多少', async () => {
+    const page = (tag: string): string => `<div style="display:flex;flex-wrap:wrap;gap:2px;padding:20px">${`<div style="width:48px;height:32px;box-sizing:border-box;padding-top:10px;border:1px solid #999;background:#eee">${tag}</div>`.repeat(90)}${'<div style="width:48px;height:16px;box-sizing:border-box;border:1px solid #999;background:#eee"></div>'.repeat(900)}</div><div style="height:3000px"></div>`;
+    /** 滚着的一帧花多久（毫秒，去掉头尾各三成取平均） */
+    const frame = async (html: string, ledges: number): Promise<number> => {
+      fixture(html);
+      const own = rig();
+      try {
+        await own.until((s) => (s.ledges?.length ?? 0) >= ledges && s.platforms.filter((p) => p.walkableSegments.length > 0).length > 600, 20000);
+        await own.settle(1500);
+        const took: number[] = [];
+        for (let i = 0; i < 500; i++) {
+          window.scrollTo(0, 1 + (i % 19));
+          window.dispatchEvent(new Event('scroll'));
+          const t0 = performance.now();
+          own.p.beginFrame(t0);
+          if (i >= 200) took.push(performance.now() - t0); // 前面的让引擎先热起来
+          if (i % 10 === 0) await new Promise((res) => requestAnimationFrame(() => res(undefined)));
+        }
+        return took.sort((a, b) => a - b).slice(90, 210).reduce((a, b) => a + b) / 120;
+      } finally {
+        own.dispose();
+      }
+    };
+    const { innerWidth, innerHeight } = window;
+    await browser.viewport(1280, 900);
+    try {
+      let best = Infinity;
+      for (let attempt = 0; attempt < 3 && best > 2.5; attempt++) {
+        const plain = await frame(page(''), 0);
+        const tagged = await frame(page('<b style="display:block;width:30px;height:18px;background:#1f6feb"></b>'), 80);
+        console.info(`[perception] attempt ${String(attempt + 1)} scrolled frame plain=${plain.toFixed(3)}ms tagged=${tagged.toFixed(3)}ms`);
+        best = Math.min(best, tagged / plain);
+      }
+      expect(best).toBeLessThanOrEqual(2.5);
+    } finally {
+      await browser.viewport(innerWidth, innerHeight);
+    }
+  }, 120000);
 });

@@ -114,6 +114,7 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
     }
   }
   pipeline.dispose();
+  for (const l of surfaces.layers.values()) l.canvas.width = l.canvas.height = 0; // 画布的内存这就还回去，不等回收
   const box = puppet.getPaintBounds();
   if (!box) throw new Error('no paint bounds');
   const room = Math.min(
@@ -127,12 +128,13 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
 
 describe('点得中的就是看得见的', () => {
   for (const [name, pixelScale, screens, create] of BACKENDS) {
-    it.each(screens)(`${name}：画出来的像素都点得中，远处点不中（宠物 × %d，屏幕 × %d）`, (scale, dpr) => {
+    it.each(screens)(`${name}：画出来的像素都点得中，远处点不中（宠物 × %d，屏幕 × %d）`, async (scale, dpr) => {
       const bad: string[] = [];
       const turn = screens.findIndex((s) => s[0] === scale && s[1] === dpr) % 3;
       // 落脚点不在整格上、左右都朝过：每个姿态换一处
-      character.poses.forEach((pose, i) => {
-        if (i % 3 !== turn && !EVERY_POSE.has(`${String(scale)},${String(dpr)}`)) return;
+      for (const [i, pose] of character.poses.entries()) {
+        if (i % 3 !== turn && !EVERY_POSE.has(`${String(scale)},${String(dpr)}`)) continue;
+        await new Promise((done) => setTimeout(done)); // 一口气跑完整份文件，Firefox 一直没空回收，内存能涨到 6 到 10 GB，机器跟着卡死
         const p = create();
         const at = { x: 400 + (i % 7) * 0.45, y: 600 - (i % 5) * 0.6, facing: i % 2 === 0 ? (1 as const) : (-1 as const) };
         const s = compare(p, pixelScale, pose, scale, dpr, at);
@@ -140,7 +142,7 @@ describe('点得中的就是看得见的', () => {
         expect(s.drawn, pose).toBeGreaterThan(200 * scale * scale * dpr * dpr);
         if (s.cut > 0) bad.push(`${pose}：绘制盒把放宽的那一圈截掉 ${s.cut.toFixed(2)}px`);
         if (s.missed + s.tight + s.stray > 0) bad.push(`${pose}：轮廓上点不中 ${String(s.missed)}，挨着轮廓点不中 ${String(s.tight)}，远处误中 ${String(s.stray)}`);
-      });
+      }
       expect(bad).toEqual([]);
     }, 60_000);
   }

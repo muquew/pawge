@@ -11,14 +11,18 @@ export interface ModalState {
 
 const NONE: ModalState = Object.freeze({ active: false, minZIndex: null });
 
-function nativeModal(doc: Document): boolean {
-  if (doc.fullscreenElement) return true;
+/** 用 showModal() 打开的对话框：它外面的整页都点不中 */
+export function nativeModals(doc: Document): Element[] {
   try {
-    return doc.querySelector('dialog:modal') !== null;
+    return [...doc.querySelectorAll('dialog:modal')];
   } catch {
     // 不支持 :modal 的旧内核：退化为 open 且带 aria-modal 的 dialog
-    return doc.querySelector('dialog[open][aria-modal="true"]') !== null;
+    return [...doc.querySelectorAll('dialog[open][aria-modal="true"]')];
   }
+}
+
+function nativeModal(doc: Document): boolean {
+  return doc.fullscreenElement !== null || nativeModals(doc).length > 0;
 }
 
 function visible(el: Element): boolean {

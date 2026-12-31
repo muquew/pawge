@@ -6,6 +6,8 @@ export interface RoamingSlotHandoff {
   readonly vxSign: -1 | 1;
   readonly liveDrives?: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number } | undefined;
   readonly expression?: string | undefined;
+  /** 走的时候还没消的气（0–100，可选）：刚被扔过、被戳烦了的，换一页也还绷着脸，不一翻页就忘 */
+  readonly annoyance?: number | undefined;
 }
 
 export interface RoamingHandoffBundle {

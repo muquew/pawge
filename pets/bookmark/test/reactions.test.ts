@@ -189,7 +189,7 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     expect(fold?.canTarget?.(entityId('card0'), r.snap())).toBe(true);
   });
 
-  it('切走再回来时，屏幕中间正好是它脚下那张大卡片：改折旁边的一张，不当没看见', () => {
+  it('切走再回来时，屏幕中间正好是它脚下那张大卡片：你读的就是这张，折它的角，不跑去折旁边的一张', () => {
     const under = platform('under', { x: 100, y: 300, width: 1080, height: 480 });
     const card = platform('card', { x: 700, y: 560, width: 400, height: 160 });
     const [fold] = createBookmarkSkills().filter((s) => s.meta.id === 'fold-corner');
@@ -197,7 +197,7 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     const at = (t: number, pageVisible: boolean): PageSnapshot => createSnapshot({ platforms: [under, card], frameId: t, timestamp: t * 1000, signals: { msSinceScroll: 60_000, pageVisible } });
     for (let t = 1; t < 5; t++) fold?.scoreSuitability(at(t, true), loco);
     for (let t = 5; t < 20; t++) fold?.scoreSuitability(at(t, false), loco);
-    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: 1 });
+    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('under'), score: 1 });
   });
 
   it('切走再回来，读完的那一节末尾正好也在画面里：先抚平它给你留的折角，盖章不抢在前面', () => {

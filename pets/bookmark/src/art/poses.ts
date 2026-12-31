@@ -88,6 +88,7 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   'x-standInCard': { blend: 0.55, leave: 0.5 },
   dragged: { look: 0.5, blend: 0.14 },
   thrown: { look: 0, blend: 0.1, ribbon: 0.4 },
+  'x-flat': { look: 0, blend: 0.07, leave: 0.45, ribbon: 0.3 },
   dizzy: { look: 0 },
   coverEyes: { look: 0.2, wait: 0 },
   turnAway: { blend: 0.3 },
@@ -299,6 +300,8 @@ const MOODS: Readonly<Record<string, (t: number, since: number) => Partial<Rig>>
   // chest out, hands on its hips
   'x-proud': () => ({ nPut: 1, nHx: -120, nHy: 104, nOn: 1, nEl: -1, nTop: 0, fPut: 1, fHx: 120, fHy: 104, fOn: 1, fEl: 1, fTop: 0, sy: 1.03, bend: -3, upper: -8, faceY: 7, clip: -6 }),
   'x-squint': () => ({ upper: 26, bend: 6, lean: 2, faceY: -6, gy: 0.2 }),
+  // getting over it: arms hanging again, still a bit slumped
+  'x-glum': () => ({ upper: 13, bend: 4, hip: -3, faceY: -5, clip: 6, nA: -22, nB: -10, fA: 22, fB: 10 }),
 };
 
 /** Lays the expressions (weighted, as the face cross-fades) onto a pose's rig. */
@@ -524,6 +527,21 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       const p = wave(ph);
       const q = wave(ph + 0.25);
       return front({ yaw: 0.3, spin: 360 * ph, hip: 118, bend: 9 * q, lean: 3 * p, sy: 1, nA: -104 + 26 * p, nB: -136 + 44 * q, fA: 104 + 26 * p, fB: 136 + 44 * q, nLen: 1.08, fLen: 1.08, nFx: -118 + 40 * q, nFy: 26 + 26 * p, nPitch: -24, fFx: 118 + 40 * q, fFy: 26 - 26 * p, fPitch: -24, faceY: 4 });
+    },
+  },
+  // Come down flat on its front: one bounce, arms and legs where they fell, the clip still ringing
+  'x-flat': {
+    cycle: 1,
+    loop: false,
+    rig: ({ t }) => {
+      const up = keys(t, [[0, 26], [0.07, 0, 'out'], [0.17, 20], [0.28, 0, 'out'], [1, 0]]);
+      const ring = Math.exp(-4 * t);
+      return side({
+        yaw: 0.72, x: -190, hip: 74 + up, lean: 90, bend: 3 * ring * wave(t * 5), lower: 0, upper: 0, sy: 1 - 0.05 * ring,
+        nPut: 1, nOn: 0, nHx: 262, nHy: 12 + up * 0.6, nEl: -1, nLen: 1.3, fPut: 1, fOn: 0, fHx: 226, fHy: 16 + up * 0.4, fEl: -1, fLen: 1.2,
+        nFx: -330, nFy: 16 + up, nPitch: -86, nKnee: 1, fFx: -318, fFy: 26 + up, fPitch: -86, fKnee: 1,
+        face: -0.2, faceY: 4, clip: 26 * ring * wave(t * 6),
+      });
     },
   },
   dizzy: {

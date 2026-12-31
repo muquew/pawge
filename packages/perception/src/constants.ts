@@ -127,3 +127,30 @@ export const FOOT_HEIGHT_PX = 1;
 export const SWEEP_WAIT_MS = 400;
 /** 滚动停下这么久才算停稳，再核对已经核对过的边 */
 export const EDGE_SETTLE_MS = 200;
+/**
+ * 只有访客放才站的上沿（PageSnapshot.ledges）：画了框的至少这么宽、这么高（“新”那样的角标、小头像、迷你按钮）；
+ * 更矮的是一道线（进度条、标题下的短线），要宽一点、颜色分明一点才算；嵌进来的页面再小就是统计用的，看不见
+ */
+export const LEDGE_MIN_WIDTH = 24;
+export const LEDGE_MIN_HEIGHT = 16;
+export const LEDGE_LINE_MIN_HEIGHT = 2;
+export const LEDGE_EMBED_MIN_PX = 48;
+/** 占了窗口这么大一片的输入区是整个编辑器，不是一个框 */
+export const LEDGE_EDITOR_MAX_AREA = 0.5;
+/** 快照里画面外的最多给这么多处，离画面近的先给。画面里看得见的都给：访客放在哪一个上都该接得住 */
+export const MAX_LEDGES = 80;
+/** 通栏的条、顶边离页面（窗口）顶不到这么高的条：宠物在它上沿站不直，能站的是它的下沿（页头） */
+export const BAR_HEADROOM_PX = 96;
+/** 换页的几个信号隔这么久以内算同一次：内容先换上来、地址随后才变，或者地址变了紧接着又改写一回 */
+export const ROUTE_MERGE_MS = 1500;
+/** 地址变了以后这么久以内换上来的内容，换几回都是那一次的（先摆个占位的骨架，数据到了再换成真的） */
+export const ROUTE_CONTENT_MS = 5000;
+/**
+ * 台面自己在动（悬停浮起、按下沉、整块滑进来）时一帧帧跟着量，所有正在动的加起来每帧最多量这么多回位置，轮着来；
+ * 一段过渡、动画最多跟这么久，再长的（跑马灯）等它停下再重测
+ */
+export const FOLLOW_READS = 8;
+export const FOLLOW_MAX_MS = 2000;
+/** 鼠标、手指点下去、松开、移上来、移开之后这么久里，每帧看一眼那儿能站的（最多这么多个）挪没挪：:hover、:active 没写过渡时什么信号都没有 */
+export const POKE_MS = 100;
+export const POKE_READS = 4;

@@ -38,6 +38,13 @@ export interface PageSnapshot {
     readonly scrollParentId: EntityId | null;
     readonly rect: Rect2D; // 已与全部祖先 clipRect 求交后的真实可见框
     readonly walkableSegments: ReadonlyArray<readonly [number, number]>;
+    /**
+     * 上沿本来看得见、这会儿让别的东西（弹出来的菜单、弹窗、提示，fixed 的也算）盖住了的几截：从 x0 到 x1，`by` 是盖着它的那样东西的框。
+     * 台面还在底下，不是没了：正站在那儿的不算踩空，那样东西一收走这一截就回到 walkableSegments 里（两头总在同一帧里换，不会空出一帧）。
+     * 不在 walkableSegments 里，没站在上面的别往那儿去。ledges 里的也一样。没有被盖住的就不给。
+     * 半透明的暗幕不算盖住（边只是暗了一点），弹窗只算板子后面的那一截；铺满窗口的一层实底、毛玻璃算，`by` 就是整个窗口那么大
+     */
+    readonly covered?: ReadonlyArray<{ readonly x0: number; readonly x1: number; readonly by: Rect2D }> | undefined;
     readonly semantic: PlatformSemantic;
     readonly material: PlatformMaterial;
     readonly materialSource: 'inferred' | 'declared' | 'fallback'; // declared 来自 data-pawge-material；fallback 为推断不出时的保守 paper（第 5.7 节）
@@ -63,12 +70,18 @@ export interface PageSnapshot {
       readonly magnify?: boolean | undefined;    // 放大镜照得出放大的字：整块搬不动的（带按钮的代码块、太大太碎的），原物不动、只把看得见的字放大重画也行
     };
   }>;
+  /**
+   * 看得见上沿、它自己却不会去站的东西（可选）：输入框（密码框也是，只给几何）、视频、嵌入的框、进度条、几十像素的小按钮、行内的小标签、
+   * 贴着白底的照片、很浅的灰卡片、浮在角上的提示、页头下沿、留白区（keepClear）和里面的东西……只有访客亲手把宠物放上去才站得住。闲逛、寻路、技能挑地方都不看它，
+   * 原来该让开的照样让开。形状和 platforms 里的一样；和 platforms 里同一个 id 的是同一样东西，那儿一截能站的都没有、这儿有
+   */
+  readonly ledges?: PageSnapshot['platforms'];
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
   readonly occluders: ReadonlyArray<{ readonly id: EntityId; readonly scrollParentId: EntityId | null; readonly rect: Rect2D; readonly borderRadius: number; readonly zOrder: number; readonly alwaysFront: boolean }>;
   readonly avoidZones: ReadonlyArray<{
     readonly id: EntityId;
     readonly rect: Rect2D;
-    /** keepClear：页面作者用 [data-pawge-avoid] 标出的留白区（大标题、工具栏），宠物不在那里出生、停留或闲逛 */
+    /** keepClear：页面作者用 [data-pawge-avoid] 标出的留白区（大标题、工具栏），宠物自己不在那里出生、停留或闲逛；访客亲手放上去照样站得住（见 ledges） */
     readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget' | 'keepClear';
   }>;
   /**

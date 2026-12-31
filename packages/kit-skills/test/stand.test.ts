@@ -7,6 +7,7 @@ const id = (s: string): EntityId => s as EntityId;
 /** clear: stands it can reach without covering words; crowded: reachable only over words */
 function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowded: string[], tops: Record<string, number> = {}, arrives = true, onWait: (t: number) => void = () => undefined) {
   const tried: string[] = [];
+  const leaps: boolean[] = [];
   let waited = 0;
   let t = 0;
   let sinceScroll = 5000;
@@ -16,7 +17,8 @@ function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowde
     signal: { aborted: false },
     world: { getSnapshot: () => ({ signals, avoidZones: [], platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
     locomotion: {
-      navigateToPlatform: (p: EntityId, o?: { overContent?: boolean }) => {
+      navigateToPlatform: (p: EntityId, o?: { overContent?: boolean; viaOffscreen?: boolean }) => {
+        leaps.push(o?.viaOffscreen !== false);
         tried.push(`${p}${o?.overContent === true ? '!' : ''}`);
         return clear.includes(p) || (o?.overContent === true && crowded.includes(p));
       },
@@ -34,7 +36,7 @@ function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowde
       return Promise.resolve(arrives);
     },
   } as unknown as SkillExecutionContext;
-  return { ctx, tried, waits: () => waited, time: () => t, scrolling: (on: boolean) => (sinceScroll = on ? 0 : 5000) };
+  return { ctx, tried, leaps, waits: () => waited, time: () => t, scrolling: (on: boolean) => (sinceScroll = on ? 0 : 5000) };
 }
 
 describe('goToStand', () => {
@@ -51,6 +53,14 @@ describe('goToStand', () => {
     const t = ctxFor('user', [], ['b']);
     expect(await goToStand(t.ctx, choices, 5)).toBe(true);
     expect(t.tried).toEqual(['a', 'b', 'a!', 'b!']);
+  });
+
+  it('leaps across the screen when asked, or when it is answering someone; not on a stroll of its own', async () => {
+    for (const [origin, leap, want] of [['user', undefined, true], ['auto', undefined, false], ['auto', true, true]] as const) {
+      const t = ctxFor(origin, ['a'], []);
+      expect(await goToStand(t.ctx, choices, 5, false, leap)).toBe(true);
+      expect(t.leaps).toEqual([want]);
+    }
   });
 
   it('told to leave the crowded ones out, it reports there is nowhere yet instead of covering words', async () => {

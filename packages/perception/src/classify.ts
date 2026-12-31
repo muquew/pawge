@@ -92,6 +92,11 @@ function lower(el: Element, name: string): string {
 export function avoidReasonOf(el: Element, sensitiveAncestor: boolean): AvoidReason | null {
   if (sensitiveAncestor || el.hasAttribute('data-pawge-sensitive')) return 'sensitiveInput';
   if (el.hasAttribute('data-pawge-avoid')) return 'keepClear';
+  return inputReasonOf(el);
+}
+
+/** 它自己是不是输入框、视频，敏不敏感；写在它和外层身上的标记不看 */
+export function inputReasonOf(el: Element): AvoidReason | null {
   const tag = el.tagName;
   if (tag === 'INPUT') {
     const type = lower(el, 'type');
@@ -117,22 +122,29 @@ export function avoidReasonOf(el: Element, sensitiveAncestor: boolean): AvoidRea
   return null;
 }
 
+/** 父元素；到了 Shadow 的根就接着往宿主走 */
+export function parentAcrossShadow(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
 export function isEditableTag(el: Element): boolean {
   return EDITABLE_TAGS.has(el.tagName) || (el instanceof HTMLElement && el.isContentEditable);
 }
 
-/** 平台语义（蓝图 4.3） */
-export function semanticOf(el: Element, style: StyleView): PlatformSemantic {
+/** 平台语义（蓝图 4.3）。`coated`：底色画在伪元素上的控件，自己的样式里看不出框 */
+export function semanticOf(el: Element, style: StyleView, coated = false): PlatformSemantic {
   const tag = el.tagName.toUpperCase();
   const role = lower(el, 'role');
   if (HEADING_TAGS.has(tag) || role === 'heading') return 'heading';
   if (tag === 'PRE' || (tag === 'CODE' && style.display !== 'inline') || MONO.test(style.fontFamily)) return 'code';
   if (MEDIA_TAGS.has(tag) || role === 'img' || (style.backgroundImage.includes('url(') && !hasTextChildren(el))) return 'media';
-  if (isControl(el, style)) return 'control';
+  if (isControl(el, style, coated)) return 'control';
   return 'text';
 }
 
-function isControl(el: Element, style: StyleView): boolean {
+function isControl(el: Element, style: StyleView, coated: boolean): boolean {
   const tag = el.tagName.toUpperCase();
   const role = lower(el, 'role');
   if (CONTROL_TAGS.has(tag) || role === 'button' || role === 'tab' || role === 'switch') return true;
@@ -142,7 +154,7 @@ function isControl(el: Element, style: StyleView): boolean {
   }
   // 按钮样式的链接：有底色或边框、有内边距。定高的按钮常常只写左右的内边距；
   // Safari 里链接的手势算出来是 auto，不能只认 pointer
-  return tag === 'A' && (style.cursor === 'pointer' || el.hasAttribute('href')) && hasVisualBox(style) && Math.max(Number.parseFloat(style.paddingTop), Number.parseFloat(style.paddingLeft)) >= 4;
+  return tag === 'A' && (style.cursor === 'pointer' || el.hasAttribute('href')) && (coated || (hasVisualBox(style) && Math.max(Number.parseFloat(style.paddingTop), Number.parseFloat(style.paddingLeft)) >= 4));
 }
 
 function hasTextChildren(el: Element): boolean {

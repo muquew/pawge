@@ -3,7 +3,7 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { CHAMELEON_LOCALES } from './locales.js';
 
 /** 像素变色龙的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const CHAMELEON_PRIVATE_POSES = ['x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang'] as const;
+export const CHAMELEON_PRIVATE_POSES = ['x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang', 'x-flat'] as const;
 export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
 
 /**
@@ -40,6 +40,7 @@ export const CHAMELEON_CHARACTER: CharacterSpec = {
     'x-camoFreeze': 'idle',
     'x-eyeSwivel': 'look',
     'x-tailHang': 'hang',
+    'x-flat': 'lie',
     'x-sneaky': 'happy',
     'x-blep': 'curious',
     // 动作姿态的回退链终止于必备姿态（2.4）：像素包实现了它们，链只为外部校验与第三方后端兜底

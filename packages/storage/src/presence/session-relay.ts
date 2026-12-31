@@ -39,7 +39,8 @@ export function sanitizeSlot(raw: unknown): RoamingSlotHandoff | null {
     if (energy !== null && mood !== null && affinity !== null && curiosity !== null) liveDrives = { energy, mood, affinity, curiosity };
   }
   const expression = short(r['expression']) ?? undefined;
-  return { petId, enterEdge, yRatio, vxSign, liveDrives, expression };
+  const annoyance = num(r['annoyance'], 0, 100);
+  return { petId, enterEdge, yRatio, vxSign, liveDrives, expression, ...(annoyance !== null ? { annoyance } : {}) };
 }
 
 export function writeSessionRelay(bundle: RoamingHandoffBundle, store: Storage | null = sessionStore(), now: number = Date.now()): boolean {

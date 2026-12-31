@@ -266,7 +266,9 @@ export class BoxLocomotion implements LocomotionAdapter {
     let speed = WALK;
     const goal = this.#goal;
     if (goal?.kind === 'point') {
-      targetX = clamp(goal.x, 0, vp.width);
+      // 贴着窗口边的点：身子到得了的最近处就算到了，不对着墙一直走
+      const half = this.#h() * 0.375;
+      targetX = clamp(goal.x, half, vp.width - half);
       speed = goal.speed;
     } else if (goal?.kind === 'platform') {
       const target = snap.platforms.find((p) => p.id === goal.id);

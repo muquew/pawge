@@ -7,9 +7,11 @@ import {
   clipsContent,
   domCapabilitiesOf,
   hasVisualBox,
+  inputReasonOf,
   isRendered,
   isScroller,
   materialOf,
+  parentAcrossShadow,
   semanticOf,
   surfaceColorOf,
   type StyleView,
@@ -17,6 +19,7 @@ import {
 import { over, type RGBA } from './color.js';
 import {
   ASKED_MAX_PX,
+  BAR_HEADROOM_PX,
   FLOATING_WIDGET_EDGE_PX,
   FLOATING_WIDGET_MAX_AREA,
   FOOT_HEIGHT_PX,
@@ -25,6 +28,11 @@ import {
   FRONT_OCCLUDER_MAX_AREA,
   ICON_MAX_PX,
   ICON_MIN_PX,
+  LEDGE_EDITOR_MAX_AREA,
+  LEDGE_EMBED_MIN_PX,
+  LEDGE_LINE_MIN_HEIGHT,
+  LEDGE_MIN_HEIGHT,
+  LEDGE_MIN_WIDTH,
   MARK_MAX_PX,
   MARK_MIN_PX,
   MAX_CANDIDATES,
@@ -32,17 +40,16 @@ import {
   MIN_PLATFORM_HEIGHT,
   MIN_RULE_WIDTH,
   MIN_PLATFORM_WIDTH,
+  MIN_SEGMENT_PX,
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { drawnEdges, fullyPainted, newProgress, showsBox, underlined, underneath, visibleFrom, type Under } from './edges.js';
-import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
+import { coatOf, drawnEdges, EMBEDS, fullyPainted, newProgress, pseudoSize, selfDrawn, showsBox, underlined, underneath, VISIBLE_LEDGE, VISIBLE_LINE, visibleFrom, type Under } from './edges.js';
+import { arcInset, recomputeClip, type Entity, type Ink, type LedgeLook, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
-/** 另一个页面，里面有什么从外面读不到 */
-const EMBEDS = new Set(['IFRAME', 'OBJECT', 'EMBED']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
@@ -582,9 +589,7 @@ function drawnMarks(el: Element, r: DOMRect): Ink[] {
   for (const which of PSEUDOS) {
     const s = win.getComputedStyle(el, which);
     if (!/^(""|'')$/.test(s.content) || !isRendered(s) || !(hasVisualBox(s) || px(s.borderLeftWidth) + px(s.borderRightWidth) + px(s.borderBottomWidth) > 0)) continue;
-    const pad = s.boxSizing === 'border-box' ? 0 : 1;
-    const w = px(s.width) + pad * (px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth));
-    const h = px(s.height) + pad * (px(s.paddingTop) + px(s.paddingBottom) + px(s.borderTopWidth) + px(s.borderBottomWidth));
+    const { w, h } = pseudoSize(s);
     const most = ofTick(el) ? ICON_MAX_PX : MARK_MAX_PX;
     if (w < TICK_MIN_PX || h < TICK_MIN_PX || w > most || h > most) continue;
     host ??= win.getComputedStyle(el);
@@ -675,6 +680,11 @@ interface Ctx {
   readonly inText: boolean | 'inline';
   /** 在吸顶页头这类总盖在宠物前面的东西里：里面的字宠物本来就挡不住 */
   readonly front: boolean;
+  /**
+   * 在留白区（[data-pawge-avoid]）里：宠物自己不去，里面的不作台面、不作目标，字也不另外记（整块已经让开了）。
+   * 只认访客亲手放得上去的上沿（ledges），和焦点进去要让开的输入框
+   */
+  readonly keep: boolean;
   /** 祖先一层层画下来，这里底下是什么颜色（null：底下是图片） */
   readonly under: Under;
 }
@@ -705,13 +715,15 @@ export interface ScanWorld {
   readonly asked: (el: Element) => boolean;
   /** 观察新登记的实体（ResizeObserver 等） */
   readonly observe: (el: Element) => void;
-  /** 元素刚变成留白区：里面已登记的实体立刻淘汰（不等下一整轮），宠物不会还站在里面的旧台面上 */
+  /** 元素刚变成留白区：里面已登记的台面立刻淘汰（不等下一整轮），宠物不会还站在里面的旧台面上；访客放得上去的（ledges）照留 */
   readonly forgetInside: (el: Element) => void;
   /** 走到它时已经看不见了（淡出后还留在页面里的提示）：`whole` 时连同里面的，false 时只有它自己（里面的可能另外看得见） */
   readonly unseen: (el: Element, whole: boolean) => void;
+  /** 走进了一个 open shadow root */
+  readonly entered: (root: ShadowRoot) => void;
 }
 
-const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, under: [255, 255, 255, 255] };
+const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, keep: false, under: [255, 255, 255, 255] };
 
 /** 里面读不到的框：嵌进来的页面，和关着 Shadow DOM 的组件（自定义标签，外面看是空的） */
 function sealed(el: Element, tag: string): boolean {
@@ -728,12 +740,6 @@ function cornerOf(r: DOMRect, vp: { readonly width: number; readonly height: num
 /** 底色已经算进页面底色里的 */
 function isRoot(el: Element): boolean {
   return el === el.ownerDocument.documentElement || el === el.ownerDocument.body;
-}
-
-export function parentAcrossShadow(el: Element): Element | null {
-  if (el.parentElement) return el.parentElement;
-  const root = el.getRootNode();
-  return root instanceof ShadowRoot ? root.host : null;
 }
 
 /**
@@ -879,6 +885,7 @@ export class Scanner {
     if (!el?.isConnected) return;
     if (this.#w.leases.isFrozen(e.id)) return; // 租约期间冻结为签发前几何（4.4）
     const r = el.getBoundingClientRect();
+    if (e.ledge) e.ledge.stale = true;
     if (e.foot) {
       Object.assign(e.layout, footOf(r));
       e.dirty = false;
@@ -953,8 +960,10 @@ export class Scanner {
     let sensitive = false;
     let noFx = false;
     let inInput = false;
+    let keep = false;
     for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64; cur = parentAcrossShadow(cur), depth++) {
-      if (this.#skipped(cur) || cur.hasAttribute('data-pawge-avoid')) return null;
+      if (this.#skipped(cur)) return null;
+      if (cur.hasAttribute('data-pawge-avoid')) keep = true;
       scroller ??= this.#w.scrollerByElement.get(cur) ?? null;
       if (cur.hasAttribute('data-pawge-sensitive')) sensitive = true;
       if (cur.hasAttribute('data-pawge-no-fx')) noFx = true;
@@ -976,7 +985,7 @@ export class Scanner {
         platformTop = { y: r.top, x0: r.left, x1: r.right };
       }
     }
-    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText, front, under: this.#underOf(el) };
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText, front, keep, under: this.#underOf(el) };
   }
 
   /** 某个元素底下是什么颜色：从最近的一层实底往里叠 */
@@ -984,12 +993,20 @@ export class Scanner {
     const chain: Element[] = [];
     for (let cur = parentAcrossShadow(el); cur && chain.length < 64; cur = parentAcrossShadow(cur)) chain.push(cur);
     let under: Under = this.#pageBg;
-    for (const e of chain.reverse()) if (!isRoot(e)) under = underneath(this.#style(e), under);
+    for (const e of chain.reverse()) if (!isRoot(e)) under = underneath(this.#face(e), under);
     return under;
+  }
+
+  /** 它的框照谁的样式画：平常就是它自己，底色画在 ::before / ::after 上的控件是那一层 */
+  #face(el: Element): CSSStyleDeclaration {
+    const style = this.#style(el);
+    return coatOf(el, style, (e) => this.#style(e)) ?? style;
   }
 
   #visit(el: Element, ctx: Ctx, vp: { readonly width: number; readonly height: number }): void {
     if (this.#skipped(el)) return;
+    // 往里走的都算在留白区里；它自己照样登记成回避区。外壳没有大小、离得远的也一样
+    const inside: Ctx = !ctx.keep && el.hasAttribute('data-pawge-avoid') ? { ...ctx, keep: true } : ctx;
     const r = el.getBoundingClientRect();
     const tag = el.tagName.toUpperCase();
     const nearY = vp.height * NEAR_VIEWPORT_RATIO;
@@ -1001,7 +1018,7 @@ export class Scanner {
       const shell = this.#style(el);
       if (shell.display === 'none') return;
       this.#visited.set(el, this.#pass);
-      this.#pushChildren(el, shell.position === 'fixed' ? { ...ctx, fixed: true } : ctx);
+      this.#pushChildren(el, shell.position === 'fixed' ? { ...inside, fixed: true } : inside);
       return;
     }
     if (far && !ctx.fixed) {
@@ -1010,7 +1027,7 @@ export class Scanner {
       const reachesDown = r.top + el.scrollHeight >= -nearY && r.top <= vp.height + nearY && el.scrollHeight > r.height + 1;
       if (r.height < vp.height * 2 && r.width < vp.width * 2 && !reachesDown) return;
       this.#visited.set(el, this.#pass);
-      this.#pushChildren(el, ctx);
+      this.#pushChildren(el, inside);
       return;
     }
     // 名额用完了：画面外的不再量，眼前的照样量完（密密麻麻的表格、长列表，屏幕下半截的字不能当作不存在）
@@ -1021,7 +1038,7 @@ export class Scanner {
     if (!isRendered(style)) {
       const holds = style.visibility === 'hidden' && style.display !== 'none' && Number.parseFloat(style.opacity) > 0.05;
       this.#w.unseen(el, !holds);
-      if (holds) this.#pushChildren(el, ctx);
+      if (holds) this.#pushChildren(el, inside);
       return;
     }
     const fixed = ctx.fixed || style.position === 'fixed';
@@ -1029,7 +1046,11 @@ export class Scanner {
     const noFx = ctx.noFx || el.hasAttribute('data-pawge-no-fx');
     // 敏感容器自身已整体回避；其中的输入控件一律升级为 sensitiveInput
     const ownAvoid = avoidReasonOf(el, false);
-    const avoid = ctx.sensitive && ownAvoid === 'input' ? 'sensitiveInput' : ownAvoid;
+    const marked = ctx.sensitive && ownAvoid === 'input' ? 'sensitiveInput' : ownAvoid;
+    // 留白区里又写了一层：外面那一整块已经让开了，不另外记
+    const avoid = ctx.keep && marked === 'keepClear' ? null : marked;
+    // 宠物自己可以去的地方：当台面、记字、躲猫猫都只看这些
+    const free = avoid === null && !ctx.keep;
     const area = r.width * r.height;
     const vpArea = vp.width * vp.height;
 
@@ -1039,22 +1060,27 @@ export class Scanner {
 
     const sticky = style.position === 'sticky';
     const bg = background(style);
-    const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
+    const front = !ctx.keep && (el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4));
     // 贴着底角的小挂件（聊天按钮）整个让开；横贯窗口底部的条（手机标签栏、一行高的 Cookie 条）不是挂件，它的上沿和高一点的条一样能站
-    const floating = fixed && !(front && r.width >= vp.width * BOTTOM_BAR_WIDTH) && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
+    const floating = !ctx.keep && fixed && !(front && r.width >= vp.width * BOTTOM_BAR_WIDTH) && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
     // 比挂件大得多、自己什么也没画、里面又读不到的框：聊天插件给展开后的面板留的位置，平时只有角上一个按钮看得见
-    const corner = fixed && !floating && avoid === null && !front && sealed(el, tag) && !showsBox(style, ctx.under, r, visibleFrom(el)) ? cornerOf(r, vp) : null;
-    const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
+    const corner = fixed && !floating && free && !front && sealed(el, tag) && !showsBox(style, ctx.under, r, visibleFrom(el)) ? cornerOf(r, vp) : null;
+    const curtain = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38;
+    const isOverlay = curtain && free;
     if (isOverlay) this.#w.overlays.add(el);
 
     const visible = visibleFrom(el);
-    const boxed = showsBox(style, ctx.under, r, visible);
+    let face = style;
+    let boxed = showsBox(style, ctx.under, r, visible);
+    if (!boxed && (face = this.#face(el)) !== style) boxed = showsBox(face, ctx.under, r, visible);
     // 一道横线（<hr>、1px 高的分隔块）：看得见、够长就能站
     const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
     // 点了名的小图案（图标、画出来的光标）：本身不是台面，也认得它，技能好对着它演；不站上去，身子让开
     const asked = r.width <= ASKED_MAX_PX && r.height <= ASKED_MAX_PX && this.#w.asked(el);
+    // 浏览器自己画的进度条、刻度条：Firefox 把它没用上的旧样子写在样式里，读着像有底色、有边框。和别的浏览器一样，只有访客放才站
+    const native = selfDrawn(el) && style.appearance !== 'none';
     const isPlatformCandidate =
-      avoid === null &&
+      free &&
       !floating &&
       !ctx.inInput &&
       tag !== 'BODY' &&
@@ -1062,7 +1088,7 @@ export class Scanner {
       (r.height >= MIN_PLATFORM_HEIGHT || rule) &&
       !isOverlay &&
       (style.display !== 'inline' || REPLACED.has(tag)) &&
-      (BLOCK_PLATFORM_TAGS.has(tag) || boxed || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button' || asked) &&
+      (BLOCK_PLATFORM_TAGS.has(tag) || (boxed && !native) || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button' || asked) &&
       !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !boxed);
     // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
@@ -1079,7 +1105,7 @@ export class Scanner {
     // 浮在页面上的提示、对话框（fixed）里的字也记：宠物画在它们前面。总盖在宠物前面的页头里的不用
     const inline = style.display === 'inline' && !REPLACED.has(tag);
     const counted = ctx.inText === true || (ctx.inText === 'inline' && inline);
-    const ok = !counted && avoid === null && !floating && !ctx.front && !front && !ctx.inInput && !REPLACED.has(tag) && this.#bareTextCount < MAX_BARE_TEXT;
+    const ok = !counted && free && !floating && !ctx.front && !front && !ctx.inInput && !REPLACED.has(tag) && this.#bareTextCount < MAX_BARE_TEXT;
     const small = ok && !isOverlay && tag !== 'BODY' && r.height <= BARE_TEXT_MAX_HEIGHT;
     const loose = ok && !small && (!isPlatformCandidate || duplicate || boxed);
     const drawn = ok && drawnControl(el, r, boxed, (e) => this.#style(e));
@@ -1092,38 +1118,39 @@ export class Scanner {
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = smallInk(el, r);
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
     // 一段字里的图标按钮（安装命令后面的复制钮）：那段字只量了字，按钮没人记，身子就挡在它前面
-    else if (ctx.inText === true && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'BUTTON' || boxed) && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    else if (ctx.inText === true && free && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'BUTTON' || boxed) && iconControl(el, r, boxed)) bare = [wholeBox(r)];
     // 一段字里带底色、描边的按钮（<p> 里并排放着的“安装”“看文档”）：字外面那圈底色也是按钮，身子、气泡只让开字就压在按钮边上
-    else if (ctx.inText === true && !inline && boxed && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (!isPlatformCandidate || duplicate) && r.height <= BARE_TEXT_MAX_HEIGHT && el.matches(CONTROLS)) bare = [wholeBox(r)];
+    else if (ctx.inText === true && !inline && boxed && free && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (!isPlatformCandidate || duplicate) && r.height <= BARE_TEXT_MAX_HEIGHT && el.matches(CONTROLS)) bare = [wholeBox(r)];
     // 链接、按钮里和字并排的小标志、小图标（“图标 + 站名”的标志链接）：字由旁边那个元素自己记，图也不能挡
-    else if ((!isPlatformCandidate || duplicate) && !counted && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'IMG' || tag === 'SVG') && Math.min(r.width, r.height) >= ICON_MIN_PX && r.height <= ICON_MAX_PX && el.closest(CONTROLS) !== null) bare = [wholeBox(r)];
+    else if ((!isPlatformCandidate || duplicate) && !counted && free && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'IMG' || tag === 'SVG') && Math.min(r.width, r.height) >= ICON_MIN_PX && r.height <= ICON_MAX_PX && el.closest(CONTROLS) !== null) bare = [wholeBox(r)];
     // 自己没有字、字全是样式表写上去的小标签（“新”、“deprecated”）
     else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = smallInk(el, r);
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
-    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) {
+    else if (free && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) {
       bare = [wholeBox(r)];
       charted = true;
     }
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
     // 小图案另外记数：一张热力图几百个小格子，不能把字的名额占光
-    const clear = !counted && avoid === null && !floating && !ctx.front && !front && !ctx.inInput;
+    const clear = !counted && free && !floating && !ctx.front && !front && !ctx.inInput;
     if (bare.length === 0 && clear && !isOverlay && this.#markCount < MAX_MARKS) {
       if (wordlessMark(el, tag, r, style, boxed)) bare = [wholeBox(r)];
       else if (small && el.childElementCount === 0 && !boxed) bare = drawnMarks(el, r);
       this.#markCount += bare.length;
     }
-    if (!floating && !ctx.front && !front) bare.push(...playerBar(el, tag, r));
+    if (!floating && !ctx.front && !front && !ctx.keep) bare.push(...playerBar(el, tag, r));
 
     let entity: Entity | null = null;
     if (avoid !== null || floating || corner !== null || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare.length > 0) {
       entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
+      entity.ledgeOnly = false;
       const was = entity.avoid;
       entity.avoid = floating || corner !== null ? 'floatingWidget' : avoid;
       entity.avoidCorner = corner;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp, drawn) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, face, r, boxed ? drawnEdges(face, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp, drawn) : null;
       // 总盖在宠物前面的条（页头、标签栏、Cookie 条）里的按钮：宠物画在条的后面，站到按钮上沿下半身就被条切掉了
       if (ctx.front && entity.platform) entity.platform = { ...entity.platform, perch: 'never', climbable: false };
       entity.edgesStale = true;
@@ -1133,33 +1160,119 @@ export class Scanner {
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
 
-    if (avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
+    // 人看得见上沿、宠物自己却不会去站的（PageSnapshot.ledges）：访客亲手放上去才站。已经当台面的、总盖在宠物前面的条里的
+    // （身子会被条切掉）、敏感区、别人点名不让站的都不记。输入框是空着让人填的，敏不敏感都只给个位置，里面写了什么从来不读
+    const kind = ownAvoid === 'keepClear' || el.hasAttribute('data-pawge-sensitive') ? inputReasonOf(el) : ownAvoid;
+    const field = kind === 'input' || kind === 'sensitiveInput';
+    const barred = ((sensitive || ctx.inInput) && !field) || curtain || corner !== null || isRoot(el) || el.getAttribute('data-pawge-perch') === 'never';
+    // 照片底下铺着什么颜色说不准，有框也可能看不出边：台面那一份核对不出上沿时还用得着这一份
+    const sure = isPlatformCandidate && !duplicate && boxed && tag !== 'IMG' && !face.backgroundImage.includes('url(');
+    this.#keepLedge(el, r, ctx, fixed, entity, barred || sure || ctx.front ? null : this.#ledgeOf(el, tag, style, face, r, ctx, vp, { field, boxed, inline, fixed }));
+
+    let foot = false;
+    if (free && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
       const large = (boxed || tag === 'IMG' || tag === 'VIDEO') && r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX;
-      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under, r))) this.#footEntity(el, style, r, ctx.scroller);
+      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under, r))) {
+        this.#footEntity(el, style, r, ctx.scroller);
+        foot = true;
+      }
     }
+    // 页头那样的条的下沿也是：钉在窗口顶上的、吸顶的（连同套在里面画线的那一层），和不够高、当不了大版块的通栏条
+    const bar = !foot && (avoid === null || avoid === 'keepClear') && !floating && !barred && !inline && !REPLACED.has(tag) && this.#bar(r, vp, fixed ? r.top < BAR_HEADROOM_PX : sticky || ctx.sticky !== null, fixed, front);
+    if (bar && drawnEdges(style, ctx.under, r, VISIBLE_LEDGE).bottom) this.#footLedge(el, style, r, ctx, fixed, sticky ? entity : ctx.sticky);
+    else if (!foot) this.#dropLedge(this.#w.feet.get(el));
 
     const childCtx: Ctx = {
       scroller,
       fixed,
       sensitive,
       noFx,
-      inInput: ctx.inInput || avoid === 'input' || avoid === 'sensitiveInput',
+      inInput: ctx.inInput || field || avoid === 'sensitiveInput',
       sticky: sticky && entity ? entity : ctx.sticky,
       platformTop: entity?.platform ? { y: r.top, x0: r.left, x1: r.right } : ctx.platformTop,
       // 上面已经整个量过的不再放宽
       inText: counted || (bare.length > 0 && !loose) || (entity?.platform?.ink ?? null) !== null ? true : bare.length > 0 ? 'inline' : ctx.inText === 'inline' && inline ? true : false,
       front: ctx.front || front,
-      under: isRoot(el) ? ctx.under : underneath(style, ctx.under),
+      keep: inside.keep,
+      under: isRoot(el) ? ctx.under : underneath(face, ctx.under),
     };
     if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    // 留白区（[data-pawge-avoid]）整块回避：里面的元素不作平台、不作目标
-    if (avoid === 'keepClear') return;
     this.#pushChildren(el, childCtx);
+  }
+
+  /**
+   * 这样东西的上沿访客看不看得见、大小够不够放一只宠物；够就记下（看不看得见进了画面再逐点核对，EdgeProbe.ledge）。
+   * 自己画了框的：输入框、迷你按钮、小标签、很浅的卡片、角上的提示，矮的是一道线（进度条）；
+   * 没画框、画的东西就占满整个框的：照片、视频、嵌进来的页面，浏览器自己画的进度条、音频条。
+   * 这里不限个数（一轮量多少个元素另有上限）：页面一直在变时同一批按钮会反复重扫，按个数发名额早晚发完，
+   * 站着宠物的那个也跟着没了。给多少处由快照决定（MAX_LEDGES）
+   */
+  #ledgeOf(el: Element, tag: string, style: CSSStyleDeclaration, face: CSSStyleDeclaration, r: DOMRect, ctx: Ctx, vp: { readonly width: number; readonly height: number }, on: { readonly field: boolean; readonly boxed: boolean; readonly inline: boolean; readonly fixed: boolean }): LedgeLook | null {
+    const native = selfDrawn(el);
+    // 音频条画成两头圆的，样式里读不出来
+    const radius = tag === 'AUDIO' ? r.height / 2 : borderRadius(face, r.width, r.height);
+    if (r.width < LEDGE_MIN_WIDTH || r.height < LEDGE_LINE_MIN_HEIGHT || r.width - 2 * arcInset(radius) < MIN_SEGMENT_PX) return null;
+    const low = r.height < LEDGE_MIN_HEIGHT;
+    // 大多数元素什么也没画，先看一眼，不必细算
+    const draws = on.boxed || background(face)[3] > 0 || hasVisualBox(face);
+    const boxed = native || (low ? r.width >= MIN_PLATFORM_WIDTH && draws && showsBox(face, ctx.under, r, VISIBLE_LINE) : on.boxed || (draws && showsBox(face, ctx.under, r, VISIBLE_LEDGE)));
+    const embed = EMBEDS.has(tag);
+    const media = embed || tag === 'VIDEO';
+    if (!boxed) {
+      if (low || !(media || tag === 'IMG')) return null;
+      // 铺满窗口的画面是背景；钉在窗口上的透明框（聊天插件、同意弹窗）里面画没画东西读不到
+      if (r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9) return null;
+      if (embed && (on.fixed || style.pointerEvents === 'none' || Math.min(r.width, r.height) < LEDGE_EMBED_MIN_PX)) return null;
+    }
+    if (on.field && r.width * r.height > vp.width * vp.height * LEDGE_EDITOR_MAX_AREA) return null;
+    // 折了行的行内标签，外框的上沿有一截是空的
+    if (on.inline && el.getClientRects().length > 1) return null;
+    const semantic = on.field || native ? 'control' : media ? 'media' : semanticOf(el, style, face !== style);
+    const mat = materialOf(el, face, semantic);
+    return { semantic, material: mat.material, materialSource: mat.source, surfaceColor: surfaceColorOf(el, (e) => (e === el ? face : this.#style(e)), this.#pageBg), borderRadius: radius, boxed };
+  }
+
+  /**
+   * 记到元素自己那一份上；它什么也不是时只为这个登记一份。
+   * 原来是台面、留白区，这一眼看不再是的：那些照旧留到整页看完再撤（Perception.#finishPass），这里只添上 ledge
+   */
+  #keepLedge(el: Element, r: DOMRect, ctx: Ctx, fixed: boolean, entity: Entity | null, ledge: LedgeLook | null): void {
+    let e = entity ?? this.#w.byElement.get(el);
+    if (!ledge) {
+      this.#dropLedge(e);
+      return;
+    }
+    if (!e || (!entity && e.ledgeOnly)) {
+      const fresh = !e;
+      e = this.#ensureEntity(el, r, ctx.scroller, fixed, false, ctx.sticky);
+      if (fresh) e.ledgeOnly = true;
+    }
+    this.#putLedge(e, ledge);
+  }
+
+  /** 认出来的样子换成这一眼的，核对过的边先照用 */
+  #putLedge(e: Entity, ledge: LedgeLook): void {
+    const was = e.ledge;
+    e.ledge = { ...ledge, edges: was?.edges ?? null, lids: was?.lids ?? [], stale: true, at: was?.at ?? 0, progress: was?.progress ?? newProgress(), seenPass: this.#pass };
+  }
+
+  #dropLedge(e: Entity | undefined): void {
+    if (e) e.ledge = null;
+  }
+
+  /**
+   * 页头那样的条：上沿贴着窗口、页面的顶，宠物在那儿站不直，能站的是底下那道边。`pinned`：钉在窗口顶上、吸顶的；
+   * 其余的要通栏，或者离页面顶不到一只宠物高。够高的（FOOT_MIN_HEIGHT_PX）大版块台面那边已经看过了
+   */
+  #bar(r: DOMRect, vp: { readonly width: number; readonly height: number }, pinned: boolean, fixed: boolean, front: boolean): boolean {
+    if (r.width < vp.width * FOOT_MIN_WIDTH_RATIO || r.height < MIN_PLATFORM_HEIGHT || (r.height >= FOOT_MIN_HEIGHT_PX && !front)) return false;
+    return pinned || (!fixed && ((r.left <= 1 && r.right >= vp.width - 1) || r.top + this.#win.scrollY < BAR_HEADROOM_PX));
   }
 
   #pushChildren(el: Element, ctx: Ctx): void {
     // 逆序入栈，保证按文档顺序出栈（祖先先于后代，滚动容器先于其内容）
     const shadow = el.shadowRoot; // 只有 open 的 Shadow 可读；closed 的宿主整体视为不透明盒子
+    if (shadow) this.#w.entered(shadow);
     if (shadow) for (let c = shadow.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
     for (let c = el.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
   }
@@ -1168,7 +1281,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, ledge: null, ledgeOnly: false, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -1193,20 +1306,31 @@ export class Scanner {
     return e;
   }
 
-  /** 大版块、大图的下沿，和只在底下画了一道线的（表格行、列表行、标题），登记成单独一块台面；看不看得见由 edges.ts 核对 */
-  #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
+  /** 下沿单独记一份；`host`：吸顶的条自己，条跟着窗口走多少、下沿跟着走多少 */
+  #ensureFoot(el: Element, r: DOMRect, scroller: Scroller | null, fixed: boolean, host: Entity | null): Entity {
     let e = this.#w.feet.get(el);
     if (!e || e.scrollParent !== scroller) {
       if (e) e.scrollParent?.entities.delete(e);
       const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
-      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed, sticky: false, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, ledge: null, ledgeOnly: false, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: host };
       this.#w.feet.set(el, e);
       this.#w.observe(el);
     }
+    e.fixed = fixed;
+    e.stickyHost = host;
     this.#w.entities.set(e.id, e);
     Object.assign(e.layout, footOf(r));
     e.seenPass = this.#pass;
     e.dirty = false;
+    scroller?.entities.add(e);
+    return e;
+  }
+
+  /** 大版块、大图的下沿，和只在底下画了一道线的（表格行、列表行、标题），登记成单独一块台面；看不看得见由 edges.ts 核对 */
+  #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
+    const e = this.#ensureFoot(el, r, scroller, false, null);
+    e.ledge = null;
+    e.ledgeOnly = false;
     e.edgesStale = true;
     e.platform = {
       semantic: 'media',
@@ -1223,7 +1347,16 @@ export class Scanner {
       ink: null,
       inner: null,
     };
-    scroller?.entities.add(e);
+  }
+
+  /** 页头那样的条的下沿：宠物自己不去站，访客放上去才算 */
+  #footLedge(el: Element, style: StyleView, r: DOMRect, ctx: Ctx, fixed: boolean, host: Entity | null): void {
+    let e = this.#w.feet.get(el);
+    if (!e || e.ledgeOnly) {
+      e = this.#ensureFoot(el, r, ctx.scroller, fixed, host);
+      e.ledgeOnly = true;
+    }
+    this.#putLedge(e, { semantic: 'media', material: 'ground', materialSource: 'inferred', surfaceColor: this.#pageBg, borderRadius: borderRadius(style, r.width, r.height), boxed: true });
   }
 
   #ensureScroller(el: Element, r: DOMRect, style: StyleView, ctx: Ctx): Scroller {
@@ -1286,11 +1419,12 @@ export class Scanner {
     return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, drawn: PlatformInfo['drawn'], named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }, control: boolean): PlatformInfo | null {
+  #platformInfo(el: Element, style: CSSStyleDeclaration, face: CSSStyleDeclaration, r: DOMRect, drawn: PlatformInfo['drawn'], named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }, control: boolean): PlatformInfo | null {
     const boxed = drawn !== null;
-    const semantic = control ? 'control' : semanticOf(el, style);
-    const mat = materialOf(el, style, semantic);
-    const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
+    const semantic = control ? 'control' : semanticOf(el, style, face !== style);
+    const mat = materialOf(el, face, semantic);
+    const surface = surfaceColorOf(el, (e) => (e === el ? face : this.#style(e)), this.#pageBg);
+    const radius = borderRadius(face, r.width, r.height);
     const perchAttr = el.getAttribute('data-pawge-perch');
     const wordy = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !boxed;
     const ink = wordy ? runsOf(el, r, (c) => this.#inline(c)) ?? inkOf(el, r) ?? this.#unmeasured(el, r, semantic === 'control') : null;
@@ -1300,7 +1434,7 @@ export class Scanner {
       material: mat.material,
       materialSource: mat.source,
       surfaceColor: surface,
-      borderRadius: borderRadius(style, r.width, r.height),
+      borderRadius: radius,
       perch: perchAttr === 'preferred' || perchAttr === 'never' ? perchAttr : named && ink === null ? 'never' : 'normal',
       hostCue: el.getAttribute('data-pawge-cue'),
       domCapabilities: domCapabilitiesOf(el, style, semantic, {
@@ -1314,7 +1448,7 @@ export class Scanner {
       }),
       // 看不见外框的文字块没有墙可爬；两侧看不看得见（只有一道横线的条目就没有）进了画面再核对
       // 胶囊形的条、圆形的两头是弧，没有一截直边可抓：爬上去身子悬在弧外面的空处
-      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && r.height - 2 * borderRadius(style, r.width, r.height) >= MIN_STRAIGHT_SIDE_PX,
+      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && r.height - 2 * radius >= MIN_STRAIGHT_SIDE_PX,
       boxed,
       drawn,
       ink,

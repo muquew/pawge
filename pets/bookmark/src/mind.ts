@@ -5,7 +5,7 @@
  * itself into a paper plane to cross the page.
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot, Rect2D } from '@pawge/contracts';
-import { BUILTIN_ROUTINES, createLifeMind, poseBeat, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
+import { BUILTIN_ROUTINES, createLifeMind, drowsiness, poseBeat, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
 import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PAINT_BOX, BOOKMARK_PERSONALITY } from './character.js';
 import { BOOKMARK_REACTIONS } from './skills.js';
 
@@ -65,12 +65,7 @@ const BEDTIME: RoutineChain = {
   id: 'bedtime',
   committed: true,
   kind: 'rest',
-  score: (ctx) => {
-    if (ctx.wakeProtected) return 0;
-    const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
-    const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
-    return Math.min(1.1, night * 0.75 + tired * 0.8) * (ctx.typing ? 0.5 : 1);
-  },
+  score: (ctx) => drowsiness(ctx) * (ctx.typing ? 0.5 : 1),
   beats: [
     { id: 'yawn', decide: () => ({ type: 'pose', pose: 'x-yawn', expression: 'sleepy', gaze: null, durationSec: YAWN_SEC + 0.4 }), holdSec: () => YAWN_SEC },
     {
@@ -113,6 +108,7 @@ export function createBookmarkMind(): MindAdapter {
     paintBox: BOOKMARK_PAINT_BOX,
     interests: BOOKMARK_INTERESTS,
     gestures: { poked: { pose: 'x-poked', sec: 1.5 }, tidy: { pose: 'x-adjustClip', sec: TIDY_SEC }, wakeSec: WAKE_SEC },
+    coolingFace: 'x-glum',
     // sleeping goes through the bedtime routine (find a card first); skills are reactions, not random acts
     disableIntents: ['performSignatureSkill', 'sleep'],
     builtinRoutines: false,

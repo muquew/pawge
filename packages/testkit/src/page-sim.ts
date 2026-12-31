@@ -244,7 +244,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
   const peerOf = (m: (typeof made)[number]): PetPeerInfo => {
     const s = m.fw.lastState();
     const performing = (m.pet.getInspectState?.().activeSkill ?? null) !== null;
-    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, landing: m.fw.states.at(-1)?.landing ?? null, performing };
+    return { slotId: m.fw.world.slotId, petId: m.pet.meta.id, x: s.x ?? 0, y: s.y ?? 0, facing: m.fw.states.at(-1)?.facing ?? 1, stance: s.stance ?? 'grounded', anchorPlatformId: s.anchorPlatformId ?? null, action: s.action, expression: s.expression, bounds: m.pet.getBounds?.() ?? null, holding: m.fw.states.at(-1)?.holding ?? null, landing: m.fw.states.at(-1)?.landing ?? null, performing };
   };
   const refresh = (): void => {
     for (const m of made) {

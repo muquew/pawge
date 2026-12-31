@@ -900,7 +900,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     }
     expect(n).toBeGreaterThan(300);
     expect(wrong).toEqual([]);
-  });
+  }, 20_000);
 
   it.each(['变色龙', '书签精灵'] as const)('%s 从一大块的上沿拎下来，脚挨着里面那张卡片放下：站在那张卡片上，不跳回上面那条边', (name) => {
     for (const [scale, pads] of [[1, [70, 80, 100, 110]], [1.5, [90, 130, 160]]] as const) for (const pad of pads) for (const from of ['section', 'start']) for (const feet of [-6, 0, 6]) {

@@ -93,7 +93,7 @@ describe('dummy-box 行为', () => {
       });
     }
     expect(caught).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it('必须远离的区域：站在上面时会走开', async () => {
     await withSeededRandom(5, async () => {

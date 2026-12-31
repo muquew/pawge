@@ -181,6 +181,36 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('宠物站在跨域 iframe 前面：照样点得到、拎得起来；它身边的 iframe 还是归 iframe', async ({ page }) => {
+    const { pageErrors } = await open(page);
+    // 让 iframe 伸出窗口下沿：放在那儿的宠物落到窗口底边，正好站在它前面
+    const box = await page.evaluate(() => {
+      const el = document.getElementById('pg-frame');
+      if (!el) throw new Error('no frame');
+      window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 150));
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, bottom: window.innerHeight };
+    });
+    await settle(page, 800);
+    const at = { x: box.x + box.width * 0.6, y: box.bottom - 20 };
+    await page.evaluate(({ x, y }) => window.__pawgeStudio?.pets.get('slot-1')?.dropAt(x, y), at);
+    await expect.poll(async () => {
+      const r = await petRect(page);
+      return r !== null && (await petStance(page)) === 'grounded' && r.y > box.y && Math.abs(r.x + r.width / 2 - at.x) < 80;
+    }, { timeout: 8000 }).toBe(true);
+    const count = page.frameLocator('#pg-frame').locator('#frame-count');
+    await expect(count).toHaveText('0');
+    await grabPet(page);
+    await page.mouse.move(at.x - 120, box.y - 60, { steps: 12 });
+    expect(await petStance(page)).toBe('dragged');
+    await expect(count).toHaveText('0');
+    await page.mouse.up();
+    await page.mouse.move(box.x + 20, box.y + 40);
+    await page.mouse.move(box.x + 60, box.y + 60, { steps: 5 });
+    await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('自定义弹窗：舞台退到弹窗黑幕之后，关闭后恢复层级', async ({ page }) => {
     await open(page);
     const z = (): Promise<string> => page.evaluate(() => { const el = document.querySelector<HTMLElement>('pawge-stage-host'); return el ? getComputedStyle(el).zIndex : ''; });

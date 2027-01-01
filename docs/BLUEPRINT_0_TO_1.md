@@ -612,7 +612,7 @@ export type BrainDecision =
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void; // 漫游入场接上交接包的实时内驱，和走的时候还没消的气
-  staged?(snapshot: PageSnapshot): boolean; // 这一页安排了亮相（站长标的 hostCue）：接力过来的也在页面上出场，不从屏幕边上跳进来
+  staged?(snapshot: PageSnapshot, scale?: number): boolean; // 这一页安排了亮相（站长标的 hostCue）：接力过来的也在页面上出场，不从屏幕边上跳进来
   receptive?(): boolean; // 这会儿肯不肯应访客的双击去演把戏：没醒透、正晕、正生气的不肯；菜单里点名要的不问。不实现时一律肯
   refreshMemory?(data: unknown, nowMs: number): void; // 记忆在别处变过：换成新的，手上正做的事不打断；不实现时改用 restoreMemory
   serializeMemory(nowMs: number): unknown;

@@ -357,7 +357,7 @@ export interface MindAdapter {
   /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void;
   /** 这一页安排了亮相（站长标的 hostCue）：从上一页、别的标签页过来的，也在页面上出场，不从屏幕边上跳进来。不实现就是没有 */
-  staged?(snapshot: PageSnapshot): boolean;
+  staged?(snapshot: PageSnapshot, scale?: number): boolean;
   /** 停着的这段时间，记忆在别处变过：换成新的，手上正做的事不打断。不实现时改用 restoreMemory */
   refreshMemory?(data: unknown, nowMs: number): void;
   serializeMemory(nowMs: number): unknown;

@@ -1541,9 +1541,12 @@ export class LifeMind implements MindAdapter {
     return loco.y <= (viewport.top ?? 0) || loco.y - h * this.#paintBox.above >= (viewport.bottom ?? viewport.height) || loco.x + half <= 0 || loco.x - half >= viewport.width;
   }
 
-  staged({ platforms, viewport }: PageSnapshot): boolean {
-    // 上沿露着、上面站得下它才算：页面停在下面时，没处亮相
-    return platforms.some((p) => p.hostCue === PEEK_CUE && p.rect.y - this.#heightPx >= (viewport.top ?? 0) && p.rect.y < (viewport.bottom ?? viewport.height));
+  staged({ platforms, viewport, occluders }: PageSnapshot, scale = 1): boolean {
+    // 上沿露着、上面（吸顶的页头底下）站得下它才算：页面停在下面时，没处亮相
+    const vt = viewport.top ?? 0;
+    const top = Math.max(vt, ...occluders.filter((o) => o.alwaysFront && o.rect.y <= vt).map((o) => o.rect.y + o.rect.height));
+    const tall = this.#heightPx * this.#paintBox.above * scale;
+    return platforms.some((p) => p.hostCue === PEEK_CUE && p.rect.y - tall >= top && p.rect.y < (viewport.bottom ?? viewport.height));
   }
 
   /** 跟这只同伴还没打过招呼，或者上回是好一阵子以前了 */

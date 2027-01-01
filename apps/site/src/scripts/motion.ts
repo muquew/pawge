@@ -168,8 +168,10 @@ function showFilms(): void {
       });
       // Not over another one: then it has its turn after that, if it is still pointed at
       shot.addEventListener('pointerenter', () => {
+        // Whoever points at a film is looking at the films already
+        open = true;
         if (running === null) start();
-        else if (!waiting.has(place))
+        else if (film.paused && !waiting.has(place))
           waiting.set(place, () => {
             if (shot.matches(':hover')) {
               start();

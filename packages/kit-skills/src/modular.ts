@@ -1178,7 +1178,7 @@ export class ModularPet implements PetModule {
     const h = this.#config.character.heightPx * scale;
     const out = ls.y <= vis.y || ls.y - h >= vis.y + vis.height || ls.x + h / 2 <= vis.x || ls.x - h / 2 >= vis.x + vis.width;
     if (ls.stance !== 'airborne' || !out) this.#fromEdge = false;
-    else if (this.#mind.staged?.(snapshot) === true) {
+    else if (this.#mind.staged?.(snapshot, world.viewport.scale) === true) {
       this.#fromEdge = false;
       this.#appear(snapshot, world);
     }
@@ -1202,7 +1202,7 @@ export class ModularPet implements PetModule {
     // 没带着心情来的是走出去没人接、原路走回来的，不算刚来
     const stays = h.liveDrives !== undefined;
     this.#fromEdge = false;
-    if (this.#loco.enterFromEdge && !(stays && this.#mind.staged?.(snap) === true)) {
+    if (this.#loco.enterFromEdge && !(stays && this.#mind.staged?.(snap, world.viewport.scale) === true)) {
       this.#loco.enterFromEdge(h.enterEdge, h.yRatio, h.vxSign, snap, world.getPeers(), world.viewport);
       this.#fromEdge = stays;
       this.#ls = this.#loco.getState();

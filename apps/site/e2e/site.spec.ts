@@ -1148,8 +1148,11 @@ test('首页的短片：滚到了从前到后放，不凭运气；有一段下�
     await page.mouse.wheel(0, 300);
     await expect.poll(async () => (await begun())[0], { timeout: 10_000 }).toBe(0);
   }
-  // 两段都放过了：从第一段上划过去，停在第二段上
+  // 正放着的那段，指着它也不从头再来，后一段照样接上
+  await page.locator('[data-film]').first().hover();
   await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1]);
+  await page.mouse.move(5, 5);
+  // 两段都放过了：从第一段上划过去，停在第二段上
   await expect.poll(() => films.last().evaluate((v: HTMLVideoElement) => v.ended), { timeout: 15_000 }).toBe(true);
   await page.locator('[data-film]').first().hover();
   await expect.poll(begun).toEqual([0, 1, 0]);

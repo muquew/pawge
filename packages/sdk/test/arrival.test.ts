@@ -21,19 +21,19 @@ interface Visit {
   readonly alone?: boolean;
   /** 手机那么窄：两只挤在同一扇窄窗口上 */
   readonly phone?: boolean;
-  /** 往下滚了一截：窗口的上沿在屏幕上面，看得见的是另一块 */
-  readonly scrolled?: boolean;
+  /** 往下滚了这么多：窗口的上沿在屏幕上面，或者紧挨着吸顶的页头，看得见的是另一块 */
+  readonly scrolled?: number;
   readonly seconds?: number;
   readonly then?: (st: SimStage) => Promise<void>;
 }
 
 /** 官网首页那样的一页：一扇窗口标了 data-pawge-cue="peek"，两只宠物打开网页时都落在它的上沿 */
-async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, phone = false, scrolled = false, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[] }> {
+async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, phone = false, scrolled = 0, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[] }> {
   return withSeededRandom(seed, async () => {
     const win: SimBlock = { rect: phone ? { x: 15, y: 450, width: 360, height: 1400 } : { x: 36, y: 450, width: 1294, height: 900 }, over: { perch: 'preferred', hostCue } };
-    const blocks: Record<string, SimBlock> = { window: win, ...(scrolled ? { band: { rect: { x: 0, y: 1300, width: 1366, height: 700 } } } : {}) };
+    const blocks: Record<string, SimBlock> = { window: win, ...(scrolled > 0 ? { band: { rect: { x: 0, y: 1300, width: 1366, height: 700 } } } : {}) };
     const page = new SimPage({ width: phone ? 390 : 1366, height: 860, header: 64, blocks: late > 0 ? {} : blocks });
-    if (scrolled) page.scrollTo(700, 0);
+    if (scrolled > 0) page.scrollTo(scrolled, 0);
     const st = await createSimStage({ page, pets: [() => createBookmark(), ...(alone ? [] : [() => createChameleon()])], fps: FPS });
     if (carried) for (const p of st.pets) p.command({ type: 'roamEnter', handoff: { petId: p.pet.meta.id, ...HANDOFF } });
     if (late > 0) {
@@ -105,8 +105,8 @@ describe('打开网页时从窗口边探头（data-pawge-cue="peek"）', { timeo
     }
   });
 
-  it.each([{}, { late: 0.2 }])('刷新时页面停在下面，窗口的上沿看不见（%o）：没处亮相，照旧从屏幕边上跳进来', async (visit) => {
-    const { bookmark, chameleon } = await arrive({ ...visit, scrolled: true, carried: true });
+  it.each([{ scrolled: 700 }, { scrolled: 700, late: 0.2 }, { scrolled: 350 }, { scrolled: 350, late: 0.2 }])('刷新时页面停在下面，窗口的上沿看不见、紧挨着吸顶的页头（%o）：没处亮相，照旧从屏幕边上跳进来', async (visit) => {
+    const { bookmark, chameleon } = await arrive({ ...visit, carried: true });
     for (const frames of [bookmark, chameleon]) expect(frames[shownFrom(frames)]?.stance).toBe('airborne');
     expect(peeks(bookmark)).toBe(0);
   });

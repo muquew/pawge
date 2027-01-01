@@ -1230,8 +1230,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 在哪儿出生。不把视口边当路的宠物先不看窗口下沿：内容上有地方就在内容上，不先站在屏幕底边、过一会儿再跳上去 */
   #spawnSpot(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): SpawnPoint {
+    // 同伴可能也刚落位，画出来的外框还是上一帧画外的：按它报的位置算；正要落到哪儿的，按落脚的那一点算
+    const settled = peers.map((p): PetPeerInfo => {
+      const to = p.landing ? findPlatform(snapshot, p.landing.platformId) : null;
+      return { ...p, bounds: null, ...(p.landing && to ? { x: p.landing.x, y: to.rect.y } : {}) };
+    });
     const solve = (snap: PageSnapshot): SpawnPoint =>
-      this.#spawner.solve({ snapshot: snap, peers, viewport, bodyWidth: this.#hw() * 2, bodyHeight: this.#h(), spacing: this.#spacing(), random: this.#random });
+      this.#spawner.solve({ snapshot: snap, peers: settled, viewport, bodyWidth: this.#hw() * 2, bodyHeight: this.#h(), spacing: this.#spacing(), random: this.#random });
     if (this.#floorIsTransit()) {
       const pt = solve({ ...snapshot, platforms: snapshot.platforms.filter((p) => p.semantic !== 'edge') });
       if (pt.platformId !== null) return pt;
@@ -1264,8 +1269,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     a.steady = known === a.known ? a.steady + dt : 0;
     a.known = known;
     this.#offscreen += dt;
-    // 同伴可能也刚落位，画出来的外框还是上一帧画外的：按它报的位置算
-    const pt = this.#spawnSpot(snap, this.#peers.map((p) => ({ ...p, bounds: null })), vp);
+    const pt = this.#spawnSpot(snap, this.#peers, vp);
     const on = findPlatform(snap, pt.platformId);
     if (!on || on.semantic === 'edge' || (on.perch !== 'preferred' && a.steady < ARRIVE_STEADY_SEC)) return;
     this.#arriving = null;

@@ -350,6 +350,8 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
       },
       command: (c) => {
         m.told = c.type === 'rest' && c.asleep;
+        // 同伴此刻在哪儿，随问随答，和真实内核一样：前一只刚挪了地方，这一只就看得见
+        m.fw.peers = made.filter((o) => o !== m && o.fw.states.length > 0).map(peerOf);
         return m.pet.onDirectorCommand?.(c, m.fw.world) ?? false;
       },
     })),

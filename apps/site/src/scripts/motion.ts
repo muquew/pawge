@@ -16,6 +16,12 @@ function once(el: Element, when: { rootMargin?: string; threshold?: number }, th
   seen.observe(el);
 }
 
+/** At once, or as soon as the tab is looked at */
+function whenSeen(then: () => void): void {
+  if (!document.hidden) then();
+  else document.addEventListener('visibilitychange', then, { once: true });
+}
+
 function arriveInView(): void {
   const seen = new IntersectionObserver(
     (entries) => {
@@ -41,6 +47,8 @@ function arriveInView(): void {
 const PLAY_GAP_MS = 650;
 /** By now the pets have looked out from behind the window, stood up and said hello (3.3 s, then a bubble of about 4) */
 const PETS_FIRST_MS = 8000;
+/** A film that hasn't begun by now (a file that is missing or doesn't come) is given up: the still stays */
+const FILM_BEGINS_MS = 5000;
 
 function playInTurn(): void {
   let next = 0;
@@ -85,7 +93,16 @@ function showFilms(): void {
       next();
     };
     addEventListener('scroll', go, { once: true, passive: true });
-    setTimeout(go, PETS_FIRST_MS);
+    // In a tab nobody looks at, the pets haven't come yet either: it counts from when it is looked at
+    const wait = (): void => {
+      whenSeen(() => {
+        setTimeout(() => {
+          if (document.hidden) wait();
+          else go();
+        }, PETS_FIRST_MS);
+      });
+    };
+    wait();
   }
   for (const [place, shot] of [...document.querySelectorAll<HTMLElement>('[data-film]')].entries()) {
     const still = shot.querySelector('img');
@@ -102,8 +119,13 @@ function showFilms(): void {
     const play = async (): Promise<void> => {
       if (!works || !film.paused) return;
       const over = new Promise((done) => film.addEventListener('ended', done, { once: true }));
+      // Without a file that works `play` neither begins nor fails. Paused, it fails
+      const late = setTimeout(() => {
+        film.pause();
+      }, FILM_BEGINS_MS);
       try {
         await film.play();
+        clearTimeout(late);
         await over;
       } catch {
         works = false;
@@ -141,11 +163,21 @@ function showFilms(): void {
       once(shot, { threshold: 0.7 }, () => {
         // Pointed at in the meantime, it has been seen
         if (film.played.length === 0) waiting.set(place, start);
-        next();
+        // The other one may have come into view in the same frame, and be told only after this one
+        setTimeout(next);
       });
-      // Not over another one: the page moving under a resting pointer would start both
+      // Not over another one: then it has its turn after that, if it is still pointed at
       shot.addEventListener('pointerenter', () => {
         if (running === null) start();
+        else if (!waiting.has(place))
+          waiting.set(place, () => {
+            if (shot.matches(':hover')) {
+              start();
+              return;
+            }
+            waiting.delete(place);
+            next();
+          });
       });
     });
   }

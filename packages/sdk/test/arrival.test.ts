@@ -19,20 +19,26 @@ interface Visit {
   readonly carried?: boolean;
   /** 只有书签精灵：没有同伴替它打招呼 */
   readonly alone?: boolean;
+  /** 手机那么窄：两只挤在同一扇窄窗口上 */
+  readonly phone?: boolean;
+  /** 往下滚了一截：窗口的上沿在屏幕上面，看得见的是另一块 */
+  readonly scrolled?: boolean;
   readonly seconds?: number;
   readonly then?: (st: SimStage) => Promise<void>;
 }
 
 /** 官网首页那样的一页：一扇窗口标了 data-pawge-cue="peek"，两只宠物打开网页时都落在它的上沿 */
-async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[] }> {
+async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, phone = false, scrolled = false, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[] }> {
   return withSeededRandom(seed, async () => {
-    const win: SimBlock = { rect: { x: 36, y: 450, width: 1294, height: 900 }, over: { perch: 'preferred', hostCue } };
-    const page = new SimPage({ width: 1366, height: 860, header: 64, blocks: late > 0 ? {} : { window: win } });
+    const win: SimBlock = { rect: phone ? { x: 15, y: 450, width: 360, height: 1400 } : { x: 36, y: 450, width: 1294, height: 900 }, over: { perch: 'preferred', hostCue } };
+    const blocks: Record<string, SimBlock> = { window: win, ...(scrolled ? { band: { rect: { x: 0, y: 1300, width: 1366, height: 700 } } } : {}) };
+    const page = new SimPage({ width: phone ? 390 : 1366, height: 860, header: 64, blocks: late > 0 ? {} : blocks });
+    if (scrolled) page.scrollTo(700, 0);
     const st = await createSimStage({ page, pets: [() => createBookmark(), ...(alone ? [] : [() => createChameleon()])], fps: FPS });
     if (carried) for (const p of st.pets) p.command({ type: 'roamEnter', handoff: { petId: p.pet.meta.id, ...HANDOFF } });
     if (late > 0) {
       await st.run(late);
-      page.blocks.set('window', win);
+      for (const [id, b] of Object.entries(blocks)) page.blocks.set(id, b);
     }
     if (then) await then(st);
     else await st.run(seconds);
@@ -82,6 +88,76 @@ describe('打开网页时从窗口边探头（data-pawge-cue="peek"）', { timeo
     const { bookmark } = await arrive({ ...visit, hostCue: null, carried: true });
     expect(bookmark[shownFrom(bookmark)]?.stance).toBe('airborne');
     expect(peeks(bookmark)).toBe(0);
+  });
+
+  it.each([
+    ['手机，窗口晚一会儿才认出来', { phone: true, late: 0.15 }],
+    ['手机，窗口晚了半秒才认出来', { phone: true, late: 0.5 }],
+    ['手机，从别的页翻过来', { phone: true, carried: true }],
+    ['手机，从别的页翻过来，窗口又晚一会儿才认出来', { phone: true, carried: true, late: 0.1 }],
+    ['没标的窄卡片，晚一会儿才认出来', { phone: true, late: 0.2, hostCue: null }],
+  ] as Array<[string, Visit]>)('两只一起到（%s）：各站各的，不叠在一起', async (_, visit) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { bookmark, chameleon } = await arrive({ ...visit, seed, seconds: 0.5 });
+      const both = bookmark.findIndex((f, i) => f.stance === 'grounded' && chameleon[i]?.stance === 'grounded');
+      const apart = Math.abs((bookmark[both]?.x ?? NaN) - (chameleon[both]?.x ?? NaN));
+      expect(apart, `seed ${String(seed)}`).toBeGreaterThan(70);
+    }
+  });
+
+  it.each([{}, { late: 0.2 }])('刷新时页面停在下面，窗口的上沿看不见（%o）：没处亮相，照旧从屏幕边上跳进来', async (visit) => {
+    const { bookmark, chameleon } = await arrive({ ...visit, scrolled: true, carried: true });
+    for (const frames of [bookmark, chameleon]) expect(frames[shownFrom(frames)]?.stance).toBe('airborne');
+    expect(peeks(bookmark)).toBe(0);
+  });
+
+  it.each(['left', 'right'] as const)('从%s边走出去又回来：露面的头一帧就在窗口后面，不先站出来一下', async (edge) => {
+    let back = 0;
+    const { bookmark } = await arrive({
+      then: async (st) => {
+        await st.run(6);
+        for (const p of st.pets) p.command({ type: 'roamExit', edge });
+        await st.run(6);
+        back = st.timeSec();
+        for (const p of st.pets) p.command({ type: 'roamEnter', handoff: { petId: p.pet.meta.id, ...HANDOFF, enterEdge: edge } });
+        await st.run(1);
+      },
+    });
+    const again = bookmark.filter((f) => f.t > back);
+    expect(again.every((f) => f.pose === PEEK)).toBe(true);
+  });
+
+  it('页面还没认全就又被叫去别的标签页：走了就走了，不留下来探头', async () => {
+    const { bookmark } = await arrive({
+      carried: true,
+      late: 0.1,
+      then: async (st) => {
+        st.page.blocks.delete('window');
+        await st.run(0.1);
+        for (const p of st.pets) p.command({ type: 'roamExit', edge: 'right' });
+        await st.run(0.1);
+        st.page.blocks.set('window', { rect: { x: 36, y: 450, width: 1294, height: 900 }, over: { perch: 'preferred', hostCue: 'peek' } });
+        await st.run(3);
+      },
+    });
+    expect(peeks(bookmark)).toBe(0);
+  });
+
+  it('正探着头，窗口变窄、把它挤到了圆角边上：马上站出来，不留半个身子悬在角外面', async () => {
+    let narrowed = 0;
+    const { bookmark } = await arrive({
+      alone: true,
+      then: async (st) => {
+        await st.run(1);
+        const x = st.pets[0]?.now().x ?? 0;
+        narrowed = st.timeSec();
+        st.page.width = x + 30;
+        st.page.blocks.set('window', { rect: { x: 36, y: 450, width: x - 32, height: 900 }, over: { perch: 'preferred', hostCue: 'peek' } });
+        await st.run(5);
+      },
+    });
+    expect(bookmark.filter((f) => f.t > narrowed + 0.1 && f.pose === PEEK)).toHaveLength(0);
+    expect(bookmark.filter((f) => f.said === 'line.hello.first')).toHaveLength(1);
   });
 
   it('探到一半被拎起来：不在半空里打招呼，放下站好了再打', async () => {

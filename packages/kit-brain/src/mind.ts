@@ -478,7 +478,7 @@ export class LifeMind implements MindAdapter {
   #roomToSpeak: StepCtx['roomToSpeak'];
   /** 为了打招呼已经挪过一回地方（没有合适的也算）：不来回找 */
   #soughtRoom = false;
-  /** 刚来，这是头一刻。从别的标签页走过来的不算 */
+  /** 刚来，还没露过面：从上一页、别的标签页过来的也算 */
   #entering = false;
   /** 一来到现在，脸露在外面、转得过身来有多久了（秒） */
   #here = 0;
@@ -1357,6 +1357,7 @@ export class LifeMind implements MindAdapter {
     const loco = ctx.loco;
     const entrance = this.#entrance(ctx);
     if (entrance) return entrance;
+    if (this.#exposed(ctx)) return { id: 'whereAmI', decision: { type: 'pose', pose: 'idle', expression: 'happy', gaze: null, durationSec: 0.5 } };
     // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完，原地挥手的还要等它从卡片后面出来
     const head = this.#pending[0];
     const hidden = loco.peekOccluderId !== null || (loco.bodyClip ?? null) !== null;
@@ -1514,10 +1515,22 @@ export class LifeMind implements MindAdapter {
     const here = ctx.anchor();
     if (up === null || here?.hostCue !== PEEK_CUE || loco.stance !== 'grounded' || loco.inTransit) return null;
     if (this.#asleep || this.#sour() || this.#pending.length > 0 || ctx.choosing === true || ctx.reducedMotion || turnsAway(snap)) return null;
-    // 整个身子都得藏得住：离两头太近的，半边会露在外面
-    const half = this.#paintBox.halfWidth * this.#heightPx * (loco.scale ?? 1);
-    if (loco.x - half < here.rect.x || loco.x + half > here.rect.x + here.rect.width) return null;
+    if (!this.#hiddenBehind(here, loco)) return null;
     return { id: 'peekUp', decision: { type: 'pose', pose: up.pose, expression: 'happy', gaze: null, durationSec: up.sec, once: true } };
+  }
+
+  /** 整个身子藏得进这块台面后面：离两头太近的，半边会露在外面 */
+  #hiddenBehind({ rect }: PageSnapshot['platforms'][number], loco: LocomotionSnapshot): boolean {
+    const half = this.#paintBox.halfWidth * this.#heightPx * (loco.scale ?? 1);
+    return loco.x - half >= rect.x && loco.x + half <= rect.x + rect.width;
+  }
+
+  /** 正探着头，窗口变了样、它给挤到了圆角边上：站出来，不留半个身子悬在角外面 */
+  #exposed(ctx: IntentContext): boolean {
+    const cur = this.#current;
+    if (cur?.id !== 'peekUp' || cur.t >= cur.hold || ctx.loco.stance !== 'grounded') return false;
+    const here = ctx.anchor();
+    return here !== null && !this.#hiddenBehind(here, ctx.loco);
   }
 
   /** 在窗口外面、谁也还没看见它：刚来时页面没认全，先在画外等着；从边上跳进来的，头几帧也是 */
@@ -1528,8 +1541,9 @@ export class LifeMind implements MindAdapter {
     return loco.y <= (viewport.top ?? 0) || loco.y - h * this.#paintBox.above >= (viewport.bottom ?? viewport.height) || loco.x + half <= 0 || loco.x - half >= viewport.width;
   }
 
-  staged(snapshot: PageSnapshot): boolean {
-    return snapshot.platforms.some((p) => p.hostCue === PEEK_CUE);
+  staged({ platforms, viewport }: PageSnapshot): boolean {
+    // 上沿露着、上面站得下它才算：页面停在下面时，没处亮相
+    return platforms.some((p) => p.hostCue === PEEK_CUE && p.rect.y - this.#heightPx >= (viewport.top ?? 0) && p.rect.y < (viewport.bottom ?? viewport.height));
   }
 
   /** 跟这只同伴还没打过招呼，或者上回是好一阵子以前了 */

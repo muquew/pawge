@@ -1131,6 +1131,39 @@ test('窗口高得整页都露着、没处可滚：短片等宠物打完招呼�
   await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '放完']);
 });
 
+test('首页的短片：滚到了从前到后放，不凭运气；有一段下载不到，另一段照放；指着的那段等前一段放完就轮到它', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1366, height: 700 });
+  await page.addInitScript(() => {
+    const begun: number[] = [];
+    Object.assign(window, { begun });
+    document.addEventListener('playing', (e) => begun.push([...document.querySelectorAll('[data-film]')].findIndex((f) => f.contains(e.target as Node))), true);
+  });
+  const begun = (): Promise<number[]> => page.evaluate(() => (window as unknown as { begun: number[] }).begun);
+  const films = page.locator('[data-film] video');
+  for (let i = 0; i < 5; i++) {
+    await page.goto('/zh/');
+    await expect(films).toHaveCount(2, { timeout: 10_000 });
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await begun())[0], { timeout: 10_000 }).toBe(0);
+  }
+  // 两段都放过了：从第一段上划过去，停在第二段上
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1]);
+  await expect.poll(() => films.last().evaluate((v: HTMLVideoElement) => v.ended), { timeout: 15_000 }).toBe(true);
+  await page.locator('[data-film]').first().hover();
+  await expect.poll(begun).toEqual([0, 1, 0]);
+  await page.locator('[data-film]').last().hover();
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1, 0, 1]);
+  const first = await page.locator('[data-film] img').first().getAttribute('src');
+  const name = first?.split('/').at(-1)?.replace(/\.\w+$/, '') ?? '';
+  await page.route(new RegExp(`/${name}\\.(mp4|webm)$`), (r) => r.fulfill({ status: 404 }));
+  await page.goto('/zh/');
+  await page.mouse.wheel(0, 300);
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([1]);
+  await expect(page.locator('[data-film] img').first()).toBeVisible();
+});
+
 test('只有首页的窗口请宠物从边上探头', async ({ page }) => {
   for (const path of PAGES) {
     await page.goto(path);

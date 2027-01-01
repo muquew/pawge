@@ -5,8 +5,8 @@
 :lang(zh) #chameleon { --size: 26; --lines: 2; --share: 46; --tall: 26.97; --up: 0; --under: 4; --drop: 11; }
 :lang(en) #chameleon { --size: 17; --lines: 2; --share: 46; --tall: 26.97; --up: 0; --under: 4; --drop: 11; }
 #sheepdog { --top: #e9b872; --paper-ink: #a9cbe8; --z: 1; }
-:lang(zh) #sheepdog { --size: 26; --lines: 1; --share: 34; --tall: 36.69; --up: 0; --under: 5.69; --drop: 24; }
-:lang(en) #sheepdog { --size: 17; --lines: 1; --share: 34; --tall: 36.69; --up: 0; --under: 9.69; --drop: 24; }
+:lang(zh) #sheepdog { --size: 26; --lines: 1; --share: 34; --tall: 36.94; --up: 0; --under: 5.94; --drop: 24; }
+:lang(en) #sheepdog { --size: 17; --lines: 1; --share: 34; --tall: 36.94; --up: 0; --under: 9.94; --drop: 24; }
 @supports selector(:has(*)) {
 .deck:has(#pick-bookmark:checked) { --stage: #f26b61; }
 .deck:has(#pick-bookmark:checked) .specimen:not([data-of="bookmark"]) { visibility: hidden; }

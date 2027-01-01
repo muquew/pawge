@@ -447,6 +447,7 @@ export interface PuppetAdapter {
   hitTest(x: number, y: number): boolean;
   getBounds(): Rect2D | null;
   getPaintBounds(): Rect2D | null;
+  hidesFeet?(): boolean; // 脚藏在台面后面（从边上探头）：不画脚下的影子
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -597,7 +598,7 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
-  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined } // gaze：冲着哪一点做，眼睛也看着那儿；挥手、欢呼的和写了 turn 的，背对着它会先转过身来
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined; readonly once?: boolean | undefined } // gaze：冲着哪一点做，眼睛也看着那儿；挥手、欢呼的和写了 turn 的，背对着它会先转过身来。once：只从头演一遍，被别的姿势打断就作罢
   | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined; readonly viaOffscreen?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined } // anchorRatio：停在台面的哪一处（0 – 1），缺省中间；x：停在离这个横坐标最近、站得下的地方（有它就不看 anchorRatio）
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
@@ -611,6 +612,7 @@ export type BrainDecision =
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void; // 漫游入场接上交接包的实时内驱，和走的时候还没消的气
+  staged?(snapshot: PageSnapshot, scale?: number): boolean; // 这一页安排了亮相（站长标的 hostCue）：接力过来的也在页面上出场，不从屏幕边上跳进来
   receptive?(): boolean; // 这会儿肯不肯应访客的双击去演把戏：没醒透、正晕、正生气的不肯；菜单里点名要的不问。不实现时一律肯
   refreshMemory?(data: unknown, nowMs: number): void; // 记忆在别处变过：换成新的，手上正做的事不打断；不实现时改用 restoreMemory
   serializeMemory(nowMs: number): unknown;
@@ -1216,7 +1218,7 @@ export interface PerceptionController {
 | 属性 | 作用 |
 | --- | --- |
 | `data-pawge-perch="preferred" \| "never"` | 宠物偏爱栖息 / 永不站上该元素 |
-| `data-pawge-cue="<cueId>"` | 宠物走近或站上时触发 `hostCue` 彩蛋（大脑 P2 处理） |
+| `data-pawge-cue="<cueId>"` | 给宠物的提示词，进快照的 `hostCue`（大脑 P2 处理），不认识的不理。`peek`：宠物一来就落在它上面时，先从上沿后面探出头来，再跳上来站好 |
 | `data-pawge-sensitive` | 敏感区：触发 `avertGaze`，子树禁签任何租约 |
 | `data-pawge-no-fx` | 允许站立与覆盖层效果，禁止 T1 / T2 作用于该子树 |
 | `data-pawge-avoid` | 留白区：整块成为 `keepClear` 回避区，宠物自己不在此出生、停留或闲逛，子树不作平台，只进 `ledges`（访客亲手放上去还是站得住）；伸到视口底边时地面在它下面断开（大标题、工具栏、卡片网格） |
@@ -1577,7 +1579,7 @@ export interface PresenceAdapter {
 
 **主权规则**（两种后端一致）：持锁者即主权页。主权页在页面隐藏超过 `1s` 后主动释放；可见且获得焦点的标签页在没有主权页时立即接管，在有主权页时发出移交请求，由主权页在下一帧以 `roamExit` 走出边缘后释放；同时有多个可见窗口时，主权停留在最近获得焦点者，不来回抢夺（移交请求之间至少间隔 `3s`）。
 
-**同一标签页内跳转**（多页面站点的整页导航）：`pagehide` 时把位置比例、朝向、当前内驱与表情写入 `sessionStorage` 的一条短期接力记录（`10s` 过期，只含数值），新页面挂载时若读到有效记录，宠物从同侧边缘续接而不是重新出生。接力经 `PawgeRuntimeModules.sessionRelay` 注入内核。
+**同一标签页内跳转**（多页面站点的整页导航）：`pagehide` 时把位置比例、朝向、当前内驱与表情写入 `sessionStorage` 的一条短期接力记录（`10s` 过期，只含数值），新页面挂载时若读到有效记录，宠物从同侧边缘续接而不是重新出生；那一页安排了亮相的（`data-pawge-cue="peek"`，`MindAdapter.staged`），改为在台面上出场，内驱照样接上。接力经 `PawgeRuntimeModules.sessionRelay` 注入内核。
 
 **离场与入场的执行**：内核收到 `onTransferOut(edge)` 后向每只宠物下发 `roamExit`，宠物经 `LocomotionAdapter.exitThroughEdge` 走出边缘（拖拽可打断）；全部离开或等满 `2.5s` 后，内核按各槽位的落点高度比例、朝向、`MindAdapter` 的实时内驱与当前表情组装交接包。接收方在 `onTransferIn` 中按 `petId` 把每条记录交给对应槽位的 `roamEnter`，宠物经 `enterFromEdge` 从对侧边缘进入、经 `adoptLiveDrives` 接上内驱；未实现这些可选方法的宠物退化为原地淡出与重新出生。
 

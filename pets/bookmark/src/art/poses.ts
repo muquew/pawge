@@ -21,6 +21,13 @@ const STAND_IN_CARD = 36 * PX;
 const SLEEP_IN_CARD = 41 * PX;
 /** Ducking behind the card's edge: this much further down */
 const DUCK = 9 * PX;
+/** Right down behind an edge, paper clip and all */
+const OUT_OF_SIGHT = 97 * PX;
+/** Nothing but its eyes over the edge, its mouth still behind it */
+const EYES_ONLY = STAND_IN_CARD + 12 * PX;
+/** Coming up behind an edge, having a look round and hopping out ('x-peekUp'), seconds; the hop begins this far in */
+export const HOP_OUT = 2.84;
+export const PEEK_UP_SEC = 3.3;
 /** Ground covered in one gait cycle (two steps), kit-motion's 0.6 of its height: what keeps a planted foot planted */
 const GAIT = 0.6 * 612;
 /** How far in front of its ground point the wall it climbs stands */
@@ -66,6 +73,8 @@ export interface PoseTraits {
   readonly leave?: number;
   /** Seconds it lets that take at the most: it is off already, or has to be */
   readonly wait?: number;
+  /** It begins out of sight: nothing it did before leads into it */
+  readonly unseen?: boolean;
   /** How much the head and eyes follow the gaze, 0..1 */
   readonly look?: number;
   /** How much of its drawn S the ribbon keeps, 0..1 */
@@ -97,6 +106,7 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   stretch: { look: 0 },
   'x-yawn': { look: 0 },
   'x-wake': { look: 0.3, blend: 0.08 },
+  'x-peekUp': { look: 0.5, blend: 0.01, unseen: true },
   'x-plane': { look: 0.3 },
   'x-flip': { look: 0, blend: 0.06, ribbon: 0.5 },
   'x-adjustClip': { look: 0.2 },
@@ -869,6 +879,23 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         nFy: lift + 14 * reach, fFy: lift + 14 * reach, nPitch: -26 * reach - kick, fPitch: -26 * reach - kick,
         shut: t < 0 ? 1 - 0.6 * peep : t < 0.2 ? 1 : Math.max(1 - sm((t - 0.2) / 0.1), sm(reach * 1.6)), gx: t < 0 ? glance * peep : 0, face: t < 0 ? 0.25 * glance * peep : 0, clip: 12 * (1 - sm(T / 0.4)) + 14 * shake + 6 * peep * glance, faceY: 12 * reach,
       });
+    },
+  },
+  'x-peekUp': {
+    cycle: PEEK_UP_SEC,
+    loop: false,
+    // How it turns up behind a page's edge, the way the Pawge logo does: two paws on the edge, the eyes after them, a look to
+    // either side, then up to its shoulders, pleased with what it sees; and out it hops
+    rig: ({ t: T }) => {
+      const deep = keys(T, [[0.2, OUT_OF_SIGHT], [0.62, EYES_ONLY, 'out'], [1.4, EYES_ONLY], [1.64, STAND_IN_CARD - 3 * PX, 'out'], [1.84, STAND_IN_CARD], [HOP_OUT - 0.12, STAND_IN_CARD], [HOP_OUT, STAND_IN_CARD + 4 * PX]]);
+      const glance = keys(T, [[0.62, 0], [0.76, -0.9], [1, -0.9], [1.16, 0.9], [1.38, 0.9], [1.6, 0]]);
+      const t = T - HOP_OUT;
+      if (t < 0) return slipped(deep, { yaw: 0.06, ...PAWS, paws: clamp((T - 0.04) / 0.34, 0.03, 1), gx: glance, face: 0.2 * glance, bend: 2 * glance, lean: 1.2 * wave((T - 1.84) / 2.7) * sm((T - 1.8) / 0.4), clip: -7 * glance + 9 * ring(T - 1.64, 5, 1.8) });
+      const out = keys(t, [[0, 0], [0.2, 1.12, 'out'], [0.36, 0.985], [0.46, 1]]);
+      const lift = (STAND_IN_CARD + 4 * PX) * (out - 1);
+      const up = upReach(0.3 * Math.sin(clamp(t / 0.4, 0, 1) * Math.PI));
+      const kick = 200 * Math.max(0, out - 1);
+      return front({ yaw: 0.06, tuck: out < 1 && t < 0.2 ? 1 : 0, hip: 111 + lift, nFy: lift, fFy: lift, nPitch: -kick, fPitch: -kick, sy: 1 + 0.05 * bump(t, 0, 0.3) - 0.03 * bump(t, 0.24, 0.46), ...up, ...(t < 0.1 ? PAWS : {}), clip: 12 * ring(t, 4, 2.4) });
     },
   },
   'x-lead': {

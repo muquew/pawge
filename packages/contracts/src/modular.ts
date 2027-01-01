@@ -63,6 +63,8 @@ export interface PuppetAdapter {
    * （例如变色龙的舌根要跟着弹射那几帧里前冲、后缩的嘴）。mirror：画面这会儿朝哪边；转身要一小会儿，比 facing 晚一点
    */
   getPoseFrame?(): { readonly pose: string; readonly frame: number; readonly mirror?: 1 | -1 | undefined } | null;
+  /** 脚这会儿藏在台面后面（从边上探头）：管线不画脚下的影子。没实现就是一直露着 */
+  hidesFeet?(): boolean;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -324,8 +326,11 @@ export interface SkillReadiness {
 
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
-  /** gaze：冲着哪一点做，眼睛也看着那儿。挥手（wave）、欢呼（cheer）的，和写了 turn 的，背对着那一点会先转过身来再做 */
-  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined }
+  /**
+   * gaze：冲着哪一点做，眼睛也看着那儿。挥手（wave）、欢呼（cheer）的，和写了 turn 的，背对着那一点会先转过身来再做。
+   * once：只从头演一遍，演到一半被别的姿势打断就作罢，不从头再来
+   */
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number; readonly turn?: boolean | undefined; readonly once?: boolean | undefined }
   | {
       readonly type: 'navigate';
       readonly targetPlatformId: EntityId;
@@ -351,6 +356,8 @@ export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
   /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
   adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }, annoyance?: number): void;
+  /** 这一页安排了亮相（站长标的 hostCue）：从上一页、别的标签页过来的，也在页面上出场，不从屏幕边上跳进来。不实现就是没有 */
+  staged?(snapshot: PageSnapshot, scale?: number): boolean;
   /** 停着的这段时间，记忆在别处变过：换成新的，手上正做的事不打断。不实现时改用 restoreMemory */
   refreshMemory?(data: unknown, nowMs: number): void;
   serializeMemory(nowMs: number): unknown;

@@ -4,7 +4,7 @@ import { createFakeSkillContext, createFakeWorld, createRecordingContext2D, crea
 import { describe, expect, it } from 'vitest';
 import { FOLD_SEC, UNFOLD_SEC } from '../src/art/body.js';
 import { onCard, solve, type Figure } from '../src/art/figure.js';
-import { evalPose, POSE_NAMES, timing } from '../src/art/poses.js';
+import { evalPose, PEEK_UP_SEC, POSE_NAMES, timing } from '../src/art/poses.js';
 import { ribbonPath } from '../src/art/ribbon.js';
 import { blendRig, mirrored, REST, type Rig } from '../src/art/rig.js';
 import { throughEdge } from '../src/art/slot.js';
@@ -52,6 +52,51 @@ describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
 });
 
 describe('书签精灵的躯体', () => {
+  it('从窗口边探头（x-peekUp）：头一帧就整个藏在边后面，先露眼睛，再露出脸和两只手，最后跳出来站好', () => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const floor = frameInput('x-peekUp').y;
+    /** 边上面露出来多高 */
+    const shown = (): number => {
+      const b = p.getBounds();
+      return b === null || b.width === 0 ? 0 : Math.max(0, floor - b.y);
+    };
+    const until = (sec: number): number => {
+      for (; t < sec; t += 1 / 60) p.step(1 / 60, frameInput('x-peekUp', { turnTarget: 1 }));
+      return shown();
+    };
+    let t = 0;
+    const standing = create();
+    standing.mount(TEST_VIEWPORT);
+    for (let i = 0; i < 30; i++) standing.step(1 / 60, frameInput('idle', { turnTarget: 1 }));
+    const tall = floor - (standing.getBounds()?.y ?? 0);
+    expect(until(1 / 60)).toBeLessThan(tall * 0.05);
+    const eyes = until(1.2);
+    const face = until(2.4);
+    expect(eyes).toBeGreaterThan(tall * 0.3);
+    expect(face).toBeGreaterThan(eyes + 3);
+    expect(face).toBeLessThan(tall * 0.75);
+    // 脚还在边后面：边上不先露出一块影子
+    expect(p.hidesFeet?.()).toBe(true);
+    expect(until(PEEK_UP_SEC) / tall).toBeCloseTo(1, 1);
+    expect(p.hidesFeet?.()).toBe(false);
+    expect(standing.hidesFeet?.()).toBe(false);
+    p.dispose();
+    standing.dispose();
+  });
+
+  it.each(['idle', 'fall', 'jump', 'walk'])('在画外等过一会儿才被放上台面的（%s），露面的头一帧也整个藏着，不先站出来一下再缩回去', (waiting) => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const { y } = frameInput('x-peekUp');
+    for (let i = 0; i < 20; i++) p.step(1 / 60, frameInput(waiting, { y: TEST_VIEWPORT.height + 150, turnTarget: 1 }));
+    for (let i = 0; i < 12; i++) {
+      p.step(1 / 60, frameInput('x-peekUp', { turnTarget: 1 }));
+      expect(y - (p.getBounds()?.y ?? y), `第 ${String(i + 1)} 帧`).toBeLessThan(8);
+    }
+    p.dispose();
+  });
+
   it('纸飞机是一折一折折出来的：先收成一张立着的纸，对折成窄窄一条，再放平展开；落地倒着拆，全程贴着地', () => {
     const p = create();
     p.mount(TEST_VIEWPORT);

@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, FOLLOW_AFTER_SEC, FOLLOW_NEW_PAGE_SEC, FOLLOW_SPREAD_SEC, GREET_COOLDOWN_SEC, HABIT_SCORE, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, FOLLOW_AFTER_SEC, FOLLOW_NEW_PAGE_SEC, FOLLOW_SPREAD_SEC, GREET_COOLDOWN_SEC, HABIT_SCORE, type IntentContext, type IntentDefinition, type LifeMind, PEEK_UP_POSE, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -571,6 +571,75 @@ describe('LifeMind：记忆在别的标签页变过', () => {
     // 读不懂的不换
     m.refreshMemory({ v: 9 }, 8000);
     expect(run(m, 0.1).at(-1)?.inspect.drives?.affinity).toBeCloseTo(72, 0);
+  });
+});
+
+describe('LifeMind：从台面后面探头亮相（data-pawge-cue="peek"）', () => {
+  const PEEK = { pose: PEEK_UP_POSE, sec: 3 };
+  const cued = (hostCue: string | null = 'peek'): PageSnapshot => {
+    const base = createSnapshot();
+    return { ...base, platforms: base.platforms.map((p) => (p.id === entityId('card-a') ? { ...p, hostCue } : p)) };
+  };
+  const card = cued().platforms.find((p) => p.id === entityId('card-a'));
+  if (!card) throw new Error('no card');
+  const ON: LocomotionSnapshot = { ...LOCO, x: card.rect.x + card.rect.width / 2, y: card.rect.y, anchorPlatformId: card.id };
+  const fresh = (cfg: Parameters<typeof createLifeMind>[0] = { gestures: { peekUp: PEEK } }): LifeMind => {
+    const m = createLifeMind({ random: seededRandom(1), ...cfg });
+    m.restoreMemory(null, 0);
+    return m;
+  };
+  const poses = (outs: Out[]): string[] => outs.flatMap((r) => (r.decision?.type === 'pose' ? [r.decision.pose] : []));
+
+  it('一来就落在标了的台面上：头一刻就探头，露完脸再打招呼，只做这一回', () => {
+    const m = fresh();
+    const outs = run(m, 8, { snap: cued(), loco: ON });
+    expect(outs[0]?.decision).toMatchObject({ type: 'pose', pose: PEEK_UP_POSE, durationSec: 3 });
+    expect(outs[0]?.interruptPriority).toBe(2);
+    const hello = outs.findIndex((r) => r.say?.key === 'line.hello.first');
+    expect(hello * 0.1).toBeGreaterThanOrEqual(2.9);
+    expect(hello * 0.1).toBeLessThan(3.6);
+    expect(poses([...outs, ...run(m, 120, { snap: cued(), loco: ON })]).filter((p) => p === PEEK_UP_POSE)).toHaveLength(1);
+  });
+
+  it('不该探头的时候直接站着：没标、标的是别的词、自己没有这一招、要减少动态效果、正落下来、站得太靠边', () => {
+    const first = (m: LifeMind, snap: PageSnapshot, loco: LocomotionSnapshot, reducedMotion = false): string[] =>
+      poses([m.step(0.1, { snapshot: snap, loco, peers: [], localHour: 14, reducedMotion, availableSkills: [] }), ...run(m, 20, { snap, loco: ON })]);
+    expect(first(fresh(), cued(), ON)).toContain(PEEK_UP_POSE);
+    expect(first(fresh(), cued(null), ON)).not.toContain(PEEK_UP_POSE);
+    expect(first(fresh(), cued('demo'), ON)).not.toContain(PEEK_UP_POSE);
+    expect(first(fresh({}), cued(), ON)).not.toContain(PEEK_UP_POSE);
+    expect(first(fresh(), cued(), ON, true)).not.toContain(PEEK_UP_POSE);
+    // 后来才站上去的也不算“一来”
+    expect(first(fresh(), cued(), { ...ON, stance: 'airborne', anchorPlatformId: null })).not.toContain(PEEK_UP_POSE);
+    expect(first(fresh(), cued(), { ...ON, x: card.rect.x + 4 })).not.toContain(PEEK_UP_POSE);
+  });
+
+  it('刷新了、从别的页过来的，也算刚来：认得出这一页安排了亮相，落在上面就探头，从边上跳进来的不探', () => {
+    const carried = (): LifeMind => {
+      const m = fresh();
+      m.adoptLiveDrives({ energy: 80, mood: 60, affinity: 30, curiosity: 50 });
+      return m;
+    };
+    expect(carried().staged(cued())).toBe(true);
+    expect(carried().staged(cued(null))).toBe(false);
+    expect(poses(run(carried(), 5, { snap: cued(), loco: ON }))).toContain(PEEK_UP_POSE);
+    const hopped = carried();
+    run(hopped, 0.3, { snap: cued(), loco: { ...ON, stance: 'airborne', anchorPlatformId: null, y: ON.y - 60 } });
+    expect(poses(run(hopped, 5, { snap: cued(), loco: ON }))).not.toContain(PEEK_UP_POSE);
+  });
+
+  it('页面还没认全、先在画外等着的，不算露过面：一放上台面就探头', () => {
+    const m = fresh();
+    run(m, 0.4, { snap: cued(null), loco: { ...ON, stance: 'airborne', anchorPlatformId: null, y: cued().viewport.height + 150 } });
+    expect(poses(run(m, 5, { snap: cued(), loco: ON }))).toContain(PEEK_UP_POSE);
+  });
+
+  it('同伴正从边上探头：等它站好了再开口，不抢着先打招呼', () => {
+    const m = fresh({});
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'b', x: ON.x + 400, y: ON.y, facing: -1, stance: 'grounded', anchorPlatformId: card.id, action: PEEK_UP_POSE, expression: 'happy', bounds: null };
+    const during = run(m, 4, { snap: cued(), loco: ON, peers: [peer] });
+    expect(says(during)).toEqual([]);
+    expect(says(run(m, 3, { snap: cued(), loco: ON, peers: [{ ...peer, action: 'idle' }] }))).toContain('line.hello.first');
   });
 });
 

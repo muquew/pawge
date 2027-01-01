@@ -37,7 +37,7 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
 
 export const LANDMARKS: ReadonlyArray<RefRow> = [
   { name: 'data-pawge-perch', type: "'preferred' | 'never'", text: { zh: '可选。宠物偏爱栖息在该元素上，或永远不站上去、不顺着它的两侧爬。不用拿它来避开看不见的盒子：宠物本来就只站在看得见边的地方。', en: 'Optional. Pets prefer to perch on this element, or never stand on it or climb its sides. You don’t need it to keep pets off invisible boxes: they only ever stand on edges people can see.' } },
-  { name: 'data-pawge-cue', type: '<cueId>', text: { zh: '宠物走近或站上时触发站长定义的彩蛋，与 `director.emitCue` 配合。', en: 'Triggers a site-defined cue when a pet comes near or stands on it; pairs with `director.emitCue`.' } },
+  { name: 'data-pawge-cue', type: '<cueId>', text: { zh: '给宠物一个提示词，它认得就照做。写 `peek`：会这一招的宠物打开网页时要是落在这个元素上，就先从它的上沿后面探出头来，再跳上来站好。', en: 'A hint a pet follows if it knows it. With `peek`, a pet that turns up on this element as the page opens looks out from behind its top edge first, then hops up, if it has that move.' } },
   { name: 'data-pawge-sensitive', type: '—', text: { zh: '敏感区：聚焦时宠物背身捂眼并离开，子树内禁止一切页面效果。', en: 'Sensitive area: when focused, pets turn away, cover their eyes and leave; no page effects ever apply inside.' } },
   { name: 'data-pawge-no-fx', type: '—', text: { zh: '可以站立、可以在覆盖层上画效果，但不对这棵子树做任何改动。', en: 'Pets may stand here and draw on the overlay, but never alter this subtree.' } },
   { name: 'data-pawge-avoid', type: '—', text: { zh: '留白区：宠物自己不在这里出生、停留或闲逛；访客亲手放上去，还是站得住。它伸到窗口底边时，宠物也不会沿底边走到它前面。适合大标题、工具栏、卡片网格。', en: 'Keep-clear area: pets never spawn, rest or wander here on their own. If a visitor puts one here, it still stands. When it reaches the bottom of the window, pets don’t walk along the bottom edge in front of it either. Good for big headlines, toolbars and card grids.' } },

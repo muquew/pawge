@@ -41,6 +41,8 @@ export interface VectorBody {
    * hat, a clip, ears. Speech bubbles stay above it; the box, and with it what the pet bumps into, stays as it is.
    */
   crown?(state: VectorDrawState): number;
+  /** Its feet are out of sight behind the edge it stands at, looking out over it: no shadow lies under them */
+  hidesFeet?(state: VectorDrawState): boolean;
   /**
    * Once a frame, before anything is asked of this frame: move what swings after the body (springs for a loose hat, a
    * card that sways on when it stops). `scale` is world pixels per character pixel, for `state.input.vx` and `vy`.
@@ -135,6 +137,10 @@ export class ProceduralVectorPuppet extends PuppetBase {
 
   protected override crownLocal(): number {
     return this.#state && this.#body.crown ? this.#body.crown(this.#s()) : super.crownLocal();
+  }
+
+  hidesFeet(): boolean {
+    return this.#state !== null && this.#body.hidesFeet?.(this.#s()) === true;
   }
 
   protected drawLocal(ctx: CanvasRenderingContext2D): void {

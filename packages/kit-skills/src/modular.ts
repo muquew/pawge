@@ -148,9 +148,13 @@ export class ModularPet implements PetModule {
   #mindOut: MindOut | null = null;
   /**
    * hold：摆完之前身子别动（懒腰伸到一半就起身让开，等于没伸）；nap：闭着眼打盹，看着就是睡着，身子也按睡着的规矩来；
-   * due：有头有尾的姿势（poseSec）离演完还有多久；turning：正转过身来，转好了再摆，最多转这么久
+   * once：只从头演一遍的，还没开演（due）、正演着（begun）；due：有头有尾的姿势（poseSec）离演完还有多久；turning：正转过身来，转好了再摆，最多转这么久
    */
-  #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean; hold?: boolean; nap?: boolean; asked?: string; due?: number; turning?: number; gaze?: { readonly x: number; readonly y: number } | null } | null = null;
+  #pose: { pose: string; expression: string | null; remaining: number; once?: 'due' | 'begun'; asleep?: boolean; hold?: boolean; nap?: boolean; asked?: string; due?: number; turning?: number; gaze?: { readonly x: number; readonly y: number } | null } | null = null;
+  /** 正从屏幕边上进来，还没露面（#roamEnter） */
+  #fromEdge = false;
+  /** 上一回报给内核和同伴的样子 */
+  #told: Parameters<PetWorld['emitState']>[0] = { action: 'idle', expression: 'neutral' };
   /** 要动身了：脚一动，原来坐着、读着的样子就收起来 */
   #leaving = false;
   /** 这一觉躺下前往里挪过了（#tuckIn） */
@@ -320,6 +324,7 @@ export class ModularPet implements PetModule {
     const peers = world.getPeers();
     const viewport = world.viewport;
     const safety = world.safety;
+    if (this.#fromEdge) this.#takeStage(snapshot, world);
     const prev = this.#ls ?? this.#loco.getState();
     const forced = SAFETY_POSE[safety.mode];
 
@@ -422,8 +427,12 @@ export class ModularPet implements PetModule {
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
     if (this.#dazed > 0) this.#dazed = mind.expression === 'dizzy' || this.#dazed === DAZED_MAX_SEC ? Math.max(0, this.#dazed - dt) : 0;
-    const ls = this.#loco.step(dt, world.getSnapshot(), peers, viewport);
-    this.#ls = ls;
+    const stepped = this.#loco.step(dt, world.getSnapshot(), peers, viewport);
+    this.#ls = stepped;
+    // 在画外等到页面认全了，直接放上台面的：不是落地。大脑下一帧才知道自己到了，怎么露面由它定，这一帧先不露面，
+    // 只告诉同伴自己要站在哪儿（landing），免得同一帧到的另一只站到它身上
+    const placed = prev.stance === 'airborne' && prev.vx === 0 && prev.vy === 0 && stepped.stance === 'grounded' && Math.hypot(stepped.x - prev.x, stepped.y - prev.y) > this.#config.character.heightPx * viewport.scale;
+    const ls = placed ? prev : stepped;
     this.#settleBody(dt, snapshot, ls);
     if (this.#wasAirborne && ls.stance === 'grounded') {
       this.#landTimer = 0.18;
@@ -441,7 +450,7 @@ export class ModularPet implements PetModule {
     // 飞出了画面的，回来那一跳是它自己跳的，不翻跟头
     if (ls.stance !== 'airborne' || ls.offscreenDurationSec > 0) this.#tumbling = false;
     if (ls.flung === 'out') this.#released = false;
-    this.#wasAirborne = ls.stance === 'airborne';
+    this.#wasAirborne = stepped.stance === 'airborne';
     this.#landTimer = Math.max(0, this.#landTimer - dt);
     this.#flat = ls.stance === 'grounded' ? Math.max(0, this.#flat - dt) : 0;
     if (this.#peekTimer > 0) {
@@ -479,6 +488,10 @@ export class ModularPet implements PetModule {
     const held = quiet && (skillPose !== null || (this.#runner.active !== null && !this.#runner.active.waiting)) ? undefined : forced;
     const wanted = this.#wantedPose(ls, held, quiet && skillPose?.pose === 'cheer' ? CALM_CHEER : (skillPose?.pose ?? null));
     const pose = resolvePose(wanted, this.#config.character, caps);
+    if (this.#pose?.once !== undefined) {
+      if (wanted === this.#pose.pose) this.#pose.once = 'begun';
+      else if (this.#pose.once === 'begun') this.#pose = null;
+    }
     // 睡着时闭着眼就好，用不着捂；让它睡了、还没躺下的，睁着眼走过去
     const face = this.#lying ? this.#pose?.expression : (held?.expression ?? skillPose?.expression ?? this.#pose?.expression ?? (this.#sleeping ? 'neutral' : null));
     // 正对访客刚做的事作出反应：盖过手上这个姿势自带的脸（坐着、读着被摸也笑得出来，减动效时也是），睡着的闭着眼笑
@@ -521,7 +534,8 @@ export class ModularPet implements PetModule {
     }
     // 打盹也是闭着眼睡：同伴不来招呼，菜单里给的是“叫醒”
     const stance: PetStance = this.#lying || napping ? 'sleeping' : ls.stance;
-    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, landing: ls.landing ?? null, safetyAck: safety.mode };
+    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, landing: placed && stepped.anchorPlatformId !== null ? { platformId: stepped.anchorPlatformId, x: stepped.x } : (ls.landing ?? null), safetyAck: safety.mode };
+    this.#told = base;
     const events = this.#skillEvents.splice(0);
     if (events.length === 0) world.emitState(base);
     else for (const e of events) world.emitState({ ...base, skillEvent: e });
@@ -1048,7 +1062,7 @@ export class ModularPet implements PetModule {
           const same = held?.asked === decision.pose;
           const pose = same ? held.pose : this.#styled(decision.pose, snapshot, loco);
           const turning = decision.gaze !== null && (decision.turn === true || GREETING_POSES.has(decision.pose)) && this.#turnTo(decision.gaze.x, loco) ? TURN_MAX_SEC : 0;
-          this.#pose = { pose, asked: decision.pose, expression: decision.expression, remaining: this.#lasting(pose, decision.durationSec), nap: decision.pose === 'lie' && decision.expression === 'sleepy', hold: this.#rising > 0 && decision.pose === 'stretch', due: same ? (held.due ?? 0) : (this.#config.poseSec?.[pose] ?? 0), turning, gaze: decision.gaze };
+          this.#pose = { pose, asked: decision.pose, expression: decision.expression, remaining: this.#lasting(pose, decision.durationSec), nap: decision.pose === 'lie' && decision.expression === 'sleepy', hold: this.#rising > 0 && decision.pose === 'stretch', due: same ? (held.due ?? 0) : (this.#config.poseSec?.[pose] ?? 0), turning, gaze: decision.gaze, ...(decision.once === true ? { once: 'due' as const } : {}) };
         }
         break;
       case 'navigate':
@@ -1150,10 +1164,33 @@ export class ModularPet implements PetModule {
     this.#runner.abort();
     this.#rouse();
     this.#pose = null;
+    this.#fromEdge = false;
     if (!this.#loco.exitThroughEdge(edge)) return false;
     this.#intent = 'roam';
     this.#ls = this.#loco.getState();
     return true;
+  }
+
+  /** 正从屏幕边上进来、还没露面，页面上认出了亮相的地方：不跳进来了，到那儿出场 */
+  #takeStage(snapshot: PageSnapshot, world: PetWorld): void {
+    const ls = this.#ls ?? this.#loco.getState();
+    const { visible: vis, scale } = world.viewport;
+    const h = this.#config.character.heightPx * scale;
+    const out = ls.y <= vis.y || ls.y - h >= vis.y + vis.height || ls.x + h / 2 <= vis.x || ls.x - h / 2 >= vis.x + vis.width;
+    if (ls.stance !== 'airborne' || !out) this.#fromEdge = false;
+    else if (this.#mind.staged?.(snapshot, world.viewport.scale) === true) {
+      this.#fromEdge = false;
+      this.#appear(snapshot, world);
+    }
+  }
+
+  /** 直接在台面上出场。不算落地；同一刻出场的同伴马上看得见它站在哪儿，不站到它身上 */
+  #appear(snapshot: PageSnapshot, world: PetWorld): void {
+    this.#loco.spawn(snapshot, world.getPeers(), world.viewport);
+    const ls = this.#loco.getState();
+    this.#ls = ls;
+    this.#wasAirborne = ls.stance === 'airborne';
+    world.emitState({ ...this.#told, x: ls.x, y: ls.y, stance: ls.stance, anchorPlatformId: ls.anchorPlatformId, landing: null });
   }
 
   /** 漫游入场：从对侧边缘进来，接上实时内驱与表情 */
@@ -1161,9 +1198,15 @@ export class ModularPet implements PetModule {
     this.#runner.abort();
     this.#wakeBody();
     const snap = world.getSnapshot();
-    if (this.#loco.enterFromEdge) this.#loco.enterFromEdge(h.enterEdge, h.yRatio, h.vxSign, snap, world.getPeers(), world.viewport);
-    else this.#loco.spawn(snap, world.getPeers(), world.viewport);
-    this.#ls = this.#loco.getState();
+    // 网页安排了亮相的：就当它刚来，到台面上出场。页面多半还没扫完，这会儿看不出来的，进画面以前再看（#takeStage）。
+    // 没带着心情来的是走出去没人接、原路走回来的，不算刚来
+    const stays = h.liveDrives !== undefined;
+    this.#fromEdge = false;
+    if (this.#loco.enterFromEdge && !(stays && this.#mind.staged?.(snap, world.viewport.scale) === true)) {
+      this.#loco.enterFromEdge(h.enterEdge, h.yRatio, h.vxSign, snap, world.getPeers(), world.viewport);
+      this.#fromEdge = stays;
+      this.#ls = this.#loco.getState();
+    } else this.#appear(snap, world);
     if (h.liveDrives) this.#mind.adoptLiveDrives?.(h.liveDrives, h.annoyance);
     this.#pose = h.expression !== undefined ? { pose: 'idle', expression: h.expression, remaining: 1.5 } : null;
     this.#intent = 'roam';

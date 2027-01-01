@@ -1094,6 +1094,124 @@ test('首页的小短片：滚到了才放，放一遍停在最后一幅，不�
   await expect(shot.locator('img')).toHaveAttribute('alt', /.+/);
 });
 
+test('首页一打开就露着的短片：等访客滚了第一下才放，不跟刚露面的宠物抢；指上去也放，放过的不再自己放一遍', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  await page.setViewportSize({ width: 1366, height: 1000 });
+  await page.goto('/zh/');
+  const films = page.locator('[data-film] video');
+  await expect(films).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.locator('[data-film]').last()).toBeInViewport({ ratio: 0.9 });
+  const played = (): Promise<number> => films.evaluateAll((all) => all.filter((v) => (v as HTMLVideoElement).currentTime > 0).length);
+  await page.waitForTimeout(2500);
+  expect(await played()).toBe(0);
+  await page.locator('[data-film]').last().hover();
+  await expect.poll(played, { timeout: 10_000 }).toBe(1);
+  await page.mouse.move(5, 5);
+  await expect.poll(() => films.last().evaluate((v: HTMLVideoElement) => v.ended), { timeout: 15_000 }).toBe(true);
+  const again = films.last().evaluate((v: HTMLVideoElement) => new Promise((seen) => {
+    v.addEventListener('play', () => { seen(true); });
+    setTimeout(() => { seen(false); }, 6000);
+  }));
+  await page.mouse.wheel(0, 40);
+  await expect.poll(played, { timeout: 15_000 }).toBe(2);
+  expect(await again).toBe(false);
+});
+
+test('窗口高得整页都露着、没处可滚：短片等宠物打完招呼自己放，从前到后一段一段来', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  await page.setViewportSize({ width: 1200, height: 1900 });
+  await page.goto('/zh/');
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), '前提：没处可滚').toBe(true);
+  const films = page.locator('[data-film] video');
+  await expect(films).toHaveCount(2, { timeout: 10_000 });
+  const now = (): Promise<string[]> => films.evaluateAll((all) => (all as HTMLVideoElement[]).map((v) => (v.ended ? '放完' : v.currentTime > 0 ? '正放' : '没放')));
+  await page.waitForTimeout(2500);
+  expect(await now()).toEqual(['没放', '没放']);
+  await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '正放']);
+  await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '放完']);
+});
+
+/** 首页的两段短片按什么顺序放起来的（第几段） */
+async function filmsBegun(page: Page): Promise<() => Promise<number[]>> {
+  await page.setViewportSize({ width: 1366, height: 700 });
+  await page.addInitScript(() => {
+    const begun: number[] = [];
+    Object.assign(window, { begun });
+    // 放完了再放，Firefox 报两回 playing（一叫就报，倒回开头又报）：一直到放完只算一遍
+    const on = new Set<EventTarget | null>();
+    document.addEventListener('ended', (e) => on.delete(e.target), true);
+    document.addEventListener(
+      'playing',
+      (e) => {
+        if (on.has(e.target)) return;
+        on.add(e.target);
+        begun.push([...document.querySelectorAll('[data-film]')].findIndex((f) => f.contains(e.target as Node)));
+      },
+      true,
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { begun: number[] }).begun);
+}
+
+test('首页的短片：滚到了从前到后放，不凭运气；正放着的不从头再来，指着的那段等前一段放完就轮到它', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  test.setTimeout(90_000);
+  const begun = await filmsBegun(page);
+  const films = page.locator('[data-film] video');
+  for (let i = 0; i < 5; i++) {
+    await page.goto('/zh/');
+    await expect(films).toHaveCount(2, { timeout: 10_000 });
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await begun())[0], { timeout: 10_000 }).toBe(0);
+  }
+  // 正放着的那段，指着它也不从头再来，后一段照样接上
+  await page.locator('[data-film]').first().hover();
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1]);
+  await page.mouse.move(5, 5);
+  // 两段都放过了：从第一段上划过去，停在第二段上
+  await expect.poll(() => films.last().evaluate((v: HTMLVideoElement) => v.ended), { timeout: 15_000 }).toBe(true);
+  await page.locator('[data-film]').first().hover();
+  await expect.poll(begun).toEqual([0, 1, 0]);
+  await page.locator('[data-film]').last().hover();
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1, 0, 1]);
+});
+
+test('首页的短片有一段下载不到：它留着那张定格，另一段照放', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  const begun = await filmsBegun(page);
+  // 让第一段去找一个服务器上没有的文件。不靠拦截：看过的片子 Firefox 自己留着，拦不住
+  await page.addInitScript(() => {
+    const src = Object.getOwnPropertyDescriptor(HTMLSourceElement.prototype, 'src');
+    Object.defineProperty(HTMLSourceElement.prototype, 'src', {
+      ...src,
+      set(this: HTMLSourceElement, file: string) {
+        const first = document.querySelector<HTMLImageElement>('[data-film] img')?.src.replace(/\w+$/, '') ?? '';
+        src?.set?.call(this, file.startsWith(first) ? file.replace(first, `${first}gone.`) : file);
+      },
+    });
+  });
+  const gone: string[] = [];
+  page.on('response', (r) => {
+    if (r.url().includes('.gone.')) gone.push(`${String(r.status())} ${r.url()}`);
+  });
+  await page.goto('/zh/');
+  await page.mouse.wheel(0, 300);
+  await expect.poll(begun, { timeout: 15_000 }).toEqual([1]);
+  // 前提：第一段真的没下载到，片子撤走了，剩下那张定格
+  expect(gone.join('\n')).toMatch(/^404 /);
+  await expect(page.locator('[data-film]').first().locator('video')).toHaveCount(0);
+  await expect(page.locator('[data-film] img').first()).toBeVisible();
+});
+
+test('只有首页的窗口请宠物从边上探头', async ({ page }) => {
+  for (const path of PAGES) {
+    await page.goto(path);
+    await expect(page.locator('[data-pawge-cue]'), path).toHaveCount(path === '/zh/' || path === '/en/' ? 1 : 0);
+  }
+  await page.goto('/zh/');
+  await expect(page.locator('.window.page')).toHaveAttribute('data-pawge-cue', 'peek');
+});
+
 test('首页刚打开、短片刚要下载就走：下一页照样加载得完，不会一直转圈', async ({ page }) => {
   // Firefox 会把上一页正要开始下的片子算在下一页头上，十次里有四五次；所以多走几趟
   for (let i = 0; i < 10; i++) {

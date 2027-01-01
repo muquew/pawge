@@ -41,8 +41,10 @@ export interface LifeMindConfig {
    * - `poked`：被点了一下的反应，缺省就是抬头看（'look'）
    * - `tidy`：被扔过、拎过之后把自己收拾好，例如扶正回形针；缺省就不收拾，站着缓一缓
    * - `wakeSec`：醒来那个懒腰（'stretch'）要演多久，缺省 WAKE_SEC
+   * - `peekUp`：从台面的上沿后面探出头来看看，再跳上来站好。一来就落在站长标了 `data-pawge-cue="peek"` 的台面上时这样亮相，
+   *   每来一次只做一回；缺省就直接站在那儿。姿态要叫 PEEK_UP_POSE，同伴认得这个名字，等它亮完相再开口
    */
-  readonly gestures?: { readonly poked?: LifeGesture | undefined; readonly tidy?: LifeGesture | undefined; readonly wakeSec?: number | undefined } | undefined;
+  readonly gestures?: { readonly poked?: LifeGesture | undefined; readonly tidy?: LifeGesture | undefined; readonly wakeSec?: number | undefined; readonly peekUp?: LifeGesture | undefined } | undefined;
   /** 气刚消、还没高兴起来那阵子的表情，缺省 'neutral'。平常就带着笑的宠物给一张不笑的，不然板着的脸会一下变成笑脸 */
   readonly coolingFace?: string | undefined;
   readonly random?: (() => number) | undefined;
@@ -334,6 +336,7 @@ export class LifeMind implements MindAdapter {
   readonly #tidy: LifeGesture | null;
   readonly #coolingFace: string;
   readonly #wakeSec: number;
+  readonly #peekUp: LifeGesture | null;
   readonly #random: () => number;
   readonly #balance: Readonly<Record<ActivityKind, number>>;
   readonly #pauseRange: readonly [number, number];
@@ -475,6 +478,8 @@ export class LifeMind implements MindAdapter {
   #roomToSpeak: StepCtx['roomToSpeak'];
   /** 为了打招呼已经挪过一回地方（没有合适的也算）：不来回找 */
   #soughtRoom = false;
+  /** 刚来，还没露过面：从上一页、别的标签页过来的也算 */
+  #entering = false;
   /** 一来到现在，脸露在外面、转得过身来有多久了（秒） */
   #here = 0;
   #reunionPending = false;
@@ -497,6 +502,7 @@ export class LifeMind implements MindAdapter {
     this.#tidy = config.gestures?.tidy ?? null;
     this.#coolingFace = config.coolingFace ?? 'neutral';
     this.#wakeSec = config.gestures?.wakeSec ?? WAKE_SEC;
+    this.#peekUp = config.gestures?.peekUp ?? null;
     const random = config.random;
     this.#random = random ?? (() => Math.random());
     this.#followLag = this.#random() * FOLLOW_SPREAD_SEC;
@@ -514,6 +520,7 @@ export class LifeMind implements MindAdapter {
     const mem = parseMemory(data);
     this.#nowMs = nowMs;
     this.#resetTransient();
+    this.#entering = true;
     if (!mem) {
       this.#drives = { ...INITIAL_DRIVES };
       this.#ledger = freshLedger(nowMs);
@@ -578,6 +585,7 @@ export class LifeMind implements MindAdapter {
     if (!ok(drives.energy) || !ok(drives.mood) || !ok(drives.affinity) || !ok(drives.curiosity)) return;
     this.#takeDrives({ energy: clamp100(drives.energy), mood: clamp100(drives.mood), affinity: clamp100(drives.affinity), curiosity: clamp100(drives.curiosity) });
     this.#adoptedAt = this.#t;
+    this.#entering = true;
     // 在上一页惹的气还没消：到了这一页接着绷着脸，慢慢消
     if (Number.isFinite(annoyance)) {
       this.#stimuli.annoyance = Math.max(this.#stimuli.annoyance, clamp100(annoyance));
@@ -779,6 +787,8 @@ export class LifeMind implements MindAdapter {
         this.#petting = 0;
         this.#landing = null;
         this.#grabbedAt = this.#t;
+        // 拎起来了就不算站稳：站着才打的招呼，不在半空里打
+        this.#settledSec = 0;
         this.#putOn = null;
         this.#waryUntil = this.#t + WARY_SEC;
         this.#dropNext();
@@ -1071,6 +1081,7 @@ export class LifeMind implements MindAdapter {
       }
     }
 
+    if (!this.#outOfSight(ictx)) this.#entering = false;
     if (decision?.type === 'sleep' && !this.#asleep) {
       this.#asleep = true;
       this.#sleptSec = 0;
@@ -1344,6 +1355,9 @@ export class LifeMind implements MindAdapter {
 
   #p2(ctx: IntentContext): Pending | null {
     const loco = ctx.loco;
+    const entrance = this.#entrance(ctx);
+    if (entrance) return entrance;
+    if (this.#exposed(ctx)) return { id: 'whereAmI', decision: { type: 'pose', pose: 'idle', expression: 'happy', gaze: null, durationSec: 0.5 } };
     // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完，原地挥手的还要等它从卡片后面出来
     const head = this.#pending[0];
     const hidden = loco.peekOccluderId !== null || (loco.bodyClip ?? null) !== null;
@@ -1488,6 +1502,51 @@ export class LifeMind implements MindAdapter {
       }
     }
     return null;
+  }
+
+  /**
+   * 亮相：一来就站在站长标了 `peek` 的台面上，先从它的上沿后面探出头来看看。只在头一回露面的那一刻算数（页面还没认全，
+   * 先在画外等着的，不算露过面）：是走过来、跳过来、被拎过来的，心里有气的，还没露脸就被点了的，都不做；访客要“减少动态效果”的也直接站着
+   */
+  #entrance(ctx: IntentContext): Pending | null {
+    const { loco, snapshot: snap } = ctx;
+    if (!this.#entering) return null;
+    const up = this.#peekUp;
+    const here = ctx.anchor();
+    if (up === null || here?.hostCue !== PEEK_CUE || loco.stance !== 'grounded' || loco.inTransit) return null;
+    if (this.#asleep || this.#sour() || this.#pending.length > 0 || ctx.choosing === true || ctx.reducedMotion || turnsAway(snap)) return null;
+    if (!this.#hiddenBehind(here, loco)) return null;
+    return { id: 'peekUp', decision: { type: 'pose', pose: up.pose, expression: 'happy', gaze: null, durationSec: up.sec, once: true } };
+  }
+
+  /** 整个身子藏得进这块台面后面：离两头太近的，半边会露在外面 */
+  #hiddenBehind({ rect }: PageSnapshot['platforms'][number], loco: LocomotionSnapshot): boolean {
+    const half = this.#paintBox.halfWidth * this.#heightPx * (loco.scale ?? 1);
+    return loco.x - half >= rect.x && loco.x + half <= rect.x + rect.width;
+  }
+
+  /** 正探着头，窗口变了样、它给挤到了圆角边上：站出来，不留半个身子悬在角外面 */
+  #exposed(ctx: IntentContext): boolean {
+    const cur = this.#current;
+    if (cur?.id !== 'peekUp' || cur.t >= cur.hold || ctx.loco.stance !== 'grounded') return false;
+    const here = ctx.anchor();
+    return here !== null && !this.#hiddenBehind(here, ctx.loco);
+  }
+
+  /** 在窗口外面、谁也还没看见它：刚来时页面没认全，先在画外等着；从边上跳进来的，头几帧也是 */
+  #outOfSight({ loco, snapshot: { viewport } }: IntentContext): boolean {
+    if (loco.stance !== 'airborne') return false;
+    const h = this.#heightPx * (loco.scale ?? 1);
+    const half = h * this.#paintBox.halfWidth;
+    return loco.y <= (viewport.top ?? 0) || loco.y - h * this.#paintBox.above >= (viewport.bottom ?? viewport.height) || loco.x + half <= 0 || loco.x - half >= viewport.width;
+  }
+
+  staged({ platforms, viewport, occluders }: PageSnapshot, scale = 1): boolean {
+    // 上沿露着、上面（吸顶的页头底下）站得下它才算：页面停在下面时，没处亮相
+    const vt = viewport.top ?? 0;
+    const top = Math.max(vt, ...occluders.filter((o) => o.alwaysFront && o.rect.y <= vt).map((o) => o.rect.y + o.rect.height));
+    const tall = this.#heightPx * this.#paintBox.above * scale;
+    return platforms.some((p) => p.hostCue === PEEK_CUE && p.rect.y - tall >= top && p.rect.y < (viewport.bottom ?? viewport.height));
   }
 
   /** 跟这只同伴还没打过招呼，或者上回是好一阵子以前了 */
@@ -1912,7 +1971,7 @@ export class LifeMind implements MindAdapter {
       const was = this.#peerAt.get(p.slotId);
       this.#peerAt.set(p.slotId, { x: p.x, y: p.y });
       // 被访客拎着的不算：那是访客在玩
-      const acting = p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing';
+      const acting = p.performing === true || waving(p) || p.action === PEEK_UP_POSE || p.stance === 'airborne' || p.stance === 'climbing';
       const moved = was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX;
       if (waving(p)) this.#peerWavedAt = this.#t;
       if (p.stance === 'dragged' || (!acting && !moved)) continue;
@@ -2086,7 +2145,11 @@ const waving = (p: PetPeerInfo): boolean => p.action === 'wave' || p.action === 
 const PEER_MOVED_PX = 0.2;
 const ACTIVITY_KINDS: ReadonlyArray<ActivityKind> = ['rest', 'move', 'skill', 'social'];
 /** 对访客的反应：做完站着缓一缓，不马上去忙自己的 */
-const REACTION_IDS: ReadonlySet<string> = new Set(['tapLook', 'pokedAnnoyed', 'sulk', 'softened', 'petted', 'dizzy', 'glare', 'worry', 'answerPeer', 'notice', 'whereAmI', 'lookAround', 'tidy', 'bumped', 'lookUp', 'putDown', 'wake', 'hello', 'reunion']);
+const REACTION_IDS: ReadonlySet<string> = new Set(['peekUp', 'tapLook', 'pokedAnnoyed', 'sulk', 'softened', 'petted', 'dizzy', 'glare', 'worry', 'answerPeer', 'notice', 'whereAmI', 'lookAround', 'tidy', 'bumped', 'lookUp', 'putDown', 'wake', 'hello', 'reunion']);
+/** 从台面后面探头亮相的那个姿态（LifeMindConfig.gestures.peekUp） */
+export const PEEK_UP_POSE = 'x-peekUp';
+/** 站长写在 `data-pawge-cue` 里的这个词：请刚来的宠物从这块台面后面探头亮相 */
+const PEEK_CUE = 'peek';
 /** 身子上的事：没做完以前，别的反应都得等着（#recovering） */
 const BODY_IDS: ReadonlySet<string> = new Set(['wake', 'dizzy']);
 /** 只是看过来、看过去：坐着的不站起来，看完接着坐 */

@@ -16,6 +16,12 @@ function once(el: Element, when: { rootMargin?: string; threshold?: number }, th
   seen.observe(el);
 }
 
+/** At once, or as soon as the tab is looked at */
+function whenSeen(then: () => void): void {
+  if (!document.hidden) then();
+  else document.addEventListener('visibilitychange', then, { once: true });
+}
+
 function arriveInView(): void {
   const seen = new IntersectionObserver(
     (entries) => {
@@ -39,6 +45,10 @@ function arriveInView(): void {
 
 /** One drawing begins this long after the one before it: all at once, there is nowhere to look */
 const PLAY_GAP_MS = 650;
+/** By now the pets have looked out from behind the window, stood up and said hello (3.3 s, then a bubble of about 4) */
+const PETS_FIRST_MS = 8000;
+/** A film that hasn't begun by now (a file that is missing or doesn't come) is given up: the still stays */
+const FILM_BEGINS_MS = 5000;
 
 function playInTurn(): void {
   let next = 0;
@@ -65,9 +75,36 @@ function playInTurn(): void {
  * played, the still is what there is.
  */
 function showFilms(): void {
-  // Two in view at once: one after the other
-  let turn: Promise<unknown> = Promise.resolve();
-  for (const shot of document.querySelectorAll<HTMLElement>('[data-film]')) {
+  /** In view and not played yet, by where they stand on the page */
+  const waiting = new Map<number, () => void>();
+  /** The one that is playing */
+  let running: Promise<void> | null = null;
+  // In view as the page opens, they wait for the first scroll, or for the pets that have just turned up to have said hello:
+  // until then there is somebody else to look at
+  let open = scrollY > 0;
+  /** Two in view at once: one after the other, the upper one (or the one before it in the row) first */
+  const next = (): void => {
+    if (!open || running) return;
+    waiting.get(Math.min(...waiting.keys()))?.();
+  };
+  if (!open) {
+    const go = (): void => {
+      open = true;
+      next();
+    };
+    addEventListener('scroll', go, { once: true, passive: true });
+    // In a tab nobody looks at, the pets haven't come yet either: it counts from when it is looked at
+    const wait = (): void => {
+      whenSeen(() => {
+        setTimeout(() => {
+          if (document.hidden) wait();
+          else go();
+        }, PETS_FIRST_MS);
+      });
+    };
+    wait();
+  }
+  for (const [place, shot] of [...document.querySelectorAll<HTMLElement>('[data-film]')].entries()) {
     const still = shot.querySelector('img');
     if (!still) continue;
     const film = document.createElement('video');
@@ -82,13 +119,25 @@ function showFilms(): void {
     const play = async (): Promise<void> => {
       if (!works || !film.paused) return;
       const over = new Promise((done) => film.addEventListener('ended', done, { once: true }));
+      // Without a file that works `play` neither begins nor fails. Paused, it fails
+      const late = setTimeout(() => {
+        film.pause();
+      }, FILM_BEGINS_MS);
       try {
         await film.play();
+        clearTimeout(late);
         await over;
       } catch {
         works = false;
         film.remove();
       }
+    };
+    const start = (): void => {
+      waiting.delete(place);
+      running = play().finally(() => {
+        running = null;
+        next();
+      });
     };
     const fetchFilm = (): void => {
       for (const kind of ['mp4', 'webm']) {
@@ -112,9 +161,26 @@ function showFilms(): void {
       // Before it plays, too: its first picture over the still, which would give the ending away
       shot.append(film);
       once(shot, { threshold: 0.7 }, () => {
-        turn = turn.then(play);
+        // Pointed at in the meantime, it has been seen
+        if (film.played.length === 0) waiting.set(place, start);
+        // The other one may have come into view in the same frame, and be told only after this one
+        setTimeout(next);
       });
-      shot.addEventListener('pointerenter', () => void play());
+      // Not over another one: then it has its turn after that, if it is still pointed at
+      shot.addEventListener('pointerenter', () => {
+        // Whoever points at a film is looking at the films already
+        open = true;
+        if (running === null) start();
+        else if (film.paused && !waiting.has(place))
+          waiting.set(place, () => {
+            if (shot.matches(':hover')) {
+              start();
+              return;
+            }
+            waiting.delete(place);
+            next();
+          });
+      });
     });
   }
 }

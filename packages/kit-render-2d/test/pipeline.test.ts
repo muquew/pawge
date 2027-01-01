@@ -119,6 +119,20 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(alphaUnder(60)).toBe(0);
   });
 
+  it('脚藏在台面后面（从边上探头）时，边上不先露出一块影子', () => {
+    const under = (hidesFeet?: () => boolean): number => {
+      const surfaces = realSurfaces();
+      const p = createCanvas2DPipeline();
+      p.mount(surfaces, TEST_VIEWPORT);
+      const puppet = { ...boxPuppet(400, 600), render2D: () => undefined, ...(hidesFeet ? { hidesFeet } : {}) };
+      p.render({ puppet, loco: LOCO, snapshot: createSnapshot(), decals: [], props: [], viewport: TEST_VIEWPORT });
+      return surfaces.layers.get('body')?.alphaAt(400, 600) ?? 0;
+    };
+    expect(under()).toBeGreaterThan(40);
+    expect(under(() => false)).toBeGreaterThan(40);
+    expect(under(() => true)).toBe(0);
+  });
+
   it('Pass 1：像素风关闭平滑，并把原点吸附到 round(pixelScale × scale) 网格', () => {
     const surfaces = createFakeSurfaces();
     const p = createCanvas2DPipeline({ pixelScale: 3 });

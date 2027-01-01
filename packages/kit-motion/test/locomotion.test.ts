@@ -470,6 +470,38 @@ describe('MotionLocomotion：起步、停步与步幅', () => {
     expect([...moving].reverse().findIndex((v) => v > top * 0.95)).toBeGreaterThan(12);
   });
 
+  /** 跑到半路忽然改主意，往回走 back（0 是就停在这儿）：改主意前一帧起，一帧一帧的速度，px/s。原来跑的那个方向为正 */
+  const changeOfMind = (back: number): number[] => {
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { accelPx: 150 } });
+    l.spawn(snap, [], vp);
+    const from = settle(l, snap, vp).x;
+    const dir = from < 640 ? 1 : -1;
+    const x: number[] = [];
+    const run = (frames: number): void => {
+      for (let i = 0; i < frames; i++) x.push(l.step(1 / 60, snap, [], vp).x);
+    };
+    l.moveToPoint(from + dir * 400, { speed: 'run' });
+    run(72);
+    l.moveToPoint(l.getState().x - dir * back, { speed: 'run' });
+    run(180);
+    return x.slice(71).map((v, i) => (v - (x[70 + i] ?? 0)) * dir * 60);
+  };
+  it('accelPx：跑着忽然叫它停在这儿，几步之内收住；不一下子定住，也不冲过头再退回来', () => {
+    const v = changeOfMind(0);
+    expect(v[0], '前提：正跑着').toBeGreaterThan(100);
+    expect(Math.min(...v)).toBeGreaterThan(-0.01);
+    for (let i = 1; i < v.length; i++) expect((v[i - 1] ?? 0) - (v[i] ?? 0)).toBeLessThan(EASE_STEP);
+    expect(v.findIndex((s) => s < 0.01) / 60).toBeLessThan(0.5);
+  });
+
+  it('accelPx：跑着忽然要往回走，先收住再掉头', () => {
+    const v = changeOfMind(200);
+    const turned = v.findIndex((s) => s < 0);
+    expect(turned).toBeGreaterThan(6);
+    for (let i = 1; i < turned; i++) expect((v[i - 1] ?? 0) - (v[i] ?? 0)).toBeLessThan(EASE_STEP);
+    expect(Math.min(...v), '掉过头来，照样跑起来').toBeLessThan(-100);
+  });
+
   it('strideRatio：步幅大一倍，同样的路步子少一半', () => {
     const short = walk({ strideRatio: 0.5 }).gait;
     const long = walk({ strideRatio: 1 }).gait;

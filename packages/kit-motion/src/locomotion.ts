@@ -525,6 +525,10 @@ const HANG_WALK_MAX = 4;
 const PAWS_UP_RATIO = 0.4;
 /** 提速、收步时最慢走多快（px/s）：再慢就成了原地踏步 */
 const EASE_MIN_PX = 16;
+/** 忽然要站住、要掉头时，收得比平常（accelPx）急这么多倍：跑着的狗让人叫住，三四步就停稳 */
+const BRAKE_TIMES = 4;
+/** 叫它停在“这儿”：给的是它上一帧在的地方，差这么几个像素也算这儿 */
+const HERE_PX = 4;
 
 /**
  * 帧率无关空间运动（蓝图 8.3）：120Hz 固定子步 + 线性插值；智能出生、多宠 72px 软排斥与预约栖息点、
@@ -1428,7 +1432,12 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#releaseHang();
     this.endGlide();
     this.#path = [];
-    this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx, ...(opts?.backwards === true ? { back: true } : {}) };
+    // 就停在这儿：收得住脚的最近一处，不冲过头再退回来
+    const { x: from, vx } = this.#cur;
+    const slide = this.#cur.stance === 'grounded' ? Math.sign(vx) * this.#brakingPx() : 0;
+    const ahead = (x - from) * Math.sign(vx);
+    const to = slide !== 0 && ahead > -HERE_PX && ahead < Math.abs(slide) ? from + slide : x;
+    this.#nav = { kind: 'point', x: to, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx, ...(opts?.backwards === true ? { back: true } : {}) };
     return true;
   }
 
@@ -2797,6 +2806,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     const target = this.#walkTarget(snap, anchor, vp);
     if (s.stance !== 'grounded') return; // 路径执行中起跳或开始攀爬
+    if (this.#brake(anchor, target === null ? 0 : target.x - s.x)) return;
     if (target === null) {
       s.vx = 0;
       this.#repel(anchor);
@@ -4990,7 +5000,29 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 路上最后一段就是走过去站住的
     const last = this.#path.length === 0 || (this.#path.length === 1 && this.#path[0]?.kind === 'walk');
     const stop = last ? Math.sqrt((2 * a * Math.abs(d)) / this.#scale) : Infinity;
-    return Math.min(speed, Math.max(EASE_MIN_PX, Math.min(now + a * FIXED_DT, stop)));
+    // 忽然要慢下来的（改走着去、要停的地方就在跟前），也是一步步慢下来
+    return Math.max(now - a * BRAKE_TIMES * FIXED_DT, Math.min(speed, Math.max(EASE_MIN_PX, Math.min(now + a * FIXED_DT, stop))));
+  }
+
+  /** 这会儿忽然要站住，还得往前冲多远（px） */
+  #brakingPx(): number {
+    const a = this.#p.accelPx * BRAKE_TIMES * this.#scale;
+    return a <= 0 || this.#roam !== null ? 0 : this.#cur.vx ** 2 / (2 * a);
+  }
+
+  /** 正走着，忽然不去了、要往回走了：先收住脚，再站定、再转身。d 是要去的地方在哪边；返回 true 表示这一步还在收脚 */
+  #brake(anchor: Platform | null, d: number): boolean {
+    const s = this.#cur;
+    if (s.vx * d > 0 || this.#brakingPx() === 0) return false;
+    const dir = Math.sign(s.vx);
+    const v = Math.abs(s.vx) - this.#p.accelPx * BRAKE_TIMES * this.#scale * FIXED_DT;
+    const x = s.x + dir * v * FIXED_DT;
+    // 收稳了；或者前面没有地方了：就停在边上
+    if (v <= EASE_MIN_PX * this.#scale || !anchor || segmentAt(anchor, x, 0) < 0) return false;
+    s.vx = dir * v;
+    s.x = x;
+    this.#advanceGait(dir === s.facing ? v * FIXED_DT : -v * FIXED_DT);
+    return true;
   }
 
   #advanceGait(px: number): void {

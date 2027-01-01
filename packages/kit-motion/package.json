@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-motion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Frame-rate independent motion and pathfinding for Pawge pets.",
   "keywords": [
     "pawge",

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-render-2d",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "2D render pipeline and four body backends for Pawge pets: procedural vector, 2D rig, pixel and atlas.",
   "keywords": [
     "pawge",

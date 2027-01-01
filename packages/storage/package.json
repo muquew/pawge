@@ -1,6 +1,6 @@
 {
   "name": "@pawge/storage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Versioned memory and cross-tab roaming for Pawge: IndexedDB, localStorage or memory, with Web Locks presence.",
   "keywords": [
     "pawge",

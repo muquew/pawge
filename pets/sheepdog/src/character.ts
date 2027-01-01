@@ -60,7 +60,7 @@ export const SHEEPDOG_INTERESTS = { text: 1.15, heading: 1.1, media: 1.2, contro
 
 export const SHEEPDOG_META: PetMeta = {
   id: 'sheepdog',
-  version: '1.0.0',
+  version: '1.1.0',
   apiVersion: API_VERSION,
   schemaVersion: 1,
   renderMode: 'webgl2',

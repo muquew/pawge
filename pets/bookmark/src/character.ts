@@ -85,7 +85,7 @@ export const BOOKMARK_POSE_STYLE: Readonly<Record<string, ReadonlyArray<readonly
 
 export const BOOKMARK_META: PetMeta = {
   id: 'bookmark',
-  version: '1.0.0',
+  version: '1.1.0',
   apiVersion: API_VERSION,
   schemaVersion: 1,
   renderMode: 'canvas2d',

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pet Studio: a hostile test page, backend comparison bench, skill inspector and chaos injector for Pawge pets.",
   "keywords": [
     "pawge",

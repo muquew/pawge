@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-render-3d",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Flat-shaded 3D render pipeline for Pawge pets, with a built-in minimal WebGL2 renderer and toon glTF puppets.",
   "keywords": [
     "pawge",

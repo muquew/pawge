@@ -1,6 +1,6 @@
 {
   "name": "@pawge/contracts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Types for every Pawge contract: the platform and pets meet here. Zero runtime code.",
   "keywords": [
     "pawge",

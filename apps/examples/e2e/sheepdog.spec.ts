@@ -32,7 +32,9 @@ test('单标签 IIFE：脚本放在别的网站上（unpkg 那样），没写 cr
   await page.route('https://cdn.test/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     asked.push(pathname);
-    await route.fulfill({ response: await route.fetch({ url: `${String(baseURL)}/${pathname.split('/').at(-1) ?? ''}` }), headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' } });
+    // 另发一次请求，不用 route.fetch：Firefox 会把原来的 Host（cdn.test）一起带过去，预览服务器不认，回 403
+    const file = await page.request.get(`${String(baseURL)}/${pathname.split('/').at(-1) ?? ''}`);
+    await route.fulfill({ body: await file.body(), headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' } });
   });
   await page.route('**/elsewhere.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>x</title><p>Hello</p><script src="https://cdn.test/@pawge/sdk@1/dist/pawge.iife.js" data-pets="bookmark,sheepdog" defer></script>' }));
   await page.goto('/elsewhere.html');

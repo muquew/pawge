@@ -1,5 +1,5 @@
 /**
- * 零配置单标签入口（蓝图 7.5）：`<script src=".../pawge.iife.js" data-pets="bookmark,chameleon" data-locale="zh" defer></script>`。
+ * 零配置单标签入口（蓝图 7.5）：`<script src=".../pawge.iife.js" data-pets="bookmark" data-locale="zh" defer></script>`。
  * 只作为 IIFE 构建的入口（dist/pawge.iife.js），不在 ESM exports 中；官方宠物整包内联，不再发起任何请求；
  * 只有牧羊犬例外：它的三维模型太大，用到它的页面才从旁边的 pawge-sheepdog.js 取来（tsdown.config.mjs）。
  *

@@ -2,8 +2,9 @@
 /* global document, window, Element -- what runs inside the filmed page */
 /**
  * The two little films on the home page, of real pets on a real page: one wakes up when it is tapped at night, one covers
- * its eyes while a password is typed. Every pet does both, so any pet can star in them (STARS). Nothing is staged with a
- * skill button: the script taps, or types in the password field, and waits for the pet.
+ * its eyes while a password is typed. Every pet wakes up when it is tapped, and none of them looks while a password is
+ * typed (the sheepdog lies down instead). STARS says who is in them; the sheepdog can't be yet: its model is a second file
+ * that this script doesn't serve. Nothing is staged with a skill button: the script taps, or types in the password field, and waits for the pet.
  * Run by hand after the pets' art or lines change (needs ffmpeg; leave the machine otherwise idle, or the pet stutters):
  *
  *   pnpm --filter @pawge/sdk build && node apps/site/build/moment-shots.mjs [--sheet <dir>]

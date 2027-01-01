@@ -7,7 +7,7 @@
 export const CUTS = {
   /** README 开头：一页小故事，一镜到底 */
   story: { out: 'webp', size: [1680, 1200], border: 6, quality: 72, blank: 6, still: ['back', 0.7], shots: [{ from: 0, to: ['back', 4.7] }] },
-  /** 介绍两只宠物的 */
+  /** 介绍书签精灵和变色龙的；牧羊犬用立绘（render-portraits.mjs） */
   plane: { out: 'webp', size: [830, 580], quality: 78, blank: 6, still: ['go', 2.7], shots: [{ from: ['go', 0.2], to: ['lands', 2.3] }] },
   tongue: { out: 'webp', size: [830, 580], quality: 80, fade: 8, still: ['go', 2.1], shots: [{ from: ['go', 0.6], to: ['go', 5.5] }] },
   /** 讲隐私的那段 */

@@ -904,6 +904,29 @@ test.describe('手机上的宠物页', () => {
   });
 });
 
+test('安装页：每只宠物的 id 都写在代码上面的卡片上，每一段代码里只写一只；宠物页最下面的许可一行一只', async ({ page }) => {
+  const [first = '', ...others] = OFFICIAL_PET_NAMES;
+  for (const lang of LANGS) {
+    await page.goto(`/${lang}/install/#site`);
+    await expect(page.locator('.ids li code')).toHaveText([...OFFICIAL_PET_NAMES]);
+    const samples = await page.locator('#site pre code').allTextContents();
+    expect(samples.length).toBeGreaterThanOrEqual(5);
+    for (const code of samples) {
+      expect(code).toContain(first);
+      for (const other of others) expect(code).not.toContain(other);
+    }
+    // “宠物看什么、记什么”跟在问偷看的那一条后面，不跟着条数跑到别的问题上去
+    const spy = lang === 'zh' ? '会偷看我的访客吗？' : 'Does it spy on my visitors?';
+    await expect(page.locator('#site .folds details').filter({ has: page.locator('a') })).toHaveCount(1);
+    await expect(page.locator('#site .folds details').filter({ has: page.locator('a') }).locator('summary')).toHaveText(spy);
+    await page.goto(`/${lang}/pets/`);
+    // 自己画的那只不用谢谁
+    const credits = await page.locator('.notes li').allTextContents();
+    expect(credits.length).toBeGreaterThan(0);
+    for (const credit of credits) expect(credit.match(/CC0|CC BY \d/g), credit).toHaveLength(1);
+  }
+});
+
 test.describe('手机上的安装页', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -1688,6 +1711,24 @@ test.describe('手机上翻告示', () => {
     await expect(top).toHaveValue(first);
     await landed(page);
     await expect(page.locator('.lifted')).toHaveCount(0);
+  });
+
+  test('一进来三只都站在标题下面的线上，都在窗口里', async ({ page }) => {
+    await openStage(page);
+    const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+    for (const [lang, width] of [['zh', 390], ['en', 360]] as const) {
+      await page.setViewportSize({ width, height: 664 });
+      await page.goto(`/${lang}/pets/#sheepdog`);
+      // 脚踩在线上的有几只：画布的底边就在那条线下面一点
+      const onLine = (): Promise<number> =>
+        page.evaluate(() => {
+          const line = document.querySelector('.wall-head')?.getBoundingClientRect().bottom ?? 0;
+          const bodies = [...((window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot canvas') ?? [])].map((c) => c.getBoundingClientRect());
+          return bodies.filter((r) => r.width > 30 && r.height > 30 && r.top < line && r.bottom >= line && r.bottom < line + 60 && r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth).length;
+        });
+      await expect.poll(onLine, { timeout: 20_000, message: `${lang} ${String(width)}` }).toBe(webgl ? OFFICIAL_PET_NAMES.length : OFFICIAL_PET_NAMES.length - 1);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
   });
 
   test('一进来就有宠物站在标题旁边，不用往下滚', async ({ page }) => {

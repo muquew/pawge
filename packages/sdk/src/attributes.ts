@@ -1,7 +1,7 @@
 import type { DomEffectsPolicy, PawgeOptions, SkillFrequency } from '@pawge/contracts';
 
 /**
- * 声明式接入共用的属性解析（蓝图 7.5）：`<script data-pets="bookmark,chameleon" data-locale="zh" defer>` 与
+ * 声明式接入共用的属性解析（蓝图 7.5）：`<script data-pets="bookmark" data-locale="zh" defer>` 与
  * `<pawge-companion pets="bookmark" muted="false">` 读同一套名字。取值不合法时交给 resolveOptions 回到默认值，从不抛错。
  *
  * | 属性 | 含义 |

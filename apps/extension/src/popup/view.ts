@@ -25,9 +25,11 @@ export interface PopupFacts {
   readonly refused: boolean;
   /** 认得出是哪个网站，能给它单独设规则 */
   readonly siteKnown: boolean;
+  /** 这个浏览器画不画得出三维的宠物（WebGL2）：画不出时，只选了牧羊犬就一只都来不了 */
+  readonly draws3d: boolean;
 }
 
-export function popupView({ tab, petCount, coming, refused, siteKnown }: PopupFacts): PopupView {
+export function popupView({ tab, petCount, coming, refused, siteKnown, draws3d }: PopupFacts): PopupView {
   const page = tab?.page ?? null;
   const siteSwitch = page !== null && siteKnown;
   const say = (headline: PopupKey, hint: PopupKey | null = null, action: PopupAction | null = null): PopupView => ({ headline, hint, action, siteSwitch });
@@ -39,6 +41,7 @@ export function popupView({ tab, petCount, coming, refused, siteKnown }: PopupFa
   if (petCount === 0) return say('state.noPets');
   // 页面忙得答不上话时，后台也知道宠物在不在这一页
   if (page?.state === 'running' || (page === null && tab?.primary)) return say('state.running');
+  if (page?.state === 'offscreen' && page.slots.length === 0 && !draws3d) return say('state.cantDraw', 'hint.cantDraw');
   // 刚叫的，正走进来；不是刚叫的，说清楚它为什么可能一直不进来
   if (page?.state === 'offscreen') return say('state.offScreen', coming ? null : 'hint.offScreen');
   if (page?.state === 'hidden') return page.reason === 'visitor' ? say('state.hidden', null, 'show') : say('state.appPage', 'hint.appPage', siteKnown ? 'allow' : null);

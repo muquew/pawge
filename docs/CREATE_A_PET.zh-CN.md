@@ -50,6 +50,22 @@ export const createMyPet = () =>
 
 工具包彼此独立，可以只用其中几个，其余自己实现。四种 2D 躯体后端（程序化矢量、2D 骨骼、位打包像素、图集）与 3D 平面化后端都实现同一个 `PuppetAdapter` 契约，换后端不影响运动、大脑与技能。
 
+不是每只宠物都会爬、会把戏。`pets/sheepdog` 是一只四条腿、只陪着你的三维宠物，它用到的这几样，别的宠物也能用，不写就跟平常一样：
+
+| 写在哪儿 | 选项 | 做什么 |
+| --- | --- | --- |
+| `createMotionLocomotion` 的 `params` | `climbCards: false` | 不爬卡片，够不着的地方从屏幕侧边走出去，再从上面落下来 |
+| | `strideRatio`、`runStrideRatio` | 走、跑一个步子迈多远（占身高），照动画里脚掌挪的距离填，脚才不打滑 |
+| | `accelPx` | 起步、停步的快慢（px/s²）；0 是一步就到全速 |
+| `createModularPet` | `riseSec` | 坐着、趴着时要去别处，先站起来这么多秒再迈步 |
+| | `watchesPointer: false` | 不跟着鼠标转头；点它、叫它时照样看过来 |
+| | 不写 `skills` | 没有技能，右键菜单里也不列“技能” |
+| `createLifeMind` | `disableIntents` | 关掉不合它性子的念头，例如 `'peekOccluder'`（躲到卡片后面偷看）、`'followPointer'`（跟着鼠标走） |
+| 自己写的 `PuppetAdapter` | `inPassage()` | 正在坐下、站起来时返回 `true`，宠物按满帧画 |
+| `describeBehaviourConformance` | `hides: false` | 从来不躲的宠物：不等它躲，改查它真的不躲 |
+
+只有三维画法的宠物，在没有 WebGL2 的浏览器里不会出现；想让它出现，就再给它一套 2D 的画法。
+
 ## 写一个技能
 
 技能是一份 `SkillDefinition`：元数据（名字、冷却、最高效果等级、触发方式）、用到的互动动词、给目标打分的函数，以及一个可随时被打断的 `execute`。所有对页面的影响都必须经 DOM 沙箱租约完成：

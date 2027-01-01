@@ -8,7 +8,7 @@ const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { se
 const card = platform('card', { x: 60, y: 520, width: 1160, height: 200 });
 const page = createSnapshot({ platforms: [ground, card] });
 
-/** 和两只官方宠物一样：窗口边不是墙，窗口下沿只是路过 */
+/** 和官方宠物一样：窗口边不是墙，窗口下沿只是路过 */
 function official(seed = 1): MotionLocomotion {
   return createMotionLocomotion({ heightPx: 72, random: seededRandom(seed), params: { climbViewportWalls: false } });
 }

@@ -9,7 +9,7 @@ const at = (state: PageStatus['state'], reason = 'ok', elsewhere = false): TabSt
   page: { host: 'example.com', state, reason, muted: true, domEffects: 'full', slots: [] },
 });
 const none = (elsewhere = false): TabStatusReply => ({ connected: false, primary: false, elsewhere, page: null });
-const view = (tab: TabStatusReply | null, petCount = 1, refused = false, siteKnown = true, coming = false): ReturnType<typeof popupView> => popupView({ tab, petCount, coming, refused, siteKnown });
+const view = (tab: TabStatusReply | null, petCount = 1, refused = false, siteKnown = true, coming = false, draws3d = true): ReturnType<typeof popupView> => popupView({ tab, petCount, coming, refused, siteKnown, draws3d });
 
 describe('小窗最上面说的是这一刻看得见的样子，最多给一个按钮', () => {
   it('在这一页就说在，不用按钮；藏着时不说在', () => {
@@ -21,6 +21,10 @@ describe('小窗最上面说的是这一刻看得见的样子，最多给一个�
   it('在这一页、但是身子还在画面外面：不说正在这一页；刚叫的不急着说它可能不来', () => {
     expect(view(at('offscreen'))).toEqual({ headline: 'state.offScreen', hint: 'hint.offScreen', action: null, siteSwitch: true });
     expect(view(at('offscreen'), 1, false, true, true)).toEqual({ headline: 'state.offScreen', hint: null, action: null, siteSwitch: true });
+  });
+
+  it('浏览器画不出三维的，选的又只有牧羊犬：直说它来不了，不怪这一页没地方站', () => {
+    expect(view(at('offscreen'), 1, false, true, false, false)).toMatchObject({ headline: 'state.cantDraw', hint: 'hint.cantDraw', action: null });
   });
 
   it('一只都没选：不说它在这一页，也不让人去叫', () => {

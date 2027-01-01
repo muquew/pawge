@@ -7,18 +7,26 @@
 - **一个标签或一个组件就能接入。** 放一行 `<script data-pets>`，或用 React、Vue、Svelte、`<pawge-companion>` 封装；服务端渲染安全。
 - **看得懂页面。** 只读的感知层在 8ms 空闲预算内识别标题、卡片、吸顶栏、嵌套滚动、Shadow DOM 与弹窗，从不读取页面文字。
 - **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分三级效果通道；每次租约都会回滚，并有自检证明。
-- **默认守礼。** 遇到密码框会背过身去，遇到弹窗会让路，不进 iframe，不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
+- **默认守礼。** 遇到密码框会自觉不看，遇到弹窗会让路，不进 iframe，除了取自己的文件不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
 - **不拖累页面。** 可见时最高 60fps，空闲时降帧，标签页隐藏时完全停止。
 - **为扩展而生。** 躯体、运动、大脑、渲染管线是四个互相独立的契约。官方工具包可以和你自己的代码混用，并用官方宠物同款的一致性测试套件检验你的宠物。
 - **带着宠物上网。** 装上浏览器扩展，就能带着官方宠物逛各个网站，它还会跟着你在标签页之间走动。
 
 ## 所有接入方式
 
+每只官方宠物都有一个 id。下面的代码里只写了 `bookmark`：想换一只，就换成别的 id；想一次养几只，就都写上，中间用逗号隔开。
+
+| 宠物 | id |
+| --- | --- |
+| 书签精灵 | `bookmark` |
+| 像素变色龙 | `chameleon` |
+| 牧羊犬 | `sheepdog` |
+
 **一个 script 标签。** 书签精灵和变色龙已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行。牧羊犬的三维模型是另一个文件 `pawge-sheepdog.js`，页面上有牧羊犬时脚本才从同一个文件夹里取它，自托管时要放在一起：
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
-        data-pets="bookmark,chameleon"
+        data-pets="bookmark"
         data-locale="zh"
         defer></script>
 ```
@@ -33,7 +41,7 @@ npm install @pawge/sdk
 import { createPawge } from '@pawge/sdk';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
-const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
+const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 ```
 
@@ -43,7 +51,7 @@ await pawge.mount();
 import { PawgeCompanion } from '@pawge/sdk/react';
 
 export function App() {
-  return <PawgeCompanion pets="bookmark,chameleon" />;
+  return <PawgeCompanion pets="bookmark" />;
 }
 ```
 
@@ -68,7 +76,7 @@ pnpm studio
 脚手架生成的宠物开箱即可运行，并已通过全部一致性测试。接下来逐层替换成你自己的设计：五种躯体后端任选（矢量、2D 骨骼、像素、图集、卡通 3D），再配上运动、带内驱与性格的大脑，以及经沙箱施放的技能。**Pet Studio** 提供刁钻的测试页、后端对比台、逐级技能检视台和混沌注入器。
 
 <p align="center">
-  <img alt="Pet Studio：两只官方宠物在拓扑试验场上，右侧面板列出宠物、调试叠加、模拟器与技能检视。" src="../.github/assets/studio.png" width="800">
+  <img alt="Pet Studio：三只官方宠物在一篇示例文章上，右边的面板列出它们，下面还有技能、折腾一下、它眼里的页面、换个环境和运行状况几段。" src="../.github/assets/studio.png" width="800">
 </p>
 
 详见[宠物创作指南](CREATE_A_PET.zh-CN.md)。
@@ -105,7 +113,7 @@ pnpm studio
 
 ## 浏览器支持
 
-当前稳定版的 Chromium、Firefox 与 Safari，桌面与移动端均支持。Pawge 依赖的每项能力都有明确的最低版本与回退方案：没有 WebGL2 时宠物改用 2D 美术，不支持合成动画时特效降到覆盖层，宠物都照常生活。每条基线如何验证，见[发布审计](RELEASE_AUDIT.md)。
+当前稳定版的 Chromium、Firefox 与 Safari，桌面与移动端均支持。Pawge 依赖的每项能力都有明确的最低版本与回退方案：没有 WebGL2 时，三维的宠物改用它的 2D 美术，没有 2D 美术的就不出现（牧羊犬就是这样），别的宠物照常来；不支持合成动画时特效降到覆盖层，宠物照样生活。每条基线如何验证，见[发布审计](RELEASE_AUDIT.md)。
 
 ## 开发
 

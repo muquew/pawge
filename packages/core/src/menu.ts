@@ -18,6 +18,8 @@ export interface MenuContext {
   readonly effectOptions: ReadonlyArray<DomEffectsPolicy>;
   readonly muted: boolean;
   readonly skillBubble: boolean;
+  /** 场上有没有会技能的宠物：活跃度、效果深度、技能名都只管技能，一只都不会时不列 */
+  readonly anySkills: boolean;
   /** 已跳闸且仍可重新召唤的槽位 */
   readonly resummonable: ReadonlyArray<Slot>;
   readonly visible: boolean;
@@ -68,10 +70,11 @@ function skillItem(ctx: MenuContext, slot: Slot, meta: PetSkillMeta, state: Skil
 }
 
 function settingsItem(ctx: MenuContext): ContextMenuAction {
+  const muted: ContextMenuAction = { id: 'muted', label: ctx.t('menu.settings.muted'), checked: ctx.muted, onSelect: () => ctx.act.setMuted(!ctx.muted) };
   return {
     id: 'settings',
     label: ctx.t('menu.settings'),
-    children: [
+    children: !ctx.anySkills ? [muted] : [
       {
         id: 'frequency',
         label: ctx.t('menu.settings.frequency'),
@@ -82,7 +85,7 @@ function settingsItem(ctx: MenuContext): ContextMenuAction {
         label: ctx.t('menu.settings.effects'),
         children: ctx.effectOptions.map((p) => ({ id: `effects:${p}`, label: ctx.t(`effects.${p}`), checked: ctx.effects === p, onSelect: () => ctx.act.setEffects(p) })),
       },
-      { id: 'muted', label: ctx.t('menu.settings.muted'), checked: ctx.muted, onSelect: () => ctx.act.setMuted(!ctx.muted) },
+      muted,
       { id: 'skillBubble', label: ctx.t('menu.settings.skillBubble'), checked: ctx.skillBubble, onSelect: () => ctx.act.setSkillBubble(!ctx.skillBubble) },
     ],
   };

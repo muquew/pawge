@@ -39,6 +39,8 @@ export const EN = {
   'fault.resting': "I'm not feeling well. Taking a rest.",
   'onboarding.hint': 'Right-click me to see what I can do',
   'onboarding.hintTouch': 'Long-press me to see what I can do',
+  'onboarding.hintPlain': 'Right-click me for a menu',
+  'onboarding.hintPlainTouch': 'Long-press me for a menu',
   'skill.wait': 'One moment…',
   'memory.import.invalid': "That file isn't a valid memory bundle",
   'memory.import.done': 'Memory imported',

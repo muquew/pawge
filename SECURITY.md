@@ -21,7 +21,7 @@ Anything that lets Pawge be used against the page it runs on or against its visi
 - reading page text, form input, URLs or titles despite the read-only perception rules;
 - leaving changes behind in the host page after an effect or an unmount;
 - script injection through pet packs, imported memory bundles, speech text or options;
-- network requests made by Pawge itself;
+- network requests made by Pawge itself, other than loading its own files;
 - the browser extension gaining access beyond the permissions it declares.
 
 ## Supported versions

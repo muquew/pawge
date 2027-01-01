@@ -47,7 +47,7 @@ export const USER_PET_AVAILABLE: boolean = createUserPet !== null;
 /**
  * 'user' 是作者在自己仓库里经 `pawge studio` 带进来的宠物，原样加载（技能冷却不改）。
  * 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现）；
- * 官方宠物用本体（检视台里冷却清零），额外带上 Studio 混沌技能。
+ * 官方宠物用本体（检视台里冷却清零），额外带上 Studio 混沌技能；天生没有技能的（牧羊犬）不带，菜单和别处一样。
  */
 export function createStudioPet(kind: StudioPetKind = 'gray'): PetModule {
   if (kind === 'user') {
@@ -58,7 +58,7 @@ export function createStudioPet(kind: StudioPetKind = 'gray'): PetModule {
     // 检视台要逐档连续走查同一技能：冷却清零（自主施放仍受 SkillFrequency 最小间隔约束）
     const config = OFFICIAL_CONFIGS[kind]();
     const skills = (config.skills ?? []).map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
-    return createModularPet({ ...config, skills: [...skills, chaosPluck()] });
+    return createModularPet({ ...config, skills: skills.length > 0 ? [...skills, chaosPluck()] : [] });
   }
   const skills = [...createDummySkills(), chaosPluck()];
   if (kind === 'gray') return createModularPet({ ...DUMMY_CONFIG, skills });

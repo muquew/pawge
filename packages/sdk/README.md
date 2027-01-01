@@ -12,11 +12,19 @@ npm install @pawge/sdk
 
 ## Usage
 
+Every official pet has an id. The samples below have just `bookmark` in them; for more than one pet, list their ids with commas in between.
+
+| Pet | id |
+| --- | --- |
+| Bookmark sprite | `bookmark` |
+| Pixel chameleon | `chameleon` |
+| Sheepdog | `sheepdog` |
+
 **One script tag** (the bookmark and the chameleon are inlined; the sheepdog's 3D model is fetched from `pawge-sheepdog.js` next to it, only on pages with a sheepdog):
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
-        data-pets="bookmark,chameleon"
+        data-pets="bookmark"
         defer></script>
 ```
 
@@ -26,7 +34,7 @@ npm install @pawge/sdk
 import { createPawge } from '@pawge/sdk';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
-const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
+const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 
 document.querySelector('#tour')?.addEventListener('click', () => {
@@ -39,7 +47,7 @@ document.querySelector('#tour')?.addEventListener('click', () => {
 
 ```tsx
 import { PawgeCompanion } from '@pawge/sdk/react'; // or '@pawge/sdk/vue'
-<PawgeCompanion pets="bookmark,chameleon" />
+<PawgeCompanion pets="bookmark" />
 ```
 
 ```svelte
@@ -47,7 +55,7 @@ import { PawgeCompanion } from '@pawge/sdk/react'; // or '@pawge/sdk/vue'
   import { pawge } from '@pawge/sdk/svelte';
 </script>
 
-<div use:pawge={{ pets: 'bookmark,chameleon' }}></div>
+<div use:pawge={{ pets: 'bookmark' }}></div>
 ```
 
 ```ts
@@ -61,7 +69,7 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 | `@pawge/sdk/pets` | `OFFICIAL_PETS`, loaded on demand |
 | `@pawge/sdk/cards` | Names and short descriptions of the official pets, without their code |
 | `@pawge/sdk/react` · `/vue` · `/svelte` · `/element` | Framework wrappers |
-| `@pawge/sdk/iife` | The single-file `pawge.iife.js` build |
+| `@pawge/sdk/iife` | The script-tag build, `pawge.iife.js`; the sheepdog’s model is in `pawge-sheepdog.js` next to it |
 
 ## Learn more
 

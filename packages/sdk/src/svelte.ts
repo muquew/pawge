@@ -6,13 +6,14 @@ import { acquirePawge, applyLiveOptions, liveOptionsKey } from './shared.js';
 /**
  * Svelte 封装（蓝图 7.5）：一个 action，Svelte 4 / 5 通用，不依赖 svelte 包本身。
  *
- *   <div use:pawge={{ pets: 'bookmark,chameleon', onReady: (p) => ... }} />
+ *   <div use:pawge={{ pets: 'bookmark', onReady: (p) => ... }} />
  *
  * 挂在哪个元素上都行（元素本身不受影响）；元素卸载时归还引用。服务端渲染时 action 不执行。
  * Live options (muted, domEffects, scale, skillFrequency, locale) follow parameter updates.
  */
 export interface PawgeActionParams {
   readonly options?: PawgeOptions | undefined;
+  /** 官方宠物名（`bookmark`、`chameleon`、`sheepdog`）；options.pets 非空时忽略 */
   readonly pets?: ReadonlyArray<string> | string | undefined;
   readonly onReady?: ((pawge: PawgeInstance) => void) | undefined;
 }

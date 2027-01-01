@@ -17,7 +17,8 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
   const slotId = [...runtime.pets.keys()][0] ?? null;
   const pet = slotId === null ? undefined : runtime.pets.get(slotId);
   const skills = pet?.getSkills?.() ?? [];
-  const [skillId, setSkillId] = useState(skills[0]?.id ?? '');
+  const [picked, setSkillId] = useState('');
+  const skillId = skills.some((s) => s.id === picked) ? picked : (skills[0]?.id ?? '');
   const [target, setTarget] = useState<EntityId | ''>('');
   const [policy, setPolicy] = useState<DomEffectsPolicy>('full');
   const [chain, setChain] = useState<string[]>([]);
@@ -31,6 +32,13 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
     return (
       <Section title="技能">
         <p className="sp-empty">先请一只宠物上台。</p>
+      </Section>
+    );
+  }
+  if (skills.length === 0) {
+    return (
+      <Section title="技能" aside={<span className="sp-count">{petName(pet.meta.id, pet)}</span>}>
+        <p className="sp-empty">{petName(pet.meta.id, pet)}没有技能，只是安静陪着你。</p>
       </Section>
     );
   }

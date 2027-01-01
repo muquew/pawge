@@ -1,7 +1,7 @@
 /**
- * Design sheet: renders a grid of real puppet frames (the same factories the pets ship with) for review and for
- * the design sheets in pets/<pet>/design/. Query: subject, cells (pose:expression:turn:t;...), size, cols, theme, dpr.
- * scripts/render-design-sheets.mjs drives it; window.__pawgeSheet resolves when the canvas is ready.
+ * Design sheet: renders a grid of real puppet frames (the same factories the pets ship with) for review. Query: subject, cells (pose:expression:turn:t;...), size, cols, theme, dpr.
+ * For the two pets drawn in 2D (the sheepdog is 3D and comes out of portrait.html, like the published design sheets do).
+ * window.__pawgeSheet resolves when the canvas is ready.
  */
 import type { PuppetAdapter, PuppetFrameInput } from '@pawge/contracts';
 import { BOOKMARK_CHARACTER, createBookmarkPuppet } from '@pawge/pet-bookmark';
@@ -52,8 +52,9 @@ function parseCells(spec: string): Cell[] {
 
 function render(): { width: number; height: number } {
   const q = new URLSearchParams(location.search);
-  const name = q.get('subject');
-  const subject = name === 'chameleon' ? SUBJECTS.chameleon : SUBJECTS.bookmark;
+  const name = q.get('subject') ?? 'bookmark';
+  if (name !== 'bookmark' && name !== 'chameleon') throw new Error(`sheet: only bookmark and chameleon, not "${name}"`);
+  const subject = SUBJECTS[name];
   const cells = parseCells(q.get('cells') ?? 'idle:neutral:0.6:1');
   const size = Number(q.get('size') ?? 200);
   const cols = Number(q.get('cols') ?? Math.min(6, cells.length));

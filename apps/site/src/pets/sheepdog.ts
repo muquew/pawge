@@ -27,7 +27,7 @@ export default {
   poster: { top: '#e9b872', paper: '#a9cbe8', print: 'halftone' },
   portrait: { share: 50, on: 'floor', alt: { zh: '一只毛茸茸的牧羊犬坐着，奶油色的身子，深棕色的耳朵和刘海，吐着舌头', en: 'A shaggy sheepdog sitting down, cream-coloured with dark brown ears and fringe, its tongue out' } },
   credit: {
-    zh: '牧羊犬的模型和动作改自 Blender Studio 的游戏 DOGWALK，谢谢他们。© Blender Foundation | studio.blender.org，CC BY 4.0。',
-    en: 'The sheepdog’s model and movements are adapted from DOGWALK, a game by Blender Studio. Thank you! © Blender Foundation | studio.blender.org, CC BY 4.0.',
+    zh: '牧羊犬的模型和动作改自 Blender Studio 的游戏 DOGWALK，谢谢他们。(CC) Blender Foundation | studio.blender.org，CC BY 4.0。',
+    en: 'The sheepdog’s model and movements are adapted from DOGWALK, a game by Blender Studio. Thank you! (CC) Blender Foundation | studio.blender.org, CC BY 4.0.',
   },
 } satisfies PetPage;

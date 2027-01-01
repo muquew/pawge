@@ -28,7 +28,7 @@ await createPawge({ pets: [OFFICIAL_PETS.sheepdog] }).mount();
 | | |
 | --- | --- |
 | Skills | None |
-| Art | A 3D model drawn with [`@pawge/kit-render-3d`](https://github.com/muquew/pawge/tree/main/packages/kit-render-3d) (WebGL 2). It is about 490 KB, and is only downloaded on pages that have a sheepdog |
+| Art | A 3D model drawn with [`@pawge/kit-render-3d`](https://github.com/muquew/pawge/tree/main/packages/kit-render-3d). It needs WebGL 2: in a browser without it the sheepdog doesn’t appear, and your other pets do. The model is about 490 KB, and is only downloaded on pages that have a sheepdog; with the script tag it comes from `pawge-sheepdog.js`, which has to sit next to `pawge.iife.js`. [Design sheets](design/) |
 | Height | 60 px |
 
 If you reuse the dog itself, keep the credit above: the model and its movements are CC BY 4.0, not Apache-2.0.

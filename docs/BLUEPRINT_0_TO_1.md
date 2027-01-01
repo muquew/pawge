@@ -448,6 +448,7 @@ export interface PuppetAdapter {
   getBounds(): Rect2D | null;
   getPaintBounds(): Rect2D | null;
   hidesFeet?(): boolean; // 脚藏在台面后面（从边上探头）：不画脚下的影子
+  inPassage?(): boolean; // 正在坐下、站起来：按满帧画
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -693,6 +694,10 @@ export interface ModularPetConfig {
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
   /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕；缺省时直接站着晕 */
   readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
+  /** 坐着、趴着时要去别处：先站起来这么久（秒）再迈步；缺省时直接走 */
+  readonly riseSec?: Readonly<Record<string, number>> | undefined;
+  /** 没有特别要看的时，眼睛跟着指针；缺省 true */
+  readonly watchesPointer?: boolean | undefined;
   /** 宠物音色（第 6.3 节），叠加到大脑微音效与技能音效上 */
   readonly voice?: { readonly pitch: number; readonly brightness: number } | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
@@ -776,7 +781,7 @@ export interface CharacterSpec {
 
 ### 2.5 旗舰角色档案
 
-> 两只旗舰宠物 2026-12 重做过。2.5.1 的数值仍有效；姿态、技能名和台词是第一版，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4 节和各宠物的 `src/locales.ts`。
+> 两只旗舰宠物 2026-12 重做过。2.5.1 的数值仍有效；姿态、技能名和台词是第一版，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4 节和各宠物的 `src/locales.ts`。这里说的三只是书签精灵、变色龙和灰盒；2027-01 加进来的牧羊犬不在表里，见 `ART_DIRECTION.md`。
 
 三只官方宠物的完整角色设定。数值直接写入各自的 `CharacterSpec` 与 `kit-brain` 配置，台词写入 `meta.locales`。
 

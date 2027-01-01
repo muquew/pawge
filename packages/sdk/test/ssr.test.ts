@@ -27,8 +27,9 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
       import('../src/iife.js'),
       import('@pawge/pet-bookmark'),
       import('@pawge/pet-chameleon'),
+      import('@pawge/pet-sheepdog'),
     ]);
-    expect(mods).toHaveLength(17);
+    expect(mods).toHaveLength(18);
     // 冷启动时要从源码转译十几个包：CI 与 e2e 并行时 5s 默认时限不够，这里只验“不抛错”，不验速度
   }, 30_000);
 

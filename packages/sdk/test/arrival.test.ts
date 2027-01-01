@@ -1,8 +1,12 @@
 // @vitest-environment node
 import { createBookmark } from '@pawge/pet-bookmark';
 import { createChameleon } from '@pawge/pet-chameleon';
+import { createSheepdogFrom, loadSheepdogModel } from '@pawge/pet-sheepdog';
 import { createSimStage, SimPage, withSeededRandom, type SimBlock, type SimFrame, type SimStage } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
+import { thinned } from '../../../pets/sheepdog/test/thinned.js';
+
+const dog = thinned(await loadSheepdogModel());
 
 /** 一帧一帧地演上十来秒；机器忙的时候慢，不等于有错 */
 const SLOW_MACHINE_MS = 60_000;
@@ -19,6 +23,8 @@ interface Visit {
   readonly carried?: boolean;
   /** 只有书签精灵：没有同伴替它打招呼 */
   readonly alone?: boolean;
+  /** 牧羊犬也来，三只都在，官网就是这样 */
+  readonly three?: boolean;
   /** 手机那么窄：两只挤在同一扇窄窗口上 */
   readonly phone?: boolean;
   /** 往下滚了这么多：窗口的上沿在屏幕上面，或者紧挨着吸顶的页头，看得见的是另一块 */
@@ -27,14 +33,14 @@ interface Visit {
   readonly then?: (st: SimStage) => Promise<void>;
 }
 
-/** 官网首页那样的一页：一扇窗口标了 data-pawge-cue="peek"，两只宠物打开网页时都落在它的上沿 */
-async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, phone = false, scrolled = 0, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[] }> {
+/** 官网首页那样的一页：一扇窗口标了 data-pawge-cue="peek"，宠物打开网页时都落在它的上沿 */
+async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, alone = false, three = false, phone = false, scrolled = 0, seconds = 6, then }: Visit): Promise<{ readonly bookmark: SimFrame[]; readonly chameleon: SimFrame[]; readonly sheepdog: SimFrame[] }> {
   return withSeededRandom(seed, async () => {
     const win: SimBlock = { rect: phone ? { x: 15, y: 450, width: 360, height: 1400 } : { x: 36, y: 450, width: 1294, height: 900 }, over: { perch: 'preferred', hostCue } };
     const blocks: Record<string, SimBlock> = { window: win, ...(scrolled > 0 ? { band: { rect: { x: 0, y: 1300, width: 1366, height: 700 } } } : {}) };
     const page = new SimPage({ width: phone ? 390 : 1366, height: 860, header: 64, blocks: late > 0 ? {} : blocks });
     if (scrolled > 0) page.scrollTo(scrolled, 0);
-    const st = await createSimStage({ page, pets: [() => createBookmark(), ...(alone ? [] : [() => createChameleon()])], fps: FPS });
+    const st = await createSimStage({ page, pets: [() => createBookmark(), ...(alone ? [] : [() => createChameleon()]), ...(three ? [() => createSheepdogFrom(dog)] : [])], fps: FPS });
     if (carried) for (const p of st.pets) p.command({ type: 'roamEnter', handoff: { petId: p.pet.meta.id, ...HANDOFF } });
     if (late > 0) {
       await st.run(late);
@@ -42,9 +48,9 @@ async function arrive({ seed = 1, hostCue = 'peek', late = 0, carried = false, a
     }
     if (then) await then(st);
     else await st.run(seconds);
-    const [bookmark = [], chameleon = []] = st.pets.map((p) => [...p.frames]);
+    const [bookmark = [], chameleon = [], sheepdog = []] = st.pets.map((p) => [...p.frames]);
     st.dispose();
-    return { bookmark, chameleon };
+    return { bookmark, chameleon, sheepdog };
   });
 }
 
@@ -102,6 +108,16 @@ describe('打开网页时从窗口边探头（data-pawge-cue="peek"）', { timeo
       const both = bookmark.findIndex((f, i) => f.stance === 'grounded' && chameleon[i]?.stance === 'grounded');
       const apart = Math.abs((bookmark[both]?.x ?? NaN) - (chameleon[both]?.x ?? NaN));
       expect(apart, `seed ${String(seed)}`).toBeGreaterThan(70);
+    }
+  });
+
+  it.each([{}, { late: 0.2 }, { phone: true }, { phone: true, late: 0.15 }, { phone: true, carried: true }])('三只一起到（%o）：都露面，站定以后谁也不叠着谁', async (visit) => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const all = Object.values(await arrive({ ...visit, seed, three: true, seconds: 9 }));
+      const end = all.map((frames) => frames.at(-1));
+      expect(end.every((f) => f?.stance !== 'airborne'), `seed ${String(seed)}`).toBe(true);
+      const xs = end.map((f) => f?.x ?? NaN).sort((a, b) => a - b);
+      expect(Math.min(...xs.slice(1).map((x, i) => x - (xs[i] ?? NaN))), `seed ${String(seed)}：${xs.map(Math.round).join('、')}`).toBeGreaterThan(50);
     }
   });
 

@@ -8,7 +8,7 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 /**
  * 三份产物（蓝图 7.5）：
  * 1. ESM 库：主入口与各个子路径（pets / cards / element / react / vue / svelte），Tree-shakable，框架作为外部依赖；
- * 2. 单文件 IIFE：`<script data-pets="bookmark,chameleon" defer>` 零配置接入，全部依赖与官方宠物内联、压缩。
+ * 2. 单文件 IIFE：`<script data-pets="bookmark" defer>` 零配置接入，全部依赖与官方宠物内联、压缩（牧羊犬的模型除外，见第 3 条）。
  * 3. 牧羊犬的三维模型（`pawge-sheepdog.js`）：太大，不内联；页面上真有牧羊犬时，第 2 份才从自己旁边把它取来。
  */
 /**

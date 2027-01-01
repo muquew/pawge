@@ -512,6 +512,8 @@ details > summary { cursor: pointer; }
 .proof .window { transition: box-shadow 0.3s var(--ease); }
 .deck:has(.trick[aria-busy="true"]) .window { box-shadow: 14px 14px 0 var(--stage); }
 .specimen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; min-height: 218px; padding: 18px 24px 22px; }
+/* A pet without tricks has no card and no note here */
+.specimen:not(:has(.sp-card, .sp-note)) { grid-template-columns: minmax(0, 1fr); }
 .sp-title { color: var(--ink-2); font: 700 22px/1.35 var(--font-text); }
 /* Broken early: a stamp goes in the blank after the last word */
 .sp-text { max-width: 20em; margin-top: 6px; text-wrap: balance; color: var(--ink-3); font-size: 16px; }
@@ -570,6 +572,10 @@ details > summary { cursor: pointer; }
 .faq .folds { margin-top: 14px; }
 .faq .folds summary { padding: 13px 0; font-size: 17px; }
 .care .fine { margin-top: 32px; color: var(--ink-2); font-size: 15px; }
+/* Last, whom the pets' looks are owed to: a line each */
+.notes { display: grid; gap: 10px; }
+.notes ul { margin: 0; padding: 0; list-style: none; }
+.notes li + li { margin-top: 4px; }
 
 @media (max-width: 1080px) {
   /* What turns the notices over goes under the headline: the poster is too long here for it to be in sight below */
@@ -588,9 +594,9 @@ details > summary { cursor: pointer; }
   .deck { grid-template: "head" auto "pager" auto "pad" auto "more" auto "proof" auto / minmax(0, 1fr); }
   .pad, .proof { justify-self: center; width: min(100%, 660px); }
   .pad { margin-top: 26px; }
-  /* The sample page is a screen further down: until there, the pets stand on this line, beside the words */
-  .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
-  .wall-head .lead { max-width: calc(100% - 118px); }
+  /* The sample page is a screen further down: until there, the pets stand on this line, under the words. Beside them there
+     was room for two */
+  .wall-head { padding-bottom: 92px; border-bottom: var(--edge); }
   @supports selector(:has(*)) { .more { grid-area: more; display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; }
     .more button { margin-left: auto; } }
 }
@@ -606,8 +612,8 @@ details > summary { cursor: pointer; }
   .notice:nth-child(even) { --tilt: -0.8deg; }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: 17vw; }
   .pager { gap: 8px; margin-top: 12px; }
-  .names { flex: 1; }
-  .names span { padding: 10px 13px; font-size: 16px; }
+  .names { flex: 1; gap: 0; padding-inline: 8px; mask: linear-gradient(90deg, transparent, #000 8px calc(100% - 8px), transparent); }
+  .names span { padding: 10px 7px; font-size: 15px; }
   .trick { white-space: normal; }
   .specimen { padding: 16px 16px 20px; }
   .cell { padding: 10px 14px 18px; }
@@ -695,10 +701,18 @@ details > summary { cursor: pointer; }
 .get .short { color: var(--ink); }
 .get .fine { margin-top: 0; color: var(--ink-3); font-size: 14px; }
 .browser .steps { margin-top: 0; }
-/* The code, and beside it what it does to the page */
+/* Who there is and what to call them; under that the code, and beside it what it does to the page */
 .first { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 64px; align-items: start; }
-.first > .pick { grid-area: 1 / 1; min-width: 0; }
-.first > .aside { grid-area: 1 / 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
+.ids { grid-column: 1 / -1; margin-bottom: 32px; }
+.ids ul { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0 16px; padding: 0; list-style: none; }
+.ids li { display: flex; flex: 1 1 250px; align-items: center; gap: 14px; min-width: 0; padding: 12px 16px; border: 2px solid var(--ink); border-radius: 14px; }
+/* As wide as the chameleon is with its tongue out: pixel art is shown at its own size */
+.ids img { flex: none; width: 116px; height: 68px; object-fit: contain; }
+.ids li > span { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.ids li code { font-size: 15px; }
+.ids p { color: var(--ink-2); }
+.first > .pick { grid-column: 1; min-width: 0; }
+.first > .aside { grid-column: 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
 .aside h2 { margin-bottom: 8px; font: 750 20px/1.4 var(--font-text); }
 .aside ul { margin: 0; padding-left: 1.2em; }
 .aside li + li { margin-top: 6px; }
@@ -735,12 +749,13 @@ details > summary { cursor: pointer; }
 @media (max-width: 1080px) {
   .places label > span { grid-template-columns: 96px minmax(0, 1fr); column-gap: 18px; padding: 18px 20px; }
   .first, .call { grid-template-columns: minmax(0, 1fr); }
-  .first > .aside { grid-area: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
-  .first > .pick { grid-area: auto; }
+  .first > .aside { grid-column: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
   .ext-shot { width: min(288px, 100%); margin-inline: auto; }
 }
 @media (max-width: 760px) {
   .places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ids ul { gap: 8px; }
+  .ids li { padding-block: 6px; }
   .places legend { font-size: min(15vw, 24svh); }
   .places label > span { grid-template-columns: 76px minmax(0, 1fr); column-gap: 16px; padding: 16px 16px 18px; font-size: 15.5px; }
   .panel .sheet { padding: 22px 18px 26px; }

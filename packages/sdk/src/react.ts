@@ -43,7 +43,7 @@ export interface PawgeCompanionProps extends UsePawgeProps {
   readonly onReady?: ((pawge: PawgeInstance) => void) | undefined;
 }
 
-/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark,chameleon" />` */
+/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark" />` */
 export function PawgeCompanion(props: PawgeCompanionProps): null {
   const pawge = usePawge(props);
   const onReady = useRef(props.onReady);

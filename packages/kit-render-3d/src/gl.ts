@@ -81,19 +81,20 @@ void main() {
   o = vec4(0.0);
 }`;
 
-/** 接触阴影：柔边椭圆，预乘黑色 */
+/** 接触阴影：和 2D 的宠物一样，硬边、单色、暖黑的椭圆（预乘）；u_clip 是能落的范围：左、右、下沿 */
 const SHADOW_FS = `#version 300 es
 precision highp float;
 in vec2 v_local;
 uniform vec4 u_box;
+uniform vec3 u_clip;
 uniform float u_alpha;
 out vec4 o;
 void main() {
-  vec2 p = (v_local / u_box.zw) * 2.0 - 1.0;
-  float r = length(p);
-  float a = u_alpha * (1.0 - smoothstep(0.75, 1.0, r));
-  if (a <= 0.0) discard;
-  o = vec4(0.0, 0.0, 0.0, a);
+  vec2 at = u_box.xy + v_local;
+  float r = length((v_local / u_box.zw) * 2.0 - 1.0);
+  float a = u_alpha * clamp((1.0 - r) / max(fwidth(r), 1e-4) + 0.5, 0.0, 1.0);
+  if (a <= 0.0 || at.x < u_clip.x || at.x > u_clip.y || at.y > u_clip.z) discard;
+  o = vec4(vec3(24.0, 17.0, 10.0) / 255.0 * a, a);
 }`;
 
 export class GlProgramError extends Error {
@@ -137,7 +138,7 @@ function uniforms<K extends string>(gl: WebGL2RenderingContext, p: WebGLProgram,
 }
 
 const TOON_UNIFORMS = ['u_rect', 'u_outline', 'u_depthBias', 'u_color', 'u_shade', 'u_shadeMix', 'u_light', 'u_bands', 'u_flat', 'u_cutoff', 'u_tex'] as const;
-const QUAD_UNIFORMS = ['u_rect', 'u_box', 'u_depth', 'u_radius', 'u_alpha'] as const;
+const QUAD_UNIFORMS = ['u_rect', 'u_box', 'u_depth', 'u_radius', 'u_alpha', 'u_clip'] as const;
 
 export interface ToonProgram {
   readonly program: WebGLProgram;

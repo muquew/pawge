@@ -29,6 +29,9 @@ const SETTLE_MS = 1000;
 /** 按下以后最多等这么久再重画：点开下拉单、点右键，浏览器都不说什么时候松的手 */
 const PRESS_MS = 1000;
 
+/** 小窗和网页是同一个浏览器：这里拿不到 WebGL2，网页上也画不出三维的宠物 */
+let webgl2: boolean | undefined;
+const draws3d = (): boolean => (webgl2 ??= document.createElement('canvas').getContext('webgl2') !== null);
 const empty = (): Record<string, unknown> => ({});
 
 type Child = Node | string | null | false | undefined;
@@ -227,7 +230,7 @@ class Popup {
 
   get #view(): PopupView {
     const s = this.#s;
-    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null });
+    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null, draws3d: draws3d() });
   }
 
   get #host(): string | null {
@@ -480,6 +483,8 @@ class Popup {
         this.#fold('memory', 'section.memory', () => this.#memory()),
         this.#fold('diagnostics', 'section.diagnostics', () => this.#diagnostics(), () => void this.#loadDiagnostics()),
       ]),
+      // CC BY 4.0：用了别人的模型，扩展里也得看得到是谁做的
+      h('p', { class: 'hint credit' }, [t('credit.sheepdog')]),
     ]);
   }
 

@@ -7,18 +7,26 @@ Everything the [README](../README.md) leaves out: what Pawge does well, every wa
 - **One script tag, or one component.** Drop in `<script data-pets>`, or use the React, Vue, Svelte or `<pawge-companion>` wrappers. Server-side rendering safe.
 - **It understands the page.** A read-only perception layer maps headings, cards, sticky bars, nested scrollers, Shadow DOM and modals inside an 8 ms idle budget, and never reads your text.
 - **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with three effect tiers. Every lease rolls back, and a self-check proves it.
-- **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
+- **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests beyond loading their own files and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
 - **Light on the page.** Up to 60 fps while visible, fewer frames when idle, and nothing at all when the tab is hidden.
 - **Built to be extended.** Body, motion, brain and render pipeline are four independent contracts. Mix the official kits with your own code, and check your pet with the same conformance suites the official pets pass.
 - **A pet on any site.** With the browser extension, visitors can take the official pets to any site, and a pet walks with them from tab to tab.
 
 ## Every way to add a pet
 
+Every official pet has an id. The samples below have just `bookmark` in them: for another pet, put its id there instead; for more than one, list them all with commas in between.
+
+| Pet | id |
+| --- | --- |
+| Bookmark sprite | `bookmark` |
+| Pixel chameleon | `chameleon` |
+| Sheepdog | `sheepdog` |
+
 **A single script tag.** The bookmark and the chameleon are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself. The sheepdog's 3D model is a second file, `pawge-sheepdog.js`, which the script fetches from its own folder only on pages with a sheepdog: put it next to the first one.
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
-        data-pets="bookmark,chameleon"
+        data-pets="bookmark"
         defer></script>
 ```
 
@@ -32,7 +40,7 @@ npm install @pawge/sdk
 import { createPawge } from '@pawge/sdk';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
-const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
+const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 ```
 
@@ -42,7 +50,7 @@ await pawge.mount();
 import { PawgeCompanion } from '@pawge/sdk/react';
 
 export function App() {
-  return <PawgeCompanion pets="bookmark,chameleon" />;
+  return <PawgeCompanion pets="bookmark" />;
 }
 ```
 
@@ -67,7 +75,7 @@ pnpm studio
 The scaffold generates a working pet that already passes every conformance suite. Replace it one layer at a time: a body from one of five backends (vector, 2D rig, pixel, atlas or toon 3D), motion, a brain with drives and personality, and skills that play through the sandbox. **Pet Studio** gives you a hostile test page, a backend comparison bench, a tier-by-tier skill inspector and a chaos injector.
 
 <p align="center">
-  <img alt="Pet Studio: the two official pets on the topology playground, with the Studio panel listing pets, debug overlays, simulators and the skill inspector." src="../.github/assets/studio.png" width="800">
+  <img alt="Pet Studio: the three official pets on a sample article. The panel on the right lists them, with sections for skills, stress tests, what they see of the page, the environment and how they are running." src="../.github/assets/studio.png" width="800">
 </p>
 
 Read the [pet creation guide](CREATE_A_PET.md).
@@ -104,7 +112,7 @@ Also in this repository: the [browser extension](../apps/extension) for Chromium
 
 ## Browser support
 
-Current stable Chromium, Firefox and Safari, on desktop and mobile. Every capability Pawge relies on has a documented minimum version and a fallback: no WebGL2 switches a pet to its 2D art, no compositor support drops effects to overlays, and pets keep living either way. The [release audit](RELEASE_AUDIT.md) shows how each baseline is tested.
+Current stable Chromium, Firefox and Safari, on desktop and mobile. Every capability Pawge relies on has a documented minimum version and a fallback. Without WebGL2, a 3D pet switches to its 2D art; one that has none, like the sheepdog, doesn’t appear, and the others come as usual. Without compositor support, effects drop to overlays and pets carry on as before. The [release audit](RELEASE_AUDIT.md) shows how each baseline is tested.
 
 ## Development
 

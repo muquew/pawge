@@ -26,7 +26,7 @@ export interface PetPage {
   readonly tricks: Readonly<Record<string, SceneSpot | 'pointer'>>;
   /** The words on its sample page. Only what its tricks need */
   readonly scene: { readonly title: Bi; readonly text: Bi; readonly card?: Bi<readonly [string, string]>; readonly note?: Bi };
-  /** Its poster: two inks from its own palette (black text has to be readable on both) and how one runs into the other */
+  /** Its poster: two inks, usually from its own palette (black text has to be readable on both) and how one runs into the other */
   readonly poster: { readonly top: string; readonly paper: string; readonly print: 'halftone' | 'dither' };
   /** The picture on its poster, src/pets/<id>.webp: how wide, in % of the poster; on the floor beside its name, or up on the letters */
   readonly portrait: { readonly share: number; readonly on: 'floor' | 'letters'; readonly alt: Bi };

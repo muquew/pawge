@@ -392,7 +392,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 性能基线：`apps/examples/e2e/perf.spec.ts` 在最朴素的 ESM 接入页上量：隐藏页 0 rAF / 0 计时器 / 0 空闲回调，活跃 ≤ 60fps、暂停（睡眠档）≤ 15fps，Chromium 记每帧脚本开销（本地两只宠物约 0.9ms / 帧，上限 4ms）。
 - 修正（由验收发现）：帧调度器原先按槽位各自累加相位，两只同在熟睡档的宠物会交错到期，舞台每秒醒 30 次；现在同档槽位锁相（入档或首拍时对齐到同档兄弟的下一拍），唤醒次数不随宠物数成倍增加。
 
-阶段 5 之后：分支改名、默认分支切换与 GitHub Pages 切换已在 2026-12-29 完成（没有打 `legacy-final` 标签）。还剩 npm 首发 `1.0.0`（在 `main` 上运行 `release.yml`，步骤见 [`CONTRIBUTING.md`](../CONTRIBUTING.md#releasing)）与删除旧包（蓝图 9.4 第 4 条）。
+阶段 5 之后：分支改名、默认分支切换与 GitHub Pages 切换已在 2026-12-29 完成（没有打 `legacy-final` 标签），npm 首发 `1.0.0` 在 2027-01-01 完成。以后发新版本的步骤见 [`CONTRIBUTING.md`](../CONTRIBUTING.md#releasing)，旧包怎么处理见蓝图 9.4 第 4 条。
 
 ---
 
@@ -418,6 +418,6 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 1. P4.1：书签精灵的默认美术方案与保留皮肤（已定：只保留矢量纸片一种外观，见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 2 节）。
 2. P4.4：两只旗舰的外观与生命感验收。
 3. P5.5：真机走查需要用户的设备。
-4. npm 首发 `1.0.0` 与删除旧包（蓝图 9.4 第 4 条）；分支改名已在 2026-12-29 完成。
+4. npm 首发 `1.0.0` 与删除旧包（蓝图 9.4 第 4 条）：用户已同意，`1.0.0` 在 2027-01-01 发布；分支改名已在 2026-12-29 完成。
 
 其余均为工程决定，按本计划与蓝图直接推进。

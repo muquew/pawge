@@ -4,7 +4,7 @@ import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
 import Inline from '../../../components/Inline.astro';
-import { MAX_PETS, SCRIPT_KB, SDK_PUBLISHED } from '../../../data/sdk';
+import { MAX_PETS, SCRIPT_KB } from '../../../data/sdk';
 import { href, langPaths, t, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
@@ -24,11 +24,11 @@ const shot = zh ? { width: 348, height: 392 } : { width: 348, height: 429 };
 const places = zh
   ? [
       { id: 'browser', name: '我的浏览器里', text: ['你上网的时候，它会陪着你，', '只有你自己看得到。'] },
-      { id: 'site', name: '我的网站上', text: [SDK_PUBLISHED ? '加一行代码，' : '以后加一行代码，', '来你网站的人就都能看到它。'] },
+      { id: 'site', name: '我的网站上', text: ['加一行代码，', '来你网站的人就都能看到它。'] },
     ]
   : [
       { id: 'browser', name: 'In my browser', text: ['It keeps you company while you browse, and nobody else can see it.'] },
-      { id: 'site', name: 'On my website', text: [SDK_PUBLISHED ? 'Add one line of code and all your visitors can see it.' : 'Coming soon: add one line of code and all your visitors can see it.'] },
+      { id: 'site', name: 'On my website', text: ['Add one line of code and all your visitors can see it.'] },
     ];
 
 /** 一步：要做的事，后面小一号的是不一定用得上的 */
@@ -279,7 +279,6 @@ const seesHref = href(lang, '#privacy-list');
     </div>
 
     <div class="panel" id="site" data-for="site">
-      {!SDK_PUBLISHED && <p class="not-yet">{zh ? 'Pawge 的 npm 包还没发布，所以下面的代码现在还不能用，你可以先看看到时候怎么加。' : 'Pawge isn’t on npm yet, so the code below won’t work for now, but you can already see what you’ll need to add.'}</p>}
       <div class="sheet first">
         <div class="pick">
           <fieldset class="tabs">

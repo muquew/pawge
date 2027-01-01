@@ -6,7 +6,6 @@ import Base from '../../../../layouts/Base.astro';
 import Paint from '../../../../components/Paint.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
-import { SDK_PUBLISHED } from '../../../../data/sdk';
 import { guideUrl, href, langPaths, t, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
@@ -62,7 +61,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
     </aside>
     <div class="sheet prose">
       <h1>{t(lang, 'nav.reference')}</h1>
-      <p class="lead">{zh ? <>{!SDK_PUBLISHED && <b><code>@pawge/sdk</code> 还没发布到 npm，所以现在还不能用。</b>}这一页写给想把宠物放到自己网站上的人，第一次来的话，可以先看看<a href={href(lang, 'install/#site')}>怎么放</a>。</> : <>{!SDK_PUBLISHED && <><b><code>@pawge/sdk</code> isn’t on npm yet, so none of this will work for now.</b> </>}This page is for people who want pets on their own website. If this is your first time, start with <a href={href(lang, 'install/#site')}>how to add them</a>.</>}</p>
+      <p class="lead">{zh ? <>这一页写给想把宠物放到自己网站上的人，第一次来的话，可以先看看<a href={href(lang, 'install/#site')}>怎么放</a>。</> : <>This page is for people who want pets on their own website. If this is your first time, start with <a href={href(lang, 'install/#site')}>how to add them</a>.</>}</p>
       <details class="doc-mobile-nav">
         <summary>{onThisPage}</summary>
         <ul>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ul>

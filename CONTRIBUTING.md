@@ -56,8 +56,8 @@ For maintainers. Every public package and the extension share one version number
 
 A new package needs two steps by hand before its first release, because npm only accepts a Trusted Publisher for a package that already exists:
 
-1. Publish an empty `0.0.0-stage` with `npm publish --access public --tag stage`. Don't use a plain `0.0.0`: pnpm skips versions younger than a day, so it would install the empty one instead of the real release.
-2. Add this repository and `release.yml` as its Trusted Publisher, and allow direct publishing (npm 11.15 or later): `npm trust github <package> --repo muquew/pawge --file release.yml --allow-publish`. Run the release within 48 hours, or the unused Trusted Publisher expires.
+1. In an empty folder, write a `package.json` with the new package's name, its `repository` and the version `0.0.0-placeholder.0`, then run `npm stage publish --access public --tag placeholder` (npm 12). npm creates the package and puts up a public `0.0.0-stage` of its own, which takes a few minutes. Don't approve the staged version.
+2. Add this repository and `release.yml` as its Trusted Publisher, and allow direct publishing (npm 11.15 or later): `npm trust github <package> --repo muquew/pawge --file release.yml --allow-publish`. This asks for your security key; with several packages, tick “Do not challenge…” on that page. Run the release within 48 hours, or the unused Trusted Publisher expires.
 
 ## Making a pet
 

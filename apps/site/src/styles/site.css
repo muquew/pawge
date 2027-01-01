@@ -721,8 +721,6 @@ details > summary { cursor: pointer; }
 @media (prefers-color-scheme: dark) { .ext-shot .shot { background: #151310; } }
 .ext-shot .shot img { display: block; width: 100%; height: auto; }
 .on-phones { display: none; }
-.not-yet { padding: 14px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); color: var(--ink); font-size: 17px; font-weight: 700; }
-.panel > .not-yet { margin-top: 32px; }
 .way { margin-bottom: 14px; }
 #site .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
 #site .code code { width: auto; padding: 14px 20px 20px; }

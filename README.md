@@ -31,7 +31,7 @@ Pawge puts a small pet on the page you’re reading. Left alone, it finds somewh
     <td width="50%" valign="top">
       <a href="#put-one-on-your-site"><img alt="The bookmark sprite standing on a few lines of a web page’s code." src=".github/assets/code.png" width="415"></a><br>
       <b>Keep one on your site</b><br>
-      Coming soon: add one line of code, and everyone who drops by can see your pet and play with it.<br>
+      Add one line of code, and everyone who drops by can see your pet and play with it.<br>
       <a href="#put-one-on-your-site">See how</a>
     </td>
   </tr>
@@ -76,8 +76,6 @@ Pets try to stay clear of what you’re reading. Whatever they play with, be it 
 They won’t peek while you type a password. It would make no difference if they did: pets can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
 
 ## Put one on your site
-
-> `@pawge/sdk` is not on npm yet, so the line below does nothing for now. You can meet the pets today on [the website](https://muquew.github.io/pawge/en/) or with the [browser extension](https://muquew.github.io/pawge/en/install/#browser).
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"

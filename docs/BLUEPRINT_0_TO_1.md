@@ -1990,7 +1990,7 @@ pawge/
    - 把 `next` 改名为 `main` 并设为默认分支（GitHub 改名会自动把指向旧名的未合并 PR 改指新名，并保留重定向）；
    - 按新 `main` 重新配置分支保护规则与 GitHub Pages 发布来源；
    - 本地克隆需执行一次 `git fetch` 与 `git branch -m` 跟随改名。
-4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。包括脚手架在内，所有包都在这个作用域下：不带作用域的名字可能因为和别的包太像被 npm 拒绝，而且真正发布时才知道。1.0 发布并确认能用以后，删除没有人在用的旧包（`@pawge/pawge` 与 `react`、`vue`、`svelte`、`angular` 四个适配包）；npm 不允许删除的，标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点已整体替换为 `apps/site`（<https://muquew.github.io/pawge/>，推到 `main` 时由 `.github/workflows/pages.yml` 部署）。
+4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`，已在 2027-01-01 发布。包括脚手架在内，所有包都在这个作用域下：不带作用域的名字可能因为和别的包太像被 npm 拒绝，而且真正发布时才知道。1.0 发布并确认能用以后，删除没有人在用的旧包（`@pawge/pawge` 与 `react`、`vue`、`svelte`、`angular` 四个适配包）；npm 不允许删除的，标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点已整体替换为 `apps/site`（<https://muquew.github.io/pawge/>，推到 `main` 时由 `.github/workflows/pages.yml` 部署）。
 5. **文档**：本蓝图是唯一规范；实现中发现蓝图有误或缺漏，先改蓝图再改代码，同一个 PR 内完成。
 
 
@@ -2018,7 +2018,7 @@ pawge/
 
 ## 10. 从 0 到 1.0 实施路线（六阶段交付闭环）
 
-> 六个阶段都已合入 `main`，只剩真机与真实网站走查（[`RELEASE_AUDIT.md`](RELEASE_AUDIT.md)）和 npm 首发。阶段 4 写的是第一版宠物，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md)。
+> 六个阶段都已合入 `main`，`1.0.0` 已发布到 npm，只剩真机与真实网站走查（[`RELEASE_AUDIT.md`](RELEASE_AUDIT.md)）。阶段 4 写的是第一版宠物，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md)。
 
 ### 阶段 0：工程地基、全量可编译正交契约与灰盒木偶
 - **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节建立只含本蓝图的孤儿分支 `next` 并在其上开工；建立 `@pawge/testkit`（第 1.5 节各插拔点的一致性套件骨架，以及内存存储、静默音频、空漫游三个测试替身，和供阶段 1 微内核测试使用的可记录调用的舞台、感知与 DOM 沙箱替身）；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证；阶段 2 起改由 `createModularPet` 组装并加入每个动词一个的最小技能，此时只新增对 `kit-skills` 的依赖，躯体、运动、大脑与管线仍用自带实现）。

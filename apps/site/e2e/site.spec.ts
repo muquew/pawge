@@ -1131,9 +1131,8 @@ test('窗口高得整页都露着、没处可滚：短片等宠物打完招呼�
   await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '放完']);
 });
 
-test('首页的短片：滚到了从前到后放，不凭运气；有一段下载不到，另一段照放；指着的那段等前一段放完就轮到它', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
-  test.setTimeout(90_000);
+/** 首页的两段短片按什么顺序放起来的（第几段） */
+async function filmsBegun(page: Page): Promise<() => Promise<number[]>> {
   await page.setViewportSize({ width: 1366, height: 700 });
   await page.addInitScript(() => {
     const begun: number[] = [];
@@ -1151,7 +1150,13 @@ test('首页的短片：滚到了从前到后放，不凭运气；有一段下�
       true,
     );
   });
-  const begun = (): Promise<number[]> => page.evaluate(() => (window as unknown as { begun: number[] }).begun);
+  return () => page.evaluate(() => (window as unknown as { begun: number[] }).begun);
+}
+
+test('首页的短片：滚到了从前到后放，不凭运气；正放着的不从头再来，指着的那段等前一段放完就轮到它', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  test.setTimeout(90_000);
+  const begun = await filmsBegun(page);
   const films = page.locator('[data-film] video');
   for (let i = 0; i < 5; i++) {
     await page.goto('/zh/');
@@ -1169,12 +1174,32 @@ test('首页的短片：滚到了从前到后放，不凭运气；有一段下�
   await expect.poll(begun).toEqual([0, 1, 0]);
   await page.locator('[data-film]').last().hover();
   await expect.poll(begun, { timeout: 15_000 }).toEqual([0, 1, 0, 1]);
-  const first = await page.locator('[data-film] img').first().getAttribute('src');
-  const name = first?.split('/').at(-1)?.replace(/\.\w+$/, '') ?? '';
-  await page.route(new RegExp(`/${name}\\.(mp4|webm)$`), (r) => r.fulfill({ status: 404 }));
+});
+
+test('首页的短片有一段下载不到：它留着那张定格，另一段照放', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  const begun = await filmsBegun(page);
+  // 让第一段去找一个服务器上没有的文件。不靠拦截：看过的片子 Firefox 自己留着，拦不住
+  await page.addInitScript(() => {
+    const src = Object.getOwnPropertyDescriptor(HTMLSourceElement.prototype, 'src');
+    Object.defineProperty(HTMLSourceElement.prototype, 'src', {
+      ...src,
+      set(this: HTMLSourceElement, file: string) {
+        const first = document.querySelector<HTMLImageElement>('[data-film] img')?.src.replace(/\w+$/, '') ?? '';
+        src?.set?.call(this, file.startsWith(first) ? file.replace(first, `${first}gone.`) : file);
+      },
+    });
+  });
+  const gone: string[] = [];
+  page.on('response', (r) => {
+    if (r.url().includes('.gone.')) gone.push(`${String(r.status())} ${r.url()}`);
+  });
   await page.goto('/zh/');
   await page.mouse.wheel(0, 300);
   await expect.poll(begun, { timeout: 15_000 }).toEqual([1]);
+  // 前提：第一段真的没下载到，片子撤走了，剩下那张定格
+  expect(gone.join('\n')).toMatch(/^404 /);
+  await expect(page.locator('[data-film]').first().locator('video')).toHaveCount(0);
   await expect(page.locator('[data-film] img').first()).toBeVisible();
 });
 

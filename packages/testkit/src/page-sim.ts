@@ -1,5 +1,6 @@
 import type { EntityId, PageSnapshot, PetDirectorCommand, PetInspectState, PetModule, PetPeerInfo, PetStance, Rect2D, StageInteractionEvent } from '@pawge/contracts';
 import { createFakeWorld, type FakeWorld } from './fake-world.js';
+import { readDrawn, type DrawnPart } from './drawn.js';
 import { macrotasks } from './frame-driver.js';
 import { entityId } from './ids.js';
 import { createSnapshot, platform } from './snapshot.js';
@@ -208,6 +209,10 @@ export interface SimFrame {
   readonly beside?: number | null;
   /** 上面说的那只同伴站在哪儿（横坐标）：分得清是自己往它身上走，还是它从后面赶上来。手写的记录可以不给 */
   readonly besideX?: number | null;
+  /** 这一帧画出来的身子（SimStageOptions.drawn 打开时才有），视口坐标 */
+  readonly drawn?: ReadonlyArray<DrawnPart>;
+  /** 这一帧画在身子前面的：手里的工具、舌头、冒出来的小东西（同上） */
+  readonly front?: ReadonlyArray<DrawnPart>;
 }
 
 export interface SimPet {
@@ -237,6 +242,8 @@ export interface SimStageOptions {
   readonly fps?: number;
   /** 站长把宠物放大了几倍（SDK 的 scale），默认 1 */
   readonly scale?: number;
+  /** 每一帧画出来的身子也记下来（很占内存，只在量动作顺不顺时打开） */
+  readonly drawn?: boolean;
 }
 
 /** 把几只宠物放到同一张假网页上，互相看得见，一帧一帧地走 */
@@ -332,6 +339,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
       beside: near?.share ?? null,
       besideX: near?.x ?? null,
       said: saidNow(m),
+      ...(opts.drawn === true ? { drawn: readDrawn(m.fw.surfaces.body.recorder.calls), front: readDrawn(m.fw.surfaces.live('fxOver')?.recorder.calls ?? []) } : {}),
     };
     if (f.stance === 'sleeping') m.told = false;
     m.frames.push(f);

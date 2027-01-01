@@ -44,11 +44,17 @@ export function createSheepdogMind(): MindAdapter {
 /** How often it lies down with its head up where another pet would sit */
 const LIES_DOWN = 0.5;
 
+/** Walked this far (px) from where it lay or sat, it is on its feet, whatever it was doing there */
+const ELSEWHERE_PX = 4;
+
 /** Which pose it really strikes (ModularPetConfig.stylePose). One per pet: it remembers what it was doing */
 export function createSheepdogStyle(random: () => number = Math.random): (pose: string, ctx: { readonly snapshot: PageSnapshot; readonly loco: LocomotionSnapshot }) => string | null {
   let last = '';
-  return (pose) => {
-    const was = last;
+  let at: { readonly x: number; readonly on: string | null } | null = null;
+  return (pose, { loco }) => {
+    const moved = at !== null && (at.on !== loco.anchorPlatformId || Math.abs(at.x - loco.x) > ELSEWHERE_PX);
+    at = { x: loco.x, on: loco.anchorPlatformId };
+    const was = moved ? '' : last;
     let picked: string | null = null;
     // up from lying down: one long stretch, all the way to its feet
     if (pose === 'stretch' && (was === 'sleep' || was === 'lie' || was === 'x-rest')) picked = 'x-wake';

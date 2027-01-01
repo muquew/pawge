@@ -12,7 +12,7 @@ npm install @pawge/sdk
 
 ## Usage
 
-**One script tag** (both official pets inlined, no other requests):
+**One script tag** (the bookmark and the chameleon are inlined; the sheepdog's 3D model is fetched from `pawge-sheepdog.js` next to it, only on pages with a sheepdog):
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
@@ -72,4 +72,4 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE), except the sheepdog's model and animations (`dist/pawge-sheepdog.js`): they are adapted from Blender Studio's game DOGWALK, (CC) Blender Foundation | [studio.blender.org](https://studio.blender.org), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). If your site shows the sheepdog, keep that credit somewhere on it, for example on your credits page.

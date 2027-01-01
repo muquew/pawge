@@ -433,12 +433,12 @@ describe('MotionLocomotion：起步、停步与步幅', () => {
   const snap = createSnapshot({ platforms: [ground] });
   const vp = viewportFor(snap);
   /** 走到右边 400px 外，记下每一帧的速度与步态 */
-  const walk = (params: Partial<typeof MOTION_PARAMS>): { v: number[]; x: number[]; gait: number } => {
+  const walk = (params: Partial<typeof MOTION_PARAMS>, by: 'point' | 'platform' = 'point'): { v: number[]; x: number[]; gait: number } => {
     const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params });
     l.spawn(snap, [], vp);
     const from = settle(l, snap, vp).x;
     const to = from < 640 ? from + 400 : from - 400;
-    expect(l.moveToPoint(to)).toBe(true);
+    expect(by === 'point' ? l.moveToPoint(to) : l.navigateToPlatform(ground.id, { x: to })).toBe(true);
     const x = [from];
     let gait = 0;
     let phase = l.getState().gaitPhase;
@@ -462,6 +462,12 @@ describe('MotionLocomotion：起步、停步与步幅', () => {
     for (let i = 1; i < moving.length - 1; i++) expect(Math.abs((moving[i] ?? 0) - (moving[i - 1] ?? 0))).toBeLessThan(EASE_STEP);
     const abrupt = walk({}).v.filter((v) => v > 0);
     expect(abrupt.findIndex((v) => v > top * 0.95)).toBeLessThan(3);
+  });
+
+  it('accelPx：去一块台面上的某处，到站前也一样慢慢收住', () => {
+    const moving = walk({ accelPx: 150 }, 'platform').v.filter((v) => v > 0);
+    const top = Math.max(...moving);
+    expect([...moving].reverse().findIndex((v) => v > top * 0.95)).toBeGreaterThan(12);
   });
 
   it('strideRatio：步幅大一倍，同样的路步子少一半', () => {

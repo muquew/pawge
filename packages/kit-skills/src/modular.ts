@@ -187,8 +187,8 @@ export class ModularPet implements PetModule {
   #later: BrainDecision | null = null;
   /** 刚睁眼的那一小会儿（秒）：身子还在床上，不管接下来要做什么，都不立刻动身 */
   #rising = 0;
-  /** 上一帧身子真摆着的姿势：换下它时要先站起来的（riseSec），站好了才迈步 */
-  #seat: string | null = null;
+  /** 上一帧身子真摆着的、换下它时要先站起来的姿势（riseSec），和站起来要多久：站好了才迈步 */
+  #seat: { readonly pose: string; readonly rise: number } | null = null;
   /** 睡着时有人叫它去哪儿：睁眼愣一下的工夫先记着 */
   #called: { readonly cmd: PetDirectorCommand; left: number } | null = null;
   /** 这一觉睡了多久（surfaceTint 用） */
@@ -425,7 +425,7 @@ export class ModularPet implements PetModule {
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
     // 访客挑着地方，网页滚开把它带出了画：让它照常回来，进了画面再站定
     const waits = choosing && this.#inView(viewport.visible);
-    if (this.#seat !== null && this.#pose?.pose !== this.#seat) this.#rising = Math.max(this.#rising, this.#config.riseSec?.[this.#seat] ?? 0);
+    if (this.#seat !== null && this.#pose?.pose !== this.#seat.pose) this.#rising = Math.max(this.#rising, this.#seat.rise);
     this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || waits || this.#unfinished() ? 'busy' : 'free');
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
@@ -491,7 +491,9 @@ export class ModularPet implements PetModule {
     const held = quiet && (skillPose !== null || (this.#runner.active !== null && !this.#runner.active.waiting)) ? undefined : forced;
     const wanted = this.#wantedPose(ls, held, quiet && skillPose?.pose === 'cheer' ? CALM_CHEER : (skillPose?.pose ?? null));
     const pose = resolvePose(wanted, this.#config.character, caps);
-    this.#seat = this.#pose !== null && wanted === this.#pose.pose && ls.stance === 'grounded' ? wanted : null;
+    // 退回到别的姿势来画的（读着，画的是坐着），照画出来的那个算
+    const rise = this.#pose !== null && wanted === this.#pose.pose && ls.stance === 'grounded' ? (this.#config.riseSec?.[wanted] ?? this.#config.riseSec?.[pose] ?? 0) : 0;
+    this.#seat = rise > 0 ? { pose: wanted, rise } : null;
     if (this.#pose?.once !== undefined) {
       if (wanted === this.#pose.pose) this.#pose.once = 'begun';
       else if (this.#pose.once === 'begun') this.#pose = null;
@@ -531,7 +533,8 @@ export class ModularPet implements PetModule {
     this.#foot = { on: ls.anchorPlatformId, y: ls.y, carriedSec: carried ? 0 : (foot?.carriedSec ?? Infinity) + dt };
     const scrolling = snapshot.signals.msSinceScroll < SCROLL_SMOOTH_MS || this.#foot.carriedSec * 1000 < SCROLL_SMOOTH_MS;
     const napping = this.#pose?.nap === true && (ls.lying ?? true);
-    const rate = active || scrolling ? 'active' : this.#lying || napping ? 'sleep' : ls.stance === 'grounded' && Math.abs(ls.vx) < 1 && !ls.inTransit ? 'idle' : 'active';
+    // 正坐下去、躺下去、站起来：身子在大动，演完过场再降下来
+    const rate = active || scrolling || puppet.inPassage?.() === true ? 'active' : this.#lying || napping ? 'sleep' : ls.stance === 'grounded' && Math.abs(ls.vx) < 1 && !ls.inTransit ? 'idle' : 'active';
     if (rate !== this.#lastFrameRate) {
       this.#lastFrameRate = rate;
       world.requestFrameRate(rate);
@@ -636,14 +639,14 @@ export class ModularPet implements PetModule {
         if (this.#rouseToGo()) return this.#goLater(cmd);
         this.#freshen(world);
         this.#company = { stay: COME_STAY_SEC, wait: COME_WAIT_SEC };
-        return (this.#errand = this.#comeTo(cmd, world));
+        return (this.#errand = this.#getUp(this.#comeTo(cmd, world)));
       case 'goToPlatform':
         this.#company = null;
         this.#intent = 'director';
         this.#runner.abort();
         if (this.#rouseToGo()) return this.#goLater(cmd);
         this.#freshen(world);
-        return (this.#errand = this.#loco.navigateToPlatform(cmd.targetId));
+        return (this.#errand = this.#getUp(this.#loco.navigateToPlatform(cmd.targetId)));
       case 'castSkill': {
         // 睡着时被点名：先醒过来。不然一路闭着眼走过去（睡脸），技能的姿势之间还会躺回睡姿
         this.#rouseToGo();
@@ -907,6 +910,12 @@ export class ModularPet implements PetModule {
     return true;
   }
 
+  /** 叫它去哪儿时还坐着、趴着（riseSec）：真要动身的，先站起来再迈步。原样返回去不去得成 */
+  #getUp(going: boolean): boolean {
+    if (going && this.#seat !== null && this.#pose?.pose === this.#seat.pose) this.#pose = null;
+    return going;
+  }
+
   /** 摔得晕头转向，还站不稳：先在原地晕完，再从不该站的地方走开 */
   #reeling(): boolean {
     return this.#flat > 0 || this.#dazed > 0 || this.#pose?.pose === 'dizzy';
@@ -1056,7 +1065,7 @@ export class ModularPet implements PetModule {
     const held = this.#pose;
     this.#wakeBody();
     // 要先站起来的：这会儿就起身，站好了再迈步
-    if (going === true && held !== null && this.#config.riseSec?.[held.pose] !== undefined) this.#pose = null;
+    if (going === true && this.#seat !== null && held?.pose === this.#seat.pose) this.#pose = null;
     // 去得了的，坐着的样子留到脚真的动起来再收
     this.#leaving = going === true;
     switch (decision.type) {
@@ -1170,6 +1179,8 @@ export class ModularPet implements PetModule {
     this.#runner.abort();
     this.#rouse();
     this.#pose = null;
+    // 内核只等它这么一会儿：来不及慢慢站起来，爬起来就跑
+    this.#seat = null;
     this.#fromEdge = false;
     if (!this.#loco.exitThroughEdge(edge)) return false;
     this.#intent = 'roam';
@@ -1244,6 +1255,7 @@ export class ModularPet implements PetModule {
     if (this.#abed()) this.#rouse();
     const left = hit.x - b.width;
     const right = hit.x + hit.width + b.width;
+    // 躲开密码框要紧：不先慢慢站起来
     this.#loco.moveToPoint(left > 0 && (ls.x < hit.x + hit.width / 2 || right > width) ? left : right, { speed: 'run' });
   }
 

@@ -22,6 +22,10 @@ const DAY: ReadonlyArray<readonly [string, string, number]> = [
   ['idle', 'neutral', 0.3],
   ['sit', 'sad', 0.3],
   ['walk', 'neutral', 1],
+  ['sleep', 'sleepy', 0.4],
+  ['idle', 'neutral', 1],
+  ['sleep', 'sleepy', 1.2],
+  ['walk', 'neutral', 1],
   ['sleep', 'sleepy', 4],
   ['x-wake', 'neutral', 5.8],
   ['idle', 'neutral', 0.5],
@@ -92,12 +96,15 @@ describe('sheepdog', () => {
 
   it('wakes with a long stretch, and stays down when it is already lying', () => {
     const style = createSheepdogStyle(() => 0);
-    const ask = (pose: string): string => style(pose, {} as never) ?? pose;
+    const ask = (pose: string, x = 100): string => style(pose, { loco: { x, anchorPlatformId: null } } as never) ?? pose;
     expect(ask('stretch')).toBe('stretch');
     expect(ask('sit')).toBe('x-rest');
     expect(ask('sit')).toBe('x-rest');
     ask('sleep');
     expect(ask('stretch')).toBe('x-wake');
+    // it lay down there, but has walked here since: it is on its feet
+    expect(ask('sit')).toBe('x-rest');
+    expect(ask('stretch', 200)).toBe('stretch');
   });
 
   it('says the same things in both languages, each in at least two ways; the card matches the pet', () => {

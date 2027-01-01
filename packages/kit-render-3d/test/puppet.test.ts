@@ -167,6 +167,48 @@ describe('ToonGltfPuppet 行为', () => {
     passing.dispose();
   });
 
+  it('过场演到一半改了主意：从身子这会儿的样子接着演；正站起来的接着站，都不从头再来', () => {
+    const passing = built({}, { enter: { animation: 'jump', after: ['idle'] }, leave: { animation: 'jump', before: ['idle', 'walk'] } });
+    const long = passing.model.animations.get('jump')?.duration ?? 0;
+    /** 摆着这个姿势，过场还要演几帧 */
+    const left = (pose: string): number => {
+      for (let i = 0; i < 600; i++) {
+        run(passing, 1, { turnTarget: 1 }, pose);
+        if (!passing.inPassage()) return i;
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    run(passing, 60, { turnTarget: 1 }, 'idle');
+    expect(passing.inPassage()).toBe(false);
+    run(passing, Math.round(long * 60 * 0.3), { turnTarget: 1 }, 'sit');
+    expect(passing.inPassage()).toBe(true);
+    // 从现在这副样子那一帧接着演，不从头来
+    expect(left('idle')).toBeLessThan(long * 60 * 0.8);
+    left('sit');
+    run(passing, Math.round(long * 60 * 0.5), { turnTarget: 1 }, 'idle');
+    expect(passing.inPassage()).toBe(true);
+    expect(left('walk')).toBeLessThan(long * 60 * 0.6);
+    passing.dispose();
+  });
+
+  it('减少动态效果：尾巴跟着摇得小、摇得慢', () => {
+    /** 两秒里尾巴来回走的路 */
+    const wag = (amplitude: number): number => {
+      const p = built({ expressions: { joy: { sway: { hz: 2, bones: { tail0: [0, 35, 0] } } } } });
+      run(p, 180, { turnTarget: 0, expression: 'joy', chainMoodScale: { stiffness: 1, amplitude } });
+      let way = 0;
+      let last = at(p, 'tail2').x;
+      for (let i = 0; i < 120; i++) {
+        run(p, 1, { turnTarget: 0, expression: 'joy', chainMoodScale: { stiffness: 1, amplitude } });
+        way += Math.abs(at(p, 'tail2').x - last);
+        last = at(p, 'tail2').x;
+      }
+      p.dispose();
+      return way;
+    };
+    expect(wag(0.3)).toBeLessThan(wag(1) * 0.2);
+  });
+
   it('表情转动部位：歪头只动头，摇尾巴来回摆，都叠在姿态上；表情收了就回到原处', () => {
     const p = built({ expressions: { curious: { bones: { head: [0, 0, 20] } }, joy: { sway: { hz: 2, bones: { tail0: [0, 35, 0] } } } } });
     run(p, 120, { turnTarget: 0 });

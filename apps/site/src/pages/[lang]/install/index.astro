@@ -4,7 +4,7 @@ import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
 import Inline from '../../../components/Inline.astro';
-import { MAX_PETS, SCRIPT_KB } from '../../../data/sdk';
+import { MAX_PETS, SCRIPT_KB, SHEEPDOG_KB } from '../../../data/sdk';
 import { href, langPaths, t, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
@@ -189,13 +189,13 @@ const ways = [
 const questions = zh
   ? [
       ['会弄坏我的网页吗？', '不会，你写的内容，宠物一个字都不会改。有的表演会让按钮歪一下，或者把一个字藏起来，但过一会儿就会恢复原样。'],
-      ['会给网站增加多少负担？', `访客要多下载一点东西，用一行代码的写法大约是 ${String(SCRIPT_KB)} KB，养几只都一样。访客切到别的标签页以后，宠物就会停下来。`],
+      ['会给网站增加多少负担？', `访客要多下载一点东西，用一行代码的写法大约是 ${String(SCRIPT_KB)} KB，书签精灵和变色龙都在里面。牧羊犬是三维的，有它的网页还要再下载大约 ${String(SHEEPDOG_KB)} KB。访客切到别的标签页以后，宠物就会停下来。`],
       ['会偷看我的访客吗？', '不会。宠物不会读访客在输入框里打的字，也不会把任何东西发到网上。不过一行代码的写法要从 unpkg.com 下载文件，所以 unpkg.com 会看到访客的 IP 地址。'],
       ['不想要了怎么办？', '把你加的代码删掉就行，网页会和原来一模一样。'],
     ]
   : [
       ['Can it break my page?', 'No, pets don’t change a word of what you’ve written. Some tricks tilt a button or hide a letter for a moment, but everything goes back to the way it was.'],
-      ['How much does it add to my site?', `Visitors have a little more to download, about ${String(SCRIPT_KB)} KB with the one-line code, no matter how many pets you have. The pets also stop running when a visitor switches to another tab.`],
+      ['How much does it add to my site?', `Visitors have a little more to download, about ${String(SCRIPT_KB)} KB with the one-line code. That covers the Bookmark Sprite and the Pixel Chameleon; the Sheepdog is in 3D, so a page that has it downloads about ${String(SHEEPDOG_KB)} KB more. The pets also stop running when a visitor switches to another tab.`],
       ['Does it spy on my visitors?', 'No. Pets don’t read what visitors type into text boxes, and they don’t send anything over the internet. The one-line code does download its files from unpkg.com, though, so unpkg.com sees your visitors’ IP addresses.'],
       ['How do I remove it?', 'Just delete the code you added, and your page will be exactly as it was before.'],
     ];

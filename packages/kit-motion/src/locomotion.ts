@@ -4987,7 +4987,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     const a = this.#p.accelPx;
     if (a <= 0 || this.#roam !== null) return speed;
     const now = this.#cur.vx * d > 0 ? Math.abs(this.#cur.vx) / this.#scale : 0;
-    const stop = this.#path.length === 0 ? Math.sqrt((2 * a * Math.abs(d)) / this.#scale) : Infinity;
+    // 路上最后一段就是走过去站住的
+    const last = this.#path.length === 0 || (this.#path.length === 1 && this.#path[0]?.kind === 'walk');
+    const stop = last ? Math.sqrt((2 * a * Math.abs(d)) / this.#scale) : Infinity;
     return Math.min(speed, Math.max(EASE_MIN_PX, Math.min(now + a * FIXED_DT, stop)));
   }
 

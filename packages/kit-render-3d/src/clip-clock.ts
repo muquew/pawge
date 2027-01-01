@@ -32,6 +32,12 @@ export class ClipClock {
     this.#last = this.#time - 1e-6;
   }
 
+  /** 从片段中间接起（秒）：前面的标记不补发 */
+  seek(time: number): void {
+    this.#time = Math.min(Math.max(0, time), this.#timing.duration);
+    this.#last = this.#time;
+  }
+
   advance(dt: number, gaitPhase: number, emit: (m: ContactMarker) => void): number {
     const { duration, loop, drive, speed } = this.#timing;
     if (duration <= 0) {

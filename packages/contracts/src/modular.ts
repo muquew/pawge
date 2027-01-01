@@ -65,6 +65,8 @@ export interface PuppetAdapter {
   getPoseFrame?(): { readonly pose: string; readonly frame: number; readonly mirror?: 1 | -1 | undefined } | null;
   /** 脚这会儿藏在台面后面（从边上探头）：管线不画脚下的影子。没实现就是一直露着 */
   hidesFeet?(): boolean;
+  /** 正演着从一个姿势到另一个的过场（坐下去、躺下去、站起来）：这会儿动得大，宠物按满帧画。可选；没实现就是没有过场 */
+  inPassage?(): boolean;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;

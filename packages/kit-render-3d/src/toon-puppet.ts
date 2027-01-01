@@ -30,6 +30,10 @@ const SWAY_LAG = 0.55;
 /** 头慢慢跟上视线的弹簧（Hz）与视线放开、收回的时间常数（秒） */
 const HEAD_HZ = 0.85;
 const LOOK_TAU = 0.16;
+/** 找最像现在这副样子的一帧时，把片段分成这么多格来比 */
+const NEAREST_STEPS = 24;
+/** 摇尾巴的劲头跟上情绪要多久（秒） */
+const VIGOR_TAU = 0.5;
 /** 默认在 Gait 驱动下播放的姿态 */
 const GAIT_POSES = new Set<string>(['walk', 'run', 'climb']);
 /** 冲量弹簧：与 2D 后端同一手感 */
@@ -69,8 +73,8 @@ interface Segment {
   readonly timing: ClipTiming;
   readonly mixSec: number;
   readonly look: number;
-  /** 过场：演完自动接下一段 */
-  readonly passing: boolean;
+  /** 过场：从上一个姿势里出来，或者进到下一个里去；演完自动接下一段 */
+  readonly passing: 'leave' | 'enter' | null;
 }
 
 interface LiveChain {
@@ -132,6 +136,10 @@ export class ToonGltfPuppet implements PuppetAdapter {
   #segment: Segment | null = null;
   readonly #outlineColor: Rgb | null;
   #queue: Segment[] = [];
+  /** 换到现在这个姿势之前，真摆成了的那个 */
+  #origin = '';
+  /** 情绪与“减少动态效果”让摇尾巴、喘气慢下来多少（chainMoodScale.amplitude，慢慢跟上） */
+  #vigor = 1;
   #faceSec = 0;
   #look = 1;
   readonly #head = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -252,7 +260,8 @@ export class ToonGltfPuppet implements PuppetAdapter {
     this.ready = Promise.all(
       model.images.map(async (img, i) => {
         if (typeof createImageBitmap !== 'function') return;
-        const bmp = await createImageBitmap(new Blob([img.bytes.slice()], { type: img.mimeType }));
+        // 颜色不先乘上透明度：着色器自己乘；镂空的毛边要原来的颜色，乘过的会发黑
+        const bmp = await createImageBitmap(new Blob([img.bytes.slice()], { type: img.mimeType }), { premultiplyAlpha: 'none' });
         if (this.#disposed) bmp.close();
         else this.#bitmaps[i] = bmp;
       }),
@@ -293,11 +302,22 @@ export class ToonGltfPuppet implements PuppetAdapter {
     const model = this.model;
     const pose = this.#resolvePose(input.pose);
     if (pose !== this.#pose) {
-      const [first, ...rest] = this.#segments(this.#pose, pose);
+      const now = this.#segment;
+      // 还在从上一个姿势里出来：下一个没摆成，仍从上一个算起
+      const from = now?.passing === 'leave' ? this.#origin : this.#pose;
+      const [first, ...rest] = this.#segments(from, pose);
+      this.#origin = from;
       this.#pose = pose;
       this.#queue = rest;
-      if (first) this.#begin(first, input.gaitPhase);
-    } else if (this.#segment?.passing === true && this.#clock.time >= this.#segment.timing.duration) {
+      if (first && now?.passing === 'leave' && first.passing === 'leave' && first.animation === now.animation) {
+        // 正站起来，只是站好了要做的换了一样：接着站
+      } else if (first) {
+        // 过场演到一半又改了主意：下一段过场从最像现在这副样子的那一帧接起，不让还站着的先躺平、再爬起来
+        const t = now !== null && now.passing !== null && first.passing !== null ? this.#nearest(first.animation) : 0;
+        this.#begin(first, input.gaitPhase);
+        if (t > 0) this.#clock.seek(t);
+      }
+    } else if (this.#segment !== null && this.#segment.passing !== null && this.#clock.time >= this.#segment.timing.duration) {
       const next = this.#queue.shift();
       if (next) this.#begin(next, input.gaitPhase);
     }
@@ -327,6 +347,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
 
     // 本帧投影参数
     this.#setupProjection(input, gaze.turn);
+    this.#vigor += (input.chainMoodScale.amplitude - this.#vigor) * (1 - Math.exp(-dt / VIGOR_TAU));
     this.#layerFaces(dt, expr.weights);
     this.#computeGlobals();
     this.#look += ((segment?.look ?? 1) - this.#look) * (1 - Math.exp(-dt / LOOK_TAU));
@@ -445,6 +466,10 @@ export class ToonGltfPuppet implements PuppetAdapter {
     gl.uniform2f(u.u_shift, 0, 0);
     gl.uniform1f(u.u_cutoff, 0);
     gl.depthFunc(gl.LESS);
+  }
+
+  inPassage(): boolean {
+    return this.#segment !== null && this.#segment.passing !== null;
   }
 
   /** 射线拾取：视线方向即屏幕法向，命中任一可见投影三角形即命中（与绘制使用同一组 CPU 顶点） */
@@ -623,19 +648,43 @@ export class ToonGltfPuppet implements PuppetAdapter {
   #segments(from: string, to: string): Segment[] {
     const clips = this.model.extras.clips;
     const list: Segment[] = [];
-    const passing = (animation: string): void => {
+    const passing = (animation: string, way: 'leave' | 'enter'): void => {
       const duration = this.model.animations.get(animation)?.duration ?? 0;
-      list.push({ animation, timing: { duration, loop: false, drive: 'time', speed: 1, markers: [] }, mixSec: POSE_MIX_SEC, look: 0, passing: true });
+      list.push({ animation, timing: { duration, loop: false, drive: 'time', speed: 1, markers: [] }, mixSec: POSE_MIX_SEC, look: 0, passing: way });
     };
     if (from !== '') {
       const leave = clips[from]?.leave;
-      if (leave?.before.includes(to)) passing(leave.animation);
+      if (leave?.before.includes(to)) passing(leave.animation, 'leave');
       const enter = clips[to]?.enter;
-      if (enter && (enter.after === undefined || enter.after.includes(from))) passing(enter.animation);
+      if (enter && (enter.after === undefined || enter.after.includes(from))) passing(enter.animation, 'enter');
     }
     const c = clips[to];
-    list.push({ animation: c?.animation ?? '', timing: this.#timings.get(to) ?? { duration: 0, loop: true, drive: 'time', speed: 1, markers: [] }, mixSec: list.length > 0 ? POSE_MIX_SEC : (c?.mixSec ?? POSE_MIX_SEC), look: c?.look ?? 1, passing: false });
+    list.push({ animation: c?.animation ?? '', timing: this.#timings.get(to) ?? { duration: 0, loop: true, drive: 'time', speed: 1, markers: [] }, mixSec: list.length > 0 ? POSE_MIX_SEC : (c?.mixSec ?? POSE_MIX_SEC), look: c?.look ?? 1, passing: null });
     return list;
+  }
+
+  /** 片段里最像现在这副样子的时刻 */
+  #nearest(animation: string): number {
+    const anim = this.model.animations.get(animation);
+    if (!anim) return 0;
+    let best = Number.POSITIVE_INFINITY;
+    let at = 0;
+    for (let i = 0; i <= NEAREST_STEPS; i++) {
+      const t = (anim.duration * i) / NEAREST_STEPS;
+      resetPose(this.model, this.#cur);
+      sampleAnimation(anim, t, this.#cur, this.#meshOfNode);
+      let apart = 0;
+      this.#cur.r.forEach((q, n) => {
+        const o = this.#out.r[n];
+        if (o) apart += 1 - Math.abs(q.reduce((sum, v, k) => sum + v * (o[k] ?? 0), 0));
+      });
+      // 一样像的取后面那一帧：少演一截
+      if (apart <= best + 1e-4) {
+        best = apart;
+        at = t;
+      }
+    }
+    return at;
   }
 
   #begin(segment: Segment, gaitPhase: number): void {
@@ -666,7 +715,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
   #layerFaces(dt: number, weights: ReadonlyMap<string, number>): void {
     const faces = this.model.extras.expressions;
     if (!faces) return;
-    this.#faceSec += dt;
+    this.#faceSec += dt * Math.min(1, this.#vigor);
     for (const [name, amount] of weights) {
       const anim = this.model.animations.get(faces[name]?.animation ?? '');
       if (anim && amount > 0) layerAnimation(anim, anim.duration > 0 ? this.#faceSec % anim.duration : 0, Math.min(1, amount), this.#out, this.#cur, this.#meshOfNode);
@@ -684,7 +733,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
       for (const [bone, [pitch, yaw, roll]] of Object.entries(face.bones ?? {})) this.#turnNode(bone, pitch * rad * this.#look, yaw * rad * this.#look, roll * rad * this.#look);
       let lag = 0;
       for (const [bone, [pitch, yaw, roll]] of Object.entries(face.sway?.bones ?? {})) {
-        const k = rad * Math.sin(2 * Math.PI * (face.sway?.hz ?? 0) * this.#faceSec - lag);
+        const k = rad * this.#vigor * Math.sin(2 * Math.PI * (face.sway?.hz ?? 0) * this.#faceSec - lag);
         this.#turnNode(bone, pitch * k, yaw * k, roll * k);
         lag += SWAY_LAG;
       }

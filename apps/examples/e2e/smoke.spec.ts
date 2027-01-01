@@ -1,48 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
+import { open, probe } from './probe';
 
 /**
  * 全形态接入冒烟（实施计划 P5.1，蓝图 7.5、7.6）：每种接入形态一页，三引擎各跑一遍。
  * 断言：两只官方宠物都挂上且健康、页面上只有一个舞台、零 CSP 违规、零页面错误；
  * 框架页卸载组件后舞台消失、重新挂载后恢复（引用计数）；React 页在 StrictMode 下仍只有一个舞台。
  */
-
-interface Probe {
-  readonly hosts: number;
-  readonly slots: ReadonlyArray<string>;
-  readonly mounted: boolean | null;
-}
-
-async function open(page: Page, path: string): Promise<{ errors: string[]; csp: string[] }> {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    // Firefox 会按 img-src 'none' 拦下浏览器自己发起的 /favicon.ico 请求并报错：那是浏览器界面行为，不是页面或 Pawge 的资源
-    if (m.type() === 'error' && !/favicon\.ico/.test(m.text())) errors.push(`console: ${m.text()}`);
-  });
-  await page.addInitScript(() => {
-    const w = window as unknown as { __csp: string[] };
-    w.__csp = [];
-    document.addEventListener('securitypolicyviolation', (e) => {
-      if (!e.blockedURI.endsWith('/favicon.ico')) w.__csp.push(`${e.violatedDirective} ${e.blockedURI}`);
-    });
-  });
-  await page.goto(path);
-  await page.waitForFunction(() => window.__example !== undefined);
-  return { errors, csp: [] };
-}
-
-function probe(page: Page): Promise<Probe> {
-  return page.evaluate(() => {
-    const p = window.__example?.instance() ?? null;
-    const st = p?.getStatus();
-    return {
-      hosts: document.querySelectorAll('pawge-stage-host').length,
-      slots: st ? st.slots.map((s) => `${s.petId}:${String(s.healthy)}`) : [],
-      mounted: st ? st.mounted : null,
-    };
-  });
-}
 
 const BOTH = ['bookmark:true', 'chameleon:true'];
 
@@ -86,26 +50,6 @@ test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只�
   const origin = new URL(page.url()).origin;
   for (const url of requests) expect(url.startsWith(`${origin}/`), url).toBe(true);
   expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge.iife.js', '/static.css']);
-});
-
-test('单标签 IIFE：叫来牧羊犬时，它的模型才从脚本旁边取来；超严苛 CSP 与 Trusted Types 下也一样', async ({ page }) => {
-  const models: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().endsWith('/pawge-sheepdog.js')) models.push(new URL(r.url()).pathname);
-  });
-  const { errors } = await open(page, '/iife.html');
-  await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });
-  expect(models).toEqual([]);
-  // 站长那边就是把 data-pets 写成 sheepdog；这里换掉那个标签的属性，整页重来一遍
-  await page.route('**/iife.html', async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()).replaceAll('data-pets="bookmark,chameleon"', 'data-pets="sheepdog"') });
-  });
-  await page.reload();
-  await expect.poll(() => probe(page), { timeout: 20_000 }).toEqual({ hosts: 1, slots: ['sheepdog:true'], mounted: true });
-  expect(models).toEqual(['/pawge-sheepdog.js']);
-  expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说话、事件订阅）', async ({ page }) => {

@@ -23,7 +23,7 @@
     "url": "git+https://github.com/muquew/pawge.git",
     "directory": "packages/sdk"
   },
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND CC-BY-4.0",
   "type": "module",
   "sideEffects": false,
   "exports": {

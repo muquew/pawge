@@ -442,8 +442,9 @@ details > summary { cursor: pointer; }
 /* The sheet hangs a little crooked; what there is to read on it is straight */
 .tell { --gap: 7px; display: flow-root; padding: calc(2.4 * var(--c)) max(5cqi, 20px) calc(5 * var(--c)); font-size: 17px; line-height: 1.55; transform: rotate(calc(-1 * var(--tilt))); }
 .tell > * + * { margin-top: var(--gap); }
-/* Where the picture hangs down into the text: the lines go round it, wherever this browser breaks them */
-.poster:has([data-on="floor"]) .tell::before { content: ""; float: right; width: calc((var(--share) + 2) * var(--c)); height: calc((var(--drop) - 1) * var(--c)); }
+/* Where the picture hangs down into the text: the lines go round it, wherever this browser breaks them. On a sheet that
+   hangs crooked the picture reaches a few pixels lower than `drop` says; the padding above makes up for it */
+.poster:has([data-on="floor"]) .tell::before { content: ""; float: right; width: calc((var(--share) + 2) * var(--c)); height: calc(var(--drop) * var(--c)); }
 .seeks { margin-bottom: calc(var(--gap) + 4px); font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
 :lang(en) .deck { --c: min(1cqi, 0.56svh); }
 :lang(en) .tell { --gap: 6px; font-size: 16px; line-height: 1.5; }

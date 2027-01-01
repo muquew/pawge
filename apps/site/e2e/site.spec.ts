@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { SCRIPT_KB } from '../src/data/sdk';
+import { SCRIPT_KB, SHEEPDOG_KB } from '../src/data/sdk';
 
 /**
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
@@ -1262,11 +1262,34 @@ test('首页没有技能按钮，直接碰宠物就有反应；以前存下的�
   });
   // 右键宠物，菜单打得开
   await openPetMenu(page);
-  expect(await page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll('.pawge-slot').length)).toBe(2);
+  // 三只都在；牧羊犬是三维的，这台机器的浏览器没有 WebGL2（无头的 Firefox）时只少它一只，另外两只照样在
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll('.pawge-slot').length);
+  await expect.poll(here, { timeout: 15_000 }).toBe(webgl ? 3 : 2);
   await expect(page.locator('[data-skill]')).toHaveCount(0);
 });
 
-for (const pet of OFFICIAL_PET_NAMES) {
+/** 不会把戏的宠物：告示上没有能点的字，标题底下换一句话 */
+const NO_TRICKS: readonly string[] = ['sheepdog'];
+
+for (const pet of NO_TRICKS) {
+  test(`宠物页：${pet} 不会把戏，翻到它就不再叫人去点标黄的字；翻回来又有了`, async ({ page }) => {
+    await page.goto('/zh/pets/');
+    const press = page.locator('.wall-head .lead:not(.quiet)');
+    const quiet = page.locator('.wall-head .lead.quiet');
+    await expect(press).toBeVisible();
+    await expect(quiet).toBeHidden();
+    await turnTo(page, pet);
+    await expect(quiet).toBeVisible();
+    await expect(press).toBeHidden();
+    await expect(page.locator(`button.trick[data-pet="${pet}"]`)).toHaveCount(0);
+    await turnTo(page, OFFICIAL_PET_NAMES[0] ?? '');
+    await expect(press).toBeVisible();
+    await expect(quiet).toBeHidden();
+  });
+}
+
+for (const pet of OFFICIAL_PET_NAMES.filter((name) => !NO_TRICKS.includes(name))) {
   test(`宠物页：${pet} 的每一个本事都真的演起来，并演完`, async ({ page }) => {
     test.setTimeout(240_000);
     const w = await watch(page);
@@ -1326,8 +1349,8 @@ async function openStage(page: Page): Promise<void> {
   });
 }
 
-/** 用鼠标右键点开一只宠物的菜单；返回找菜单项的几个小工具 */
-async function openPetMenu(page: Page, path = '/zh/'): Promise<{
+/** 用鼠标右键点开一只宠物的菜单，里面要有 item 这一项（不会把戏的宠物没有“技能”）；返回找菜单项的几个小工具 */
+async function openPetMenu(page: Page, path = '/zh/', item = '暂时隐藏'): Promise<{
   /** 菜单项（或宠物身上）的框；没有、看不见、不在窗口里返回 null */
   box(sel: string, text?: string | readonly string[]): Promise<{ x: number; y: number; width: number; height: number } | null>;
   /** 菜单项的中点；没有就抛错 */
@@ -1353,7 +1376,7 @@ async function openPetMenu(page: Page, path = '/zh/'): Promise<{
       async () => {
         const pet = await petPoint(page);
         if (pet) await page.mouse.click(pet.x, pet.y, { button: 'right' });
-        return (await box('.pawge-menuitem', '暂时隐藏')) !== null;
+        return (await box('.pawge-menuitem', item)) !== null;
       },
       { timeout: 20_000, intervals: [500] },
     )
@@ -1793,7 +1816,7 @@ for (const lang of LANGS) {
       await page.evaluate(() => document.fonts.ready);
       const stage = page.locator('#sample');
       // 一打开就看得见：那句话、第一个能点的字、宠物脚下的那条边
-      await expect(page.locator('.wall-head .lead'), size).toBeInViewport({ ratio: 0.95 });
+      await expect(page.locator('.wall-head .lead:not(.quiet)'), size).toBeInViewport({ ratio: 0.95 });
       await expect(page.locator('button.trick').first(), size).toBeInViewport({ ratio: 0.95 });
       await expect(stage, size).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), size).toBeLessThanOrEqual(0);
@@ -1927,7 +1950,7 @@ test('气泡上写着“右键点我”，右键点的就是气泡：也打开�
 });
 
 test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
-  const menu = await openPetMenu(page);
+  const menu = await openPetMenu(page, '/zh/', '技能');
   const skills = await menu.mid('技能');
   await page.mouse.click(skills.x, skills.y);
   await expect.poll(() => menu.box('.pawge-menuitem', SKILL)).not.toBeNull();
@@ -2020,7 +2043,7 @@ test.describe('手机上的宠物菜单', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('手指点“技能”只打开技能单，不会顺手点中里面的把戏；点第一行回到上一层', async ({ page }) => {
-    const menu = await openPetMenu(page);
+    const menu = await openPetMenu(page, '/zh/', '技能');
     const tap = async (label: string): Promise<void> => {
       const at = await menu.mid(label);
       await page.touchscreen.tap(at.x, at.y);
@@ -2037,9 +2060,11 @@ test.describe('手机上的宠物菜单', () => {
   });
 });
 
-test('安装页说的那个大小（SCRIPT_KB）和真的差不多：加了宠物，那个数要跟着改', () => {
-  const kb = gzipSync(readFileSync(new URL('../../../packages/sdk/dist/pawge.iife.js', import.meta.url))).length / 1000;
-  expect(Math.abs(kb - SCRIPT_KB), `现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
+test('安装页说的那个大小（SCRIPT_KB、SHEEPDOG_KB）和真的差不多：加了宠物，那个数要跟着改', () => {
+  for (const [file, said] of [['pawge.iife.js', SCRIPT_KB], ['pawge-sheepdog.js', SHEEPDOG_KB]] as const) {
+    const kb = gzipSync(readFileSync(new URL(`../../../packages/sdk/dist/${file}`, import.meta.url))).length / 1000;
+    expect(Math.abs(kb - said), `${file} 现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
+  }
 });
 
 test('扩展的下载链接都能取到', async ({ page, request }) => {

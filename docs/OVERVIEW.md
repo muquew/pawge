@@ -14,7 +14,7 @@ Everything the [README](../README.md) leaves out: what Pawge does well, every wa
 
 ## Every way to add a pet
 
-**A single script tag.** Both official pets are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself:
+**A single script tag.** The bookmark and the chameleon are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself. The sheepdog's 3D model is a second file, `pawge-sheepdog.js`, which the script fetches from its own folder only on pages with a sheepdog: put it next to the first one.
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"

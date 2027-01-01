@@ -9,6 +9,8 @@ export { createSnapshot, defaultPlatforms, platform, withPlatform, type Snapshot
 export { createFakeWorld, type FakeWorld, type FakeWorldOptions } from './fake-world.js';
 export { drivePet, drivePetAsync, type DriveOptions, type DriveResult } from './frame-driver.js';
 export { createSimStage, SimPage, type SimBlock, type SimFrame, type SimPageOptions, type SimPet, type SimScroller, type SimStage, type SimStageOptions } from './page-sim.js';
+export { readDrawn, type DrawnPart } from './drawn.js';
+export { motionFaults, type MotionFault, type MotionFrame, type MotionRules } from './smoothness.js';
 export { behaviourFaults, type BehaviourFault, type BehaviourRules } from './behaviour.js';
 export { createFakeLocomotion, createFakePuppet, createFakeSkillContext, type FakeSkillContext, type FakeSkillContextOptions } from './fake-skill-context.js';
 export { PET_ID_PATTERN, contrastRatio, resolveFallback, validateCapabilities, validateCharacterSpec } from './character.js';
@@ -26,6 +28,7 @@ export { createFakeRuntime, type FakeRuntime, type FakeRuntimeOptions } from './
 export { containsRect, isFiniteRect, privacyViolations, rectsIntersect, seededRandom, withSeededRandom } from './suites/util.js';
 export { describePetModuleConformance, type PetModuleConformanceOptions } from './suites/pet-module.js';
 export { describeBehaviourConformance, type BehaviourConformanceOptions } from './suites/behaviour.js';
+export { describeMotionConformance, type KnownMotionFault, type MotionConformanceOptions } from './suites/motion.js';
 export { TEST_VIEWPORT, describePuppetConformance, frameInput, type PuppetConformanceOptions } from './suites/puppet.js';
 export { describeLocomotionConformance, type LocomotionConformanceOptions } from './suites/locomotion.js';
 export { describeMindConformance, type MindConformanceOptions } from './suites/mind.js';

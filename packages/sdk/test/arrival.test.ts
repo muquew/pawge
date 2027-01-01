@@ -107,7 +107,12 @@ describe('打开网页时从窗口边探头（data-pawge-cue="peek"）', { timeo
 
   it.each([{ scrolled: 700 }, { scrolled: 700, late: 0.2 }, { scrolled: 350 }, { scrolled: 350, late: 0.2 }])('刷新时页面停在下面，窗口的上沿看不见、紧挨着吸顶的页头（%o）：没处亮相，照旧从屏幕边上跳进来', async (visit) => {
     const { bookmark, chameleon } = await arrive({ ...visit, carried: true });
-    for (const frames of [bookmark, chameleon]) expect(frames[shownFrom(frames)]?.stance).toBe('airborne');
+    for (const frames of [bookmark, chameleon]) {
+      const first = frames[shownFrom(frames)];
+      expect(first?.stance).toBe('airborne');
+      // 上一页从左边交过来的：挨着左边进来（两只错开站），不从中间的屏幕底下冒出来
+      expect(first?.x).toBeLessThan(250);
+    }
     expect(peeks(bookmark)).toBe(0);
   });
 

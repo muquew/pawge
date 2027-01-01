@@ -310,11 +310,12 @@ details > summary { cursor: pointer; }
 .wash i:nth-child(2) { transform-origin: left; }
 .home { --unwashed: #ffffff; }
 @media (prefers-color-scheme: dark) { .home { --unwashed: #d0ae1f; } }
-/* The headline fills the window without filling it up: its longer line (4.05em in Chinese, 5.65em in English) is as wide as
-   the page, and in a low window its size goes by the height, so that the button is on the first screen too */
+/* On a phone the headline's longer line (4.05em in Chinese, 5.65em in English) is as wide as the page. Where there is more room
+   it does not grow along: the pets, which stay as small as they are, have to hold their own beside it. In a low window its
+   size goes by the height, so that the button is on the first screen too */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: clamp(16px, 2.4vw, 36px); }
-.hero .display { font-size: clamp(44px, min((100vw - 2 * var(--gutter)) / 5.7, 22svh), 200px); line-height: 0.92; }
-:lang(zh-CN) .hero .display { font-size: clamp(56px, min((100vw - 2 * var(--gutter)) / 4.06, 25svh), 210px); line-height: 1.12; }
+.hero .display { font-size: clamp(44px, min((100vw - 2 * var(--gutter)) / 5.7, 22svh), 96px); line-height: 0.92; }
+:lang(zh-CN) .hero .display { font-size: clamp(56px, min((100vw - 2 * var(--gutter)) / 4.06, 25svh), 128px); line-height: 1.12; }
 .hero .line { display: block; }
 /* The comma hangs over the patch below it; in English the patch hangs down, and the line below lies over that */
 :lang(zh-CN) .hero .line:first-child, :lang(en) .hero .line:last-child { position: relative; z-index: 1; }
@@ -337,16 +338,19 @@ details > summary { cursor: pointer; }
 /* Wide or lying down: what it is, beside the headline */
 @media (min-width: 1081px), (min-width: 560px) and (orientation: landscape) {
   .hero { grid-template-columns: minmax(0, max-content) minmax(11rem, 1fr); column-gap: clamp(24px, 3.4vw, 52px); }
-  .hero .display { font-size: clamp(44px, min(9vw, 26svh), 152px); }
-  :lang(zh-CN) .hero .display { font-size: clamp(56px, min(13.2vw, 28svh), 228px); }
-  .hero-copy { align-content: start; padding-top: clamp(10px, 4svh, 34px); }
+  .hero .display { font-size: clamp(44px, min(7.2vw, 20svh), 112px); }
+  :lang(zh-CN) .hero .display { font-size: clamp(56px, min(9.8vw, 21svh), 148px); }
+  /* Where it reaches lower than the headline, a pet still fits between it and the window */
+  .hero-copy { align-content: start; padding-block: clamp(10px, 4svh, 34px) 26px; }
   .page { margin-top: 74px; }
 }
-/* On a laptop the window below, and what it says about the pets on it, is in sight from the start */
+/* On a laptop the window below is in sight from the start, and most of the two films in it */
 @media (min-width: 1081px) {
   .hero { grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr); padding-top: clamp(8px, 1.6svh, 20px); }
-  .hero .display { font-size: min(9vw, 19svh, 140px); }
-  :lang(zh-CN) .hero .display { font-size: min(13vw, 22svh, 190px); }
+  .hero .display { font-size: min(7vw, 15svh, 112px); }
+  :lang(zh-CN) .hero .display { font-size: min(9.6vw, 16.5svh, 148px); }
+  /* One thought to a line, as on a phone */
+  :lang(zh-CN) .hero-copy .lead { max-width: 18em; }
 }
 /* The smallest phones: somebody stands in the first window there too */
 @media (max-width: 560px) and (max-height: 600px) {
@@ -713,9 +717,9 @@ details > summary { cursor: pointer; }
 .ext-shot { position: relative; margin: 0; }
 .ext-shot .window { --tilt: 1.4deg; transform: rotate(var(--tilt)); overflow: clip; }
 .ext-shot .window-bar b { margin-left: auto; padding: 4px; border-radius: 7px; background: var(--mark); line-height: 0; }
-.shot { padding: 6px; background: #fff; }
-@media (prefers-color-scheme: dark) { .shot { background: #151310; } }
-.shot img { display: block; width: 100%; height: auto; }
+.ext-shot .shot { padding: 6px; background: #fff; }
+@media (prefers-color-scheme: dark) { .ext-shot .shot { background: #151310; } }
+.ext-shot .shot img { display: block; width: 100%; height: auto; }
 .on-phones { display: none; }
 .not-yet { padding: 14px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); color: var(--ink); font-size: 17px; font-weight: 700; }
 .panel > .not-yet { margin-top: 32px; }

@@ -1094,6 +1094,32 @@ test('首页的小短片：滚到了才放，放一遍停在最后一幅，不�
   await expect(shot.locator('img')).toHaveAttribute('alt', /.+/);
 });
 
+test('首页一打开就露着的短片：等访客滚了第一下才放，不跟刚露面的宠物抢；指上去也放', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  await page.setViewportSize({ width: 1366, height: 1000 });
+  await page.goto('/zh/');
+  const films = page.locator('[data-film] video');
+  await expect(films).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.locator('[data-film]').last()).toBeInViewport({ ratio: 0.9 });
+  const played = (): Promise<number> => films.evaluateAll((all) => all.filter((v) => (v as HTMLVideoElement).currentTime > 0).length);
+  await page.waitForTimeout(2500);
+  expect(await played()).toBe(0);
+  await page.locator('[data-film]').last().hover();
+  await expect.poll(played, { timeout: 10_000 }).toBe(1);
+  await page.mouse.move(5, 5);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(played, { timeout: 15_000 }).toBe(2);
+});
+
+test('只有首页的窗口请宠物从边上探头', async ({ page }) => {
+  for (const path of PAGES) {
+    await page.goto(path);
+    await expect(page.locator('[data-pawge-cue]'), path).toHaveCount(path === '/zh/' || path === '/en/' ? 1 : 0);
+  }
+  await page.goto('/zh/');
+  await expect(page.locator('.window.page')).toHaveAttribute('data-pawge-cue', 'peek');
+});
+
 test('首页刚打开、短片刚要下载就走：下一页照样加载得完，不会一直转圈', async ({ page }) => {
   // Firefox 会把上一页正要开始下的片子算在下一页头上，十次里有四五次；所以多走几趟
   for (let i = 0; i < 10; i++) {

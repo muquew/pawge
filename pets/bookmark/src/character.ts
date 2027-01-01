@@ -3,7 +3,7 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug', 'x-smooth', 'x-scan', 'x-peer', 'x-leaf', 'x-poked', 'x-flat'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-peekUp', 'x-plane', 'x-flip', 'x-lead', 'x-tug', 'x-smooth', 'x-scan', 'x-peer', 'x-leaf', 'x-poked', 'x-flat'] as const;
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint', 'x-glum'] as const;
 
 /**
@@ -33,6 +33,7 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     'x-standInCard': 'sit',
     'x-yawn': 'stretch',
     'x-wake': 'stretch',
+    'x-peekUp': 'look',
     'x-plane': 'jump',
     'x-flip': 'jump',
     'x-adjustClip': 'stretch',

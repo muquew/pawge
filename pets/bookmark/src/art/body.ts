@@ -184,6 +184,8 @@ export function createBookmarkBody(): BookmarkBody {
 
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
+    // what it is first seen in, it is in already: it does not come from standing there
+    if (current === '') last = evalPose(s.pose, s);
     if (s.pose !== current) {
       // whole turns are the same picture: a somersault that ended at -360° must not spin back through them
       const spin = last.spin - rolling();

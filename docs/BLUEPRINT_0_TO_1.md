@@ -1216,7 +1216,7 @@ export interface PerceptionController {
 | 属性 | 作用 |
 | --- | --- |
 | `data-pawge-perch="preferred" \| "never"` | 宠物偏爱栖息 / 永不站上该元素 |
-| `data-pawge-cue="<cueId>"` | 宠物走近或站上时触发 `hostCue` 彩蛋（大脑 P2 处理） |
+| `data-pawge-cue="<cueId>"` | 给宠物的提示词，进快照的 `hostCue`（大脑 P2 处理），不认识的不理。`peek`：宠物一来就落在它上面时，先从上沿后面探出头来，再跳上来站好 |
 | `data-pawge-sensitive` | 敏感区：触发 `avertGaze`，子树禁签任何租约 |
 | `data-pawge-no-fx` | 允许站立与覆盖层效果，禁止 T1 / T2 作用于该子树 |
 | `data-pawge-avoid` | 留白区：整块成为 `keepClear` 回避区，宠物自己不在此出生、停留或闲逛，子树不作平台，只进 `ledges`（访客亲手放上去还是站得住）；伸到视口底边时地面在它下面断开（大标题、工具栏、卡片网格） |

@@ -5,8 +5,9 @@
  * itself into a paper plane to cross the page.
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot, Rect2D } from '@pawge/contracts';
-import { BUILTIN_ROUTINES, createLifeMind, drowsiness, poseBeat, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
+import { BUILTIN_ROUTINES, createLifeMind, drowsiness, PEEK_UP_POSE, poseBeat, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
 import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PAINT_BOX, BOOKMARK_PERSONALITY } from './character.js';
+import { PEEK_UP_SEC } from './art/poses.js';
 import { BOOKMARK_REACTIONS } from './skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -58,7 +59,7 @@ const YAWN_SEC = 3.2;
 const TIDY_SEC = 2.4;
 const WAKE_SEC = 3;
 /** Its own moves that are drawn once through, and how long that takes (ModularPetConfig.poseSec) */
-export const BOOKMARK_POSE_SEC: Readonly<Record<string, number>> = { 'x-wake': WAKE_SEC, 'x-yawn': YAWN_SEC, 'x-adjustClip': TIDY_SEC };
+export const BOOKMARK_POSE_SEC: Readonly<Record<string, number>> = { 'x-wake': WAKE_SEC, 'x-peekUp': PEEK_UP_SEC, 'x-yawn': YAWN_SEC, 'x-adjustClip': TIDY_SEC };
 
 /** Bedtime: yawn → walk to the nearest card → slip in and sleep. Scored like the built-in sleep intent. */
 const BEDTIME: RoutineChain = {
@@ -107,7 +108,7 @@ export function createBookmarkMind(): MindAdapter {
     heightPx: BOOKMARK_CHARACTER.heightPx,
     paintBox: BOOKMARK_PAINT_BOX,
     interests: BOOKMARK_INTERESTS,
-    gestures: { poked: { pose: 'x-poked', sec: 1.5 }, tidy: { pose: 'x-adjustClip', sec: TIDY_SEC }, wakeSec: WAKE_SEC },
+    gestures: { poked: { pose: 'x-poked', sec: 1.5 }, tidy: { pose: 'x-adjustClip', sec: TIDY_SEC }, wakeSec: WAKE_SEC, peekUp: { pose: PEEK_UP_POSE, sec: PEEK_UP_SEC } },
     coolingFace: 'x-glum',
     // sleeping goes through the bedtime routine (find a card first); skills are reactions, not random acts
     disableIntents: ['performSignatureSkill', 'sleep'],

@@ -65,8 +65,9 @@ function playInTurn(): void {
  * played, the still is what there is.
  */
 function showFilms(): void {
-  // Two in view at once: one after the other
-  let turn: Promise<unknown> = Promise.resolve();
+  // Two in view at once: one after the other. In view as the page opens, they wait for the first scroll: until then there is
+  // somebody else to look at, the pets that have just turned up
+  let turn: Promise<unknown> = scrollY > 0 ? Promise.resolve() : new Promise((scrolled) => addEventListener('scroll', scrolled, { once: true, passive: true }));
   for (const shot of document.querySelectorAll<HTMLElement>('[data-film]')) {
     const still = shot.querySelector('img');
     if (!still) continue;

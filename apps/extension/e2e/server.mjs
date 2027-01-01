@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const port = Number(process.argv[2] ?? 4180);
@@ -47,6 +48,7 @@ const routes = {
   '/late.js': () => ['text/javascript', LATE_SDK],
   '/page.css': () => ['text/css', CSS],
   '/pawge.iife.js': () => ['text/javascript', readFileSync(require.resolve('@pawge/sdk/iife'), 'utf8')],
+  '/pawge-chameleon.js': () => ['text/javascript', readFileSync(join(dirname(require.resolve('@pawge/sdk/iife')), 'pawge-chameleon.js'), 'utf8')],
 };
 
 http

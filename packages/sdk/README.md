@@ -20,7 +20,7 @@ Every official pet has an id. The samples below have just `bookmark` in them; fo
 | Pixel chameleon | `chameleon` |
 | Sheepdog | `sheepdog` |
 
-**One script tag** (the bookmark and the chameleon are inlined; the sheepdog's 3D model is fetched from `pawge-sheepdog.js` next to it, only on pages with a sheepdog):
+**One script tag** (each pet is a file of its own next to it, `pawge-bookmark.js` and so on; only the pets you list are downloaded):
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
@@ -69,7 +69,7 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 | `@pawge/sdk/pets` | `OFFICIAL_PETS`, loaded on demand |
 | `@pawge/sdk/cards` | Names and short descriptions of the official pets, without their code |
 | `@pawge/sdk/react` · `/vue` · `/svelte` · `/element` | Framework wrappers |
-| `@pawge/sdk/iife` | The script-tag build, `pawge.iife.js`; the sheepdog’s model is in `pawge-sheepdog.js` next to it |
+| `@pawge/sdk/iife` | The script-tag build, `pawge.iife.js`; each pet is in `pawge-<id>.js` next to it |
 
 ## Learn more
 

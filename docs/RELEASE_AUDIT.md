@@ -49,7 +49,7 @@
 | 不持久化 URL / 页面文本（扩展站点规则主机名除外） | `@pawge/testkit` 存储与 PetModule 一致性套件“持久化记忆只含脱敏数值与短枚举”；Lint 规则 `pawge/no-tab-url-title`（扩展） | ✅ 静态 + 自动 |
 | 不对输入控件与 `[data-pawge-sensitive]` 签发租约 | `packages/dom-sandbox/test/sandbox.test.ts`；`apps/studio/e2e/playground.spec.ts` 敏感框聚焦 | ✅ 自动 |
 | 隐私礼仪由 `SafetyGovernor` 统一裁决 | `packages/core/test/safety.test.ts` | ✅ 自动 |
-| 默认零网络外发 | Lint 规则 `pawge/no-network`；`apps/examples/e2e/smoke.spec.ts` IIFE 页只请求自身文件；`apps/examples/e2e/sheepdog.spec.ts` 页面上有牧羊犬时只多取脚本旁边的 `pawge-sheepdog.js`；`apps/studio/e2e/coexist.spec.ts` 只有页面自身资源 | ✅ 静态 + 自动 |
+| 默认零网络外发 | Lint 规则 `pawge/no-network`；`apps/examples/e2e/smoke.spec.ts` IIFE 页只请求自身文件；`apps/examples/e2e/sheepdog.spec.ts` 写了哪只，只从脚本旁边取哪只的 `pawge-<id>.js`；`apps/studio/e2e/coexist.spec.ts` 只有页面自身资源 | ✅ 静态 + 自动 |
 | 一键 JSON 导出与彻底清零 | `packages/storage/test/scoped.test.ts` 导出再导入；`packages/core/test/kernel.test.ts` 重置记忆 | ✅ 自动 |
 
 ## 11.4 严苛 CSP、无障碍与降级

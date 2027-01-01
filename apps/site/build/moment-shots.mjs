@@ -3,8 +3,8 @@
 /**
  * The two little films on the home page, of real pets on a real page: one wakes up when it is tapped at night, one covers
  * its eyes while a password is typed. Every pet wakes up when it is tapped, and none of them looks while a password is
- * typed (the sheepdog lies down instead). STARS says who is in them; the sheepdog can't be yet: its model is a second file
- * that this script doesn't serve. Nothing is staged with a skill button: the script taps, or types in the password field, and waits for the pet.
+ * typed (the sheepdog lies down instead). STARS says who is in them; for the sheepdog, which is
+ * drawn with WebGL, the browser below needs the flags that render-promo.mjs in apps/studio/scripts has. Nothing is staged with a skill button: the script taps, or types in the password field, and waits for the pet.
  * Run by hand after the pets' art or lines change (needs ffmpeg; leave the machine otherwise idle, or the pet stutters):
  *
  *   pnpm --filter @pawge/sdk build && node apps/site/build/moment-shots.mjs [--sheet <dir>]
@@ -21,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const site = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-const sdk = readFileSync(resolve(site, '../../packages/sdk/dist/pawge.iife.js'), 'utf8');
+/** The one-line code's script, and next to it a file for each pet */
+const sdk = resolve(site, '../../packages/sdk/dist');
 const out = join(site, 'public/images/moments');
 const sheetAt = process.argv.indexOf('--sheet');
 const sheet = sheetAt > 0 ? process.argv[sheetAt + 1] : undefined;
@@ -80,7 +81,7 @@ const html = (scene, lang) => {
 ${scene === 'wake'
     ? `<p class="card read"><strong>${w.title}</strong>${w.text}</p><svg class="hand" data-pawge-ignore viewBox="-2 -2 24 34"><path d="M0 0V23L6 18L10.5 27.5L15.5 25L11 16H19Z"/></svg>`
     : `<form class="card sign"><label>${w.password}<input type="password" autocomplete="off"></label><button type="button">${w.go}</button></form>`}
-<script src="/pawge.js" data-pets="${STARS[scene]}" data-locale="${lang === 'zh' ? 'zh-CN' : 'en'}" defer></script></html>`;
+<script src="/pawge.iife.js" data-pets="${STARS[scene]}" data-locale="${lang === 'zh' ? 'zh-CN' : 'en'}" defer></script></html>`;
 };
 
 /** A place where it is about this late right now. (A faked clock stops the pet from reacting.) @param {number} hour */
@@ -105,9 +106,10 @@ async function film(scene, lang) {
       return root;
     };
   });
-  await page.route('**/*', (route) => route.request().url().endsWith('/pawge.js')
-    ? route.fulfill({ contentType: 'text/javascript', body: sdk })
-    : route.fulfill({ contentType: 'text/html', body: html(scene, lang) }));
+  await page.route('**/*', (route) => {
+    const file = new URL(route.request().url()).pathname.slice(1);
+    return file.endsWith('.js') ? route.fulfill({ contentType: 'text/javascript', body: readFileSync(join(sdk, file), 'utf8') }) : route.fulfill({ contentType: 'text/html', body: html(scene, lang) });
+  });
   await page.goto('https://pawge.example/');
   /** What it says inside the picture */
   const saying = () => page.evaluate((c) => /** @type {any} */ (window).__roots.flatMap((/** @type {ShadowRoot} */ r) => [...r.querySelectorAll('.pawge-bubble')].filter((b) => {

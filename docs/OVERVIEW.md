@@ -22,7 +22,7 @@ Every official pet has an id. The samples below have just `bookmark` in them: fo
 | Pixel chameleon | `chameleon` |
 | Sheepdog | `sheepdog` |
 
-**A single script tag.** The bookmark and the chameleon are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself. The sheepdog's 3D model is a second file, `pawge-sheepdog.js`, which the script fetches from its own folder only on pages with a sheepdog: put it next to the first one.
+**A single script tag.** Each pet is a file of its own (`pawge-bookmark.js`, `pawge-chameleon.js`, `pawge-sheepdog.js`), which the script fetches from its own folder, only for the pets you list. It works under a strict `script-src 'self'` CSP if you host the files yourself: put them in one folder, all from the same version.
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"

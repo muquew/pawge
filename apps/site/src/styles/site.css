@@ -704,13 +704,18 @@ details > summary { cursor: pointer; }
 /* Who there is and what to call them; under that the code, and beside it what it does to the page */
 .first { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 64px; align-items: start; }
 .ids { grid-column: 1 / -1; margin-bottom: 32px; }
-.ids ul { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0 16px; padding: 0; list-style: none; }
-.ids li { display: flex; flex: 1 1 250px; align-items: center; gap: 14px; min-width: 0; padding: 12px 16px; border: 2px solid var(--ink); border-radius: 14px; }
+.ids ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0 16px; padding: 0; list-style: none; }
+.ids li { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 16px; border: 2px solid var(--ink); border-radius: 14px; }
 /* As wide as the chameleon is with its tongue out: pixel art is shown at its own size */
 .ids img { flex: none; width: 116px; height: 68px; object-fit: contain; }
 .ids li > span { display: grid; justify-items: start; gap: 4px; min-width: 0; }
 .ids li code { font-size: 15px; }
 .ids p { color: var(--ink-2); }
+/* Side by side as long as they fit, with the picture on top; then one below the other. Never two and a leftover */
+@media (min-width: 720px) and (max-width: 1000px) { .ids ul { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } .ids li { flex-direction: column; align-items: flex-start; gap: 8px; } }
+@media (max-width: 719px) { .ids ul { grid-template-columns: minmax(0, 1fr); } }
+/* An id broken in two is easy to copy wrongly */
+@media (max-width: 350px) { .ids li { gap: 8px; padding-inline: 10px; } .ids li code { font-size: 13px; } }
 .first > .pick { grid-column: 1; min-width: 0; }
 .first > .aside { grid-column: 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
 .aside h2 { margin-bottom: 8px; font: 750 20px/1.4 var(--font-text); }

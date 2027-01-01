@@ -35,7 +35,7 @@ for (const [name, path, togglable] of [
   });
 }
 
-test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只请求页面自身的文件', async ({ page }) => {
+test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只请求页面自身的文件，没写的宠物不下载', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (r) => {
     if (!r.url().endsWith('/favicon.ico')) requests.push(r.url());
@@ -49,7 +49,7 @@ test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只�
   expect(api).toEqual({ version: expect.stringMatching(/^\d+\.\d+\.\d+/) as unknown, pets: OFFICIAL_PET_NAMES, ready: true });
   const origin = new URL(page.url()).origin;
   for (const url of requests) expect(url.startsWith(`${origin}/`), url).toBe(true);
-  expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge.iife.js', '/static.css']);
+  expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge-bookmark.js', '/pawge-chameleon.js', '/pawge.iife.js', '/static.css']);
 });
 
 test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说话、事件订阅）', async ({ page }) => {

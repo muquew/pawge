@@ -22,7 +22,7 @@
 | 像素变色龙 | `chameleon` |
 | 牧羊犬 | `sheepdog` |
 
-**一个 script 标签。** 书签精灵和变色龙已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行。牧羊犬的三维模型是另一个文件 `pawge-sheepdog.js`，页面上有牧羊犬时脚本才从同一个文件夹里取它，自托管时要放在一起：
+**一个 script 标签。** 一只宠物一个文件（`pawge-bookmark.js`、`pawge-chameleon.js`、`pawge-sheepdog.js`），写了哪只，脚本才从自己所在的文件夹里取哪只。自托管即可在严格的 `script-src 'self'` CSP 下运行，这几个文件要放在一起，出自同一个版本：
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"

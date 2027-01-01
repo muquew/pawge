@@ -65,7 +65,7 @@ await pawge.clearMemory();                          // 不传 id 时清空全部
 
 ## CSP 与 Trusted Types {#csp-and-trusted-types}
 
-Pawge 运行时不使用 `innerHTML`、`eval` 或任何字符串注入，在启用 Trusted Types 的页面上零报错；宠物全部画在 Canvas 上，不依赖外部图片，也不依赖 `blob:` 或 `data:` 地址，在 `img-src 'none'` 的页面上照常出现。脚本来源只允许 `'self'` 时，把 `pawge.iife.js` 放到自己的域名下就行；要养牧羊犬，再把同一个文件夹里的 `pawge-sheepdog.js` 放在它旁边。
+Pawge 运行时不使用 `innerHTML`、`eval` 或任何字符串注入，在启用 Trusted Types 的页面上零报错；宠物全部画在 Canvas 上，不依赖外部图片，也不依赖 `blob:` 或 `data:` 地址，在 `img-src 'none'` 的页面上照常出现。脚本来源只允许 `'self'` 时，把 `pawge.iife.js` 放到自己的域名下，你要养的宠物的文件也放在它旁边：`pawge-bookmark.js`、`pawge-chameleon.js`、`pawge-sheepdog.js`。这几个文件要出自同一个版本。
 
 牧羊犬的身子和动作改自 Blender Studio 的游戏 DOGWALK，许可是 CC BY 4.0。你的网站上有牧羊犬的话，请在合适的地方（比如致谢页）留一句出处：(CC) Blender Foundation | studio.blender.org。
 

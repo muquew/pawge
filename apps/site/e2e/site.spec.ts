@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { SCRIPT_KB, SHEEPDOG_KB } from '../src/data/sdk';
+import { PET_KB, SCRIPT_KB } from '../src/data/sdk';
 
 /**
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
@@ -2125,8 +2125,8 @@ test.describe('手机上的宠物菜单', () => {
   });
 });
 
-test('安装页说的那个大小（SCRIPT_KB、SHEEPDOG_KB）和真的差不多：加了宠物，那个数要跟着改', () => {
-  for (const [file, said] of [['pawge.iife.js', SCRIPT_KB], ['pawge-sheepdog.js', SHEEPDOG_KB]] as const) {
+test('安装页说的大小（SCRIPT_KB、PET_KB）和真的差不多：哪个文件变了，那个数要跟着改', () => {
+  for (const [file, said] of [['pawge.iife.js', SCRIPT_KB], ...OFFICIAL_PET_NAMES.map((id) => [`pawge-${id}.js`, PET_KB[id]] as const)] as const) {
     const kb = gzipSync(readFileSync(new URL(`../../../packages/sdk/dist/${file}`, import.meta.url))).length / 1000;
     expect(Math.abs(kb - said), `${file} 现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
   }

@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.DYU_0rec.js";e();

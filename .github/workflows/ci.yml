@@ -1,10 +1,12 @@
 name: CI
 
 # 结构（为了让小改动不必等完整的 20 分钟）：
-# - 改动范围：PR 上判断只改了文档、只改了某些包，还是动了根配置
+# - 改动范围：PR 上判断只改了文档或文字、只改了某些包，还是动了根配置
 # - 静态检查：类型、Lint、夹具、依赖图、构建、i18n，不需要浏览器，每次都跑
 # - 浏览器：Chromium / Firefox / WebKit 三个作业并行，各跑一个引擎的 Vitest Browser Mode 与 e2e
 #   - PR：只跑受影响的包（改动的包及依赖它的包）的 e2e，跳过标了 @slow 的耐久测试；纯文档改动不跑浏览器
+#   - PR 标题以“文案：”（或 copy:）开头、改动只在 apps/ 和文档里：也不跑浏览器，合并前看一眼预览里改到的页面，
+#     完整的测试等合并后在 main 上跑。机器分不出 .astro 里改的是字还是功能，所以由开 PR 的人在标题里说明
 #   - 推到 main、每晚定时、手动触发：全部包、全部测试，包括 @slow
 # - CI 通过：汇总上面几项，作为唯一需要看的结果
 on:
@@ -40,6 +42,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"; echo "全部包、全部测试"; exit 0
@@ -50,6 +53,10 @@ jobs:
           code=$(printf '%s\n' "$files" | grep -vE '^docs/' | grep -vE '^[^/]+\.md$|^\.github/.*\.md$|^\.changeset/' || true)
           if [ -z "$code" ]; then
             echo "mode=docs" >> "$GITHUB_OUTPUT"; echo "只改了文档：跳过浏览器测试"; exit 0
+          fi
+          # 只改文字：标题写明，并且除了文档只动了 apps/。发版要等 main 上全跑通过，所以不会漏到 npm
+          if printf '%s' "$TITLE" | grep -qE '^(文案：|文案:|copy: )' && ! printf '%s\n' "$code" | grep -qvE '^apps/'; then
+            echo "mode=copy" >> "$GITHUB_OUTPUT"; echo "只改了文字：跳过浏览器测试，合并后在 main 上全跑"; exit 0
           fi
           # 包目录之外的改动（锁文件、根配置、工作流……）可能影响所有包：全跑
           if printf '%s\n' "$code" | grep -qvE '^(apps|packages|pets|tools)/'; then
@@ -81,7 +88,7 @@ jobs:
   browser:
     name: 浏览器测试 · ${{ matrix.browser }}
     needs: changes
-    if: needs.changes.outputs.mode != 'docs'
+    if: needs.changes.outputs.mode != 'docs' && needs.changes.outputs.mode != 'copy'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

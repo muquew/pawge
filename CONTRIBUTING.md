@@ -45,6 +45,7 @@ These are checked in CI. A pull request that breaks them won't be merged.
 2. Keep each pull request to one change, with tests for it. Never skip or loosen a test to get green; fix the cause.
 3. If a published package changes, add a changeset with `pnpm changeset`.
 4. Fill in the pull request template, including how you verified the change.
+5. If you only change wording in the docs or in `apps/`, start the title with `copy:` (or `文案：`). CI then skips the browser tests on the pull request and runs them on `main` after the merge, so look at the changed pages in the preview first.
 
 ## Releasing
 

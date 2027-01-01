@@ -94,8 +94,7 @@ summary::after { content: ""; width: 11px; height: 8px; margin-left: auto; backg
 details[open] > summary::after { transform: rotate(180deg); }
 summary:hover, details[open] > summary { color: var(--ink); }
 summary:hover::after { opacity: 1; }
-.folds { margin-top: 8px; }
-.credit { margin-top: 10px; }
+.folds { margin-top: 4px; }
 .fold > .fold-body { padding-bottom: 10px; }
 .fold-body button { padding: 0 9px; }
 .group { margin: 4px 0 2px; color: var(--ink-3); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }

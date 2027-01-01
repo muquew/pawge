@@ -483,8 +483,6 @@ class Popup {
         this.#fold('memory', 'section.memory', () => this.#memory()),
         this.#fold('diagnostics', 'section.diagnostics', () => this.#diagnostics(), () => void this.#loadDiagnostics()),
       ]),
-      // CC BY 4.0：用了别人的模型，扩展里也得看得到是谁做的
-      h('p', { class: 'hint credit' }, [t('credit.sheepdog')]),
     ]);
   }
 
@@ -551,14 +549,17 @@ class Popup {
     ];
   }
 
+  /** 收在折里：展开“更多设置”时，小窗正好不超过 Chromium 允许的 600 高，多一行就要滚了 */
   #diagnostics(): Child[] {
+    // CC BY 4.0：用了别人的模型，扩展里也得看得到是谁做的
+    const credit = h('p', { class: 'hint' }, [this.#t('credit.sheepdog')]);
     const d = this.#s.diagnostics;
-    if (d === null) return [];
-    if (d === 'none') return [h('p', { class: 'hint' }, [this.#t('diag.none')])];
-    return [h('pre', { 'data-testid': 'diagnostics', tabindex: '0', 'aria-label': this.#t('section.diagnostics') }, [
+    if (d === null) return [credit];
+    if (d === 'none') return [h('p', { class: 'hint' }, [this.#t('diag.none')]), credit];
+    return [h('pre', { 'data-testid': 'diagnostics', tabindex: '0', 'aria-label': this.#t('diag.label') }, [
       `fps ${d.fpsTier} ${String(Math.round(d.measuredFps))} · platforms ${String(d.platformCount)} · leases ${String(d.activeDomLeases)} · primary ${String(d.presencePrimary)}\n`,
       ...d.recentEvents.slice(-30).map((e) => `${e.level} ${e.code} ${e.detail}\n`),
-    ])];
+    ]), credit];
   }
 
   // ———————————————— 记忆与诊断 ————————————————

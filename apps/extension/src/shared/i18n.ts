@@ -38,7 +38,7 @@ export const POPUP_MESSAGES = {
     'credit.sheepdog': '牧羊犬改自 Blender Studio 的游戏 DOGWALK，谢谢他们。(CC) Blender Foundation | studio.blender.org，CC BY 4.0',
     'section.rules': '站点规则',
     'section.memory': '记忆',
-    'section.diagnostics': '诊断',
+    'section.diagnostics': '诊断和致谢',
     'label.variant': '美术方案',
     'label.muted': '静音',
     'label.activity': '活跃度',
@@ -69,6 +69,7 @@ export const POPUP_MESSAGES = {
     'memory.importFailed': '没导入：这个文件不是这只宠物的记忆',
     'memory.cleared': '已清零',
     'memory.failed': '没成功，请再试一次',
+    'diag.label': '诊断',
     'diag.none': '宠物不在，没有诊断',
   },
   en: {
@@ -104,7 +105,7 @@ export const POPUP_MESSAGES = {
     'credit.sheepdog': 'The sheepdog is adapted from DOGWALK, a game by Blender Studio. Thank you! (CC) Blender Foundation | studio.blender.org, CC BY 4.0',
     'section.rules': 'Site rules',
     'section.memory': 'Memory',
-    'section.diagnostics': 'Diagnostics',
+    'section.diagnostics': 'Diagnostics and credits',
     'label.variant': 'Art style',
     'label.muted': 'Mute',
     'label.activity': 'Liveliness',
@@ -135,6 +136,7 @@ export const POPUP_MESSAGES = {
     'memory.importFailed': 'Not imported: this file isn’t this pet’s memory',
     'memory.cleared': 'Memory reset',
     'memory.failed': 'That didn’t work. Please try again',
+    'diag.label': 'Diagnostics',
     'diag.none': 'Your pet isn’t running, so there are no diagnostics',
   },
 } as const;

@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.DKBBY497.js";e();

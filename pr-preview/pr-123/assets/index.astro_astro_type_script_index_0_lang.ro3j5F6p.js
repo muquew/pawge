@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.D5d_8j-C.js";e();

@@ -88,7 +88,7 @@ The platform and the pets are fully decoupled. The kernel only speaks the contra
 | Package | What it is |
 | --- | --- |
 | [`@pawge/sdk`](../packages/sdk) | **Start here.** `createPawge`, the single-tag IIFE, and React, Vue, Svelte and Web Component wrappers |
-| [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) | The two official pets |
+| [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) · [`@pawge/pet-sheepdog`](../pets/sheepdog) | The three official pets |
 | [`@pawge/create-pet`](../tools/create-pawge-pet) | Scaffold a new pet |
 | [`@pawge/studio`](../apps/studio) | Pet Studio, run with `pawge studio` |
 | [`@pawge/testkit`](../packages/testkit) | Conformance suites and test doubles for every plug-in point |

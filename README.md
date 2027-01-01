@@ -58,9 +58,17 @@ Pawge puts a small pet on the page you’re reading. Left alone, it finds somewh
       Curious, and a bit of a coward. It can’t resist tugging at buttons, then lets go when your cursor gets close and acts like nothing happened.
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <a href="https://muquew.github.io/pawge/en/pets/#sheepdog"><img alt="A shaggy, cream-coloured sheepdog with dark ears, sitting with its tongue out." src=".github/assets/pet-sheepdog.png" height="120" align="left"></a>
+      <b>Sheepdog</b><br>
+      No tricks at all. It sits or lies next to you, tilts its head at anything new, and cuddles down when you pet it.<br>
+      <sub>Adapted from DOGWALK by Blender Studio. Thank you! (CC) Blender Foundation | <a href="https://studio.blender.org">studio.blender.org</a>, <a href="pets/sheepdog/art/CREDITS.md">CC BY 4.0</a></sub>
+    </td>
+  </tr>
 </table>
 
-They decide for themselves what to do and when, so tomorrow may look nothing like today. If you’d rather choose, right-click a pet and pick a trick from “Skills”, or try a few on [the pets page](https://muquew.github.io/pawge/en/pets/). And if neither pet is your type, [make your own](docs/CREATE_A_PET.md).
+They decide for themselves what to do and when, so tomorrow may look nothing like today. If you’d rather choose, right-click a pet and pick a trick from “Skills”, or try a few on [the pets page](https://muquew.github.io/pawge/en/pets/). And if none of them is your type, [make your own](docs/CREATE_A_PET.md).
 
 ## Will it get in the way?
 

@@ -401,9 +401,13 @@ details > summary { cursor: pointer; }
 /* On one line: broken in two, a word of two letters stood alone */
 :lang(en) .wall-head h1 { font-size: clamp(52px, min(7.4vw, 12.6svh), 112px); }
 .wall-head p { margin-top: 12px; }
-.wall-head p + p { margin-top: 4px; }
+/* One of two lines, as tall as the longer one: turning to a pet without tricks moves nothing below (pages/pets.css.ts) */
+.leads { display: grid; }
+.leads > .lead { grid-area: 1 / 1; }
+.lead.quiet { visibility: hidden; }
+.wall-head .leads + p { margin-top: 4px; }
 .wall-head .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-@media (hover: hover) { .wall-head p + .go { margin-top: 16px; } }
+@media (hover: hover) { .wall-head .leads + .go { margin-top: 16px; } }
 /* On a laptop the English headline keeps to one line: there is a button under it now */
 @media (min-width: 901px) and (max-height: 800px) { :lang(en) .wall-head h1 { font-size: min(5vw, 72px); } }
 .proof { grid-area: proof; align-self: end; padding-top: 102px; }
@@ -620,8 +624,8 @@ details > summary { cursor: pointer; }
   :lang(en) .deck { --c: min(1cqi, max(0.46svh, 2px)); }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: clamp(44px, 12svh, 72px); }
   .wall-head p { margin-top: 6px; }
-  .wall-head p + p { margin-top: 0; }
-  .wall-head p + .go { margin-top: 8px; column-gap: 14px; }
+  .wall-head .leads + p { margin-top: 0; }
+  .wall-head .leads + .go { margin-top: 8px; column-gap: 14px; }
   .wall-head .btn { height: 44px; padding: 0 18px; }
   .proof { align-self: start; padding-top: 100px; }
   .proof .window-bar { height: 32px; }

@@ -65,7 +65,7 @@ If a visitor has the Pawge extension, the pets on your site come first and the e
 
 ## CSP and Trusted Types {#csp-and-trusted-types}
 
-The Pawge runtime never uses `innerHTML`, `eval` or any string injection, so it runs without errors on pages that enforce Trusted Types. Pets are drawn entirely on canvas, without external images and without `blob:` or `data:` URLs, so they appear even on pages with `img-src 'none'`. Where only `'self'` scripts are allowed, host `pawge.iife.js` on your own domain.
+The Pawge runtime never uses `innerHTML`, `eval` or any string injection, so it runs without errors on pages that enforce Trusted Types. Pets are drawn entirely on canvas, without external images and without `blob:` or `data:` URLs, so they appear even on pages with `img-src 'none'`. Where only `'self'` scripts are allowed, host `pawge.iife.js` on your own domain, and for the sheepdog also put `pawge-sheepdog.js` from the same folder next to it.
 
 This site runs under the policy below:
 

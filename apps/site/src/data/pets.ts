@@ -87,7 +87,9 @@ export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number;
   const beside = Math.max(0, ...pet.name[lang].slice(0, letters ? -1 : undefined).map(wide)) * size + pet.portrait.share <= (letters ? 100 : 95);
   const share = beside || letters ? pet.portrait.share : Math.min(pet.portrait.share, 34);
   const tall = (share * pet.picture.height) / pet.picture.width;
-  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 31), drop: beside || letters ? 11 : 24 };
+  // A name that ends in a letter with a tail (Sheepdog) reaches lower, right where the picture hangs
+  const tail = /[gjpqy]$/.test(pet.name[lang].at(-1) ?? '') ? 4 : 0;
+  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 31) + tail, drop: beside || letters ? 11 : 24 };
 }
 
 export interface Phrase {

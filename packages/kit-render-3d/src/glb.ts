@@ -74,6 +74,7 @@ export interface GltfMaterial {
     readonly baseColorTexture?: { readonly index: number; readonly texCoord?: number };
   };
   readonly alphaMode?: string;
+  readonly alphaCutoff?: number;
   readonly doubleSided?: boolean;
   readonly extras?: Readonly<Record<string, unknown>>;
 }

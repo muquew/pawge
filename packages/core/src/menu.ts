@@ -102,17 +102,21 @@ export function buildMenu(ctx: MenuContext, slot: Slot | null): ContextMenuActio
     items.push({ id: 'pet', label: ctx.t('menu.pet'), onSelect: () => ctx.act.pet(slot) });
     items.push({ id: 'call', label: ctx.t('menu.call'), onSelect: () => ctx.act.call(slot) });
 
-    const skills = ctx.skills(slot).filter((s) => s.trigger !== 'auto');
+    const known = ctx.skills(slot);
+    const skills = known.filter((s) => s.trigger !== 'auto');
     const states = ctx.skillStates(slot);
     const badge = slot.badge && skills.length > 0;
-    items.push({
-      id: 'skills',
-      label: ctx.t('menu.skills'),
-      badge,
-      children: skills.length > 0
-        ? skills.map((m) => skillItem(ctx, slot, m, states.find((s) => s.id === m.id)))
-        : [{ id: 'skills:empty', label: ctx.t('menu.skills.empty'), disabled: true }],
-    });
+    // 天生没有技能的宠物（牧羊犬）不列这一项
+    if (known.length > 0) {
+      items.push({
+        id: 'skills',
+        label: ctx.t('menu.skills'),
+        badge,
+        children: skills.length > 0
+          ? skills.map((m) => skillItem(ctx, slot, m, states.find((s) => s.id === m.id)))
+          : [{ id: 'skills:empty', label: ctx.t('menu.skills.empty'), disabled: true }],
+      });
+    }
     if (badge) ctx.act.skillsMenuSeen(slot);
 
     const asleep = slot.state.stance === 'sleeping';

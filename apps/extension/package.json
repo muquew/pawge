@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@pawge/contracts": "workspace:*",
+    "@pawge/pet-sheepdog": "workspace:*",
     "@pawge/sdk": "workspace:*",
     "@pawge/stage": "workspace:*",
     "@pawge/storage": "workspace:*"

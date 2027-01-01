@@ -58,6 +58,14 @@ Pawge 让一只小宠物住到你正在看的网页上。平时它自己找地�
       好奇心重，胆子又小。看见按钮总想用舌头拽一下，你的鼠标一靠近，它就赶紧松开，装作没事。
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <a href="https://muquew.github.io/pawge/zh/pets/#sheepdog"><img alt="一只毛茸茸的奶油色牧羊犬坐着，耳朵是深棕色的，吐着舌头。" src=".github/assets/pet-sheepdog.png" height="120" align="left"></a>
+      <b>牧羊犬</b><br>
+      什么把戏也不会，就在你旁边坐着、趴着。看到新鲜的东西会歪歪头，你摸摸它，它就蹲下来蹭你的手。<br>
+      <sub>改自 Blender Studio 的游戏 DOGWALK，谢谢他们。(CC) Blender Foundation | <a href="https://studio.blender.org">studio.blender.org</a>，<a href="pets/sheepdog/art/CREDITS.md">CC BY 4.0</a></sub>
+    </td>
+  </tr>
 </table>
 
 什么时候玩、玩什么，都是它们自己拿主意，所以你明天看到的，可能跟今天不一样。有特别想看的，就右键点一下宠物，从菜单的“技能”里挑，也可以去[宠物页](https://muquew.github.io/pawge/zh/pets/)上挨个试。要是一只都没看中，就[自己做一只](docs/CREATE_A_PET.zh-CN.md)。

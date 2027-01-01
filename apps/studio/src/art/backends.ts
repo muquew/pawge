@@ -16,11 +16,12 @@ import {
   type RigPackV1,
   type VectorBody,
 } from '@pawge/kit-render-2d';
-import { buildPlaceholderGlb, createToonGltfPuppet } from '@pawge/kit-render-3d';
+import { buildPlaceholderGlb, createToonGltfPuppet, type ToonModel } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
 import { BOOKMARK_CHARACTER, createBookmarkBody } from '@pawge/pet-bookmark';
 import { CHAMELEON_CHARACTER, chameleonPixelPack } from '@pawge/pet-chameleon';
 import { DUMMY_CHARACTER } from '@pawge/pet-dummy-box';
+import { loadSheepdogModel, SHEEPDOG_CHARACTER } from '@pawge/pet-sheepdog';
 
 export type BackendId = 'vector' | 'rig' | 'pixel' | 'atlas' | 'toon3d';
 
@@ -36,7 +37,7 @@ export interface BackendAssets {
   readonly rig: RigPackV1;
   readonly pixel: PixelPackV1;
   readonly atlas: AtlasPackV1;
-  readonly glb: Uint8Array;
+  readonly glb: Uint8Array | ToonModel;
   /** 程序化矢量躯体；缺省为内置软团子 */
   readonly vectorBody?: (() => VectorBody) | undefined;
 }
@@ -56,7 +57,7 @@ export async function placeholderAssets(character: CharacterSpec): Promise<Backe
 
 /**
  * 评审对象：灰盒用占位资产看四种 2D 后端；书签精灵看它的矢量纸片（照原设定图描的）；
- * 像素变色龙看它的位打包像素方案（Pixel Adventure 2 原作像素）。
+ * 像素变色龙看它的位打包像素方案（Pixel Adventure 2 原作像素）；牧羊犬看它的三维模型。
  */
 export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
   const bookmarkBase = await placeholderAssets(BOOKMARK_CHARACTER);
@@ -75,6 +76,13 @@ export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
       character: CHAMELEON_CHARACTER,
       backends: ['pixel'],
       assets: { ...(await placeholderAssets(CHAMELEON_CHARACTER)), pixel: chameleonPixelPack() },
+    },
+    {
+      id: 'sheepdog',
+      label: '牧羊犬',
+      character: SHEEPDOG_CHARACTER,
+      backends: ['toon3d'],
+      assets: { ...(await placeholderAssets(SHEEPDOG_CHARACTER)), glb: await loadSheepdogModel() },
     },
   ];
 }

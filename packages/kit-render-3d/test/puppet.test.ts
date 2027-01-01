@@ -135,6 +135,71 @@ describe('ToonGltfPuppet 行为', () => {
     q.dispose();
   });
 
+  /** 换了 extras 的占位角色；sit 是它坐着的片段 */
+  const built = (over: Record<string, unknown>, sit: Record<string, unknown> = {}): ToonGltfPuppet => {
+    const p = make({ model: loadToonModel(buildToonFixture({ extras: (e) => ({ ...e, clips: { ...(e['clips'] as object), sit: { animation: 'pose', ...sit } }, ...over }) })) });
+    p.mount(TEST_VIEWPORT);
+    return p;
+  };
+  const at = (p: ToonGltfPuppet, node: string): { x: number; y: number } => p.nodeScreenPosition(node) ?? { x: Number.NaN, y: Number.NaN };
+  const apart = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('过场：进出一个姿态先演完过场再接上，只对列出的姿态；没列出的直接换', () => {
+    const plain = built({});
+    const passing = built({}, { enter: { animation: 'jump', after: ['idle'] }, leave: { animation: 'jump', before: ['idle'] } });
+    /** 两只做同样的事，身子最多差了多远（过场借的是跳起来的那一段） */
+    const gap = (frames: number, pose: string): number => {
+      let most = 0;
+      for (let i = 0; i < frames; i++) {
+        for (const p of [plain, passing]) run(p, 1, { turnTarget: 1 }, pose);
+        most = Math.max(most, apart(at(plain, 'hips'), at(passing, 'hips')));
+      }
+      return most;
+    };
+    expect(gap(90, 'idle')).toBeLessThan(0.1);
+    expect(gap(60, 'sit')).toBeGreaterThan(1);
+    expect(gap(60, 'sit')).toBeLessThan(0.1);
+    expect(gap(60, 'idle')).toBeGreaterThan(1);
+    run(plain, 240, { turnTarget: 1 }, 'walk');
+    run(passing, 240, { turnTarget: 1 }, 'walk');
+    expect(gap(60, 'sit')).toBeLessThan(0.1);
+    plain.dispose();
+    passing.dispose();
+  });
+
+  it('表情转动部位：歪头只动头，摇尾巴来回摆，都叠在姿态上；表情收了就回到原处', () => {
+    const p = built({ expressions: { curious: { bones: { head: [0, 0, 20] } }, joy: { sway: { hz: 2, bones: { tail0: [0, 35, 0] } } } } });
+    run(p, 120, { turnTarget: 0 });
+    /** 眼睛在头的哪一侧：呼吸带着整个头上下，不算 */
+    const aside = (): number => at(p, 'eyes').x - at(p, 'head').x;
+    const straight = aside();
+    const head = at(p, 'head').x;
+    run(p, 60, { turnTarget: 0, expression: 'curious' });
+    expect(Math.abs(aside() - straight)).toBeGreaterThan(0.5);
+    expect(Math.abs(at(p, 'head').x - head)).toBeLessThan(0.1);
+    const xs: number[] = [];
+    run(p, 60, { turnTarget: 0, expression: 'joy' });
+    for (let i = 0; i < 60; i++) {
+      run(p, 1, { turnTarget: 0, expression: 'joy' });
+      xs.push(at(p, 'tail2').x - 400);
+    }
+    expect(Math.max(...xs)).toBeGreaterThan(3);
+    expect(Math.min(...xs)).toBeLessThan(-3);
+    run(p, 90, { turnTarget: 0 });
+    expect(Math.abs(aside() - straight)).toBeLessThan(0.3);
+    p.dispose();
+  });
+
+  it('镜头抬高时脚仍在地面线上，朝前的部位画低一些', () => {
+    const flat = built({ view: { distance: 2, above: 0 } });
+    const raised = built({ view: { distance: 2, above: 0.3 } });
+    for (const p of [flat, raised]) run(p, 60, { turnTarget: 0 });
+    expect(at(raised, 'Armature').y).toBeCloseTo(600, 0);
+    expect(at(raised, 'eyes').y).toBeGreaterThan(at(flat, 'eyes').y + 1);
+    flat.dispose();
+    raised.dispose();
+  });
+
   it('冲量压扁后回弹，倾斜只影响绘制盒不影响碰撞盒', () => {
     const p = make();
     p.mount(TEST_VIEWPORT);

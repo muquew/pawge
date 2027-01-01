@@ -88,6 +88,26 @@ test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只�
   expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge.iife.js', '/static.css']);
 });
 
+test('单标签 IIFE：叫来牧羊犬时，它的模型才从脚本旁边取来；超严苛 CSP 与 Trusted Types 下也一样', async ({ page }) => {
+  const models: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/pawge-sheepdog.js')) models.push(new URL(r.url()).pathname);
+  });
+  const { errors } = await open(page, '/iife.html');
+  await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });
+  expect(models).toEqual([]);
+  // 站长那边就是把 data-pets 写成 sheepdog；这里换掉那个标签的属性，整页重来一遍
+  await page.route('**/iife.html', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replaceAll('data-pets="bookmark,chameleon"', 'data-pets="sheepdog"') });
+  });
+  await page.reload();
+  await expect.poll(() => probe(page), { timeout: 20_000 }).toEqual({ hosts: 1, slots: ['sheepdog:true'], mounted: true });
+  expect(models).toEqual(['/pawge-sheepdog.js']);
+  expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说话、事件订阅）', async ({ page }) => {
   const { errors } = await open(page, '/esm.html');
   await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });

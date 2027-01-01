@@ -12,6 +12,8 @@ export const PERMISSIONS = /** @type {const} */ (['storage', 'scripting', 'activ
 export const FORBIDDEN_PERMISSIONS = /** @type {const} */ (['tabs', 'history', 'cookies', 'webRequest', 'webRequestBlocking', 'clipboardRead', '<all_urls>']);
 export const GECKO_ID = 'pawge-companion@pawge';
 export const RUNTIME_FILE = 'runtime/runtime.js';
+/** 牧羊犬的三维模型：页面上真有牧羊犬时，运行时才取它 */
+export const SHEEPDOG_FILE = 'runtime/sheepdog.js';
 export const BACKGROUND_FILE = 'background/main.js';
 export const POPUP_FILE = 'popup/popup.html';
 export const ICON_SIZES = /** @type {const} */ ([16, 32, 48, 128]);
@@ -23,7 +25,7 @@ export const ICON_SIZES = /** @type {const} */ ([16, 32, 48, 128]);
 export function manifestFor(target, opts) {
   const icons = Object.fromEntries(ICON_SIZES.map((s) => [String(s), `icons/icon-${s}.png`]));
   /** @type {Record<string, unknown>} */
-  const war = { resources: [RUNTIME_FILE], matches: ['<all_urls>'] };
+  const war = { resources: [RUNTIME_FILE, SHEEPDOG_FILE], matches: ['<all_urls>'] };
   // 动态地址让网页无法用固定地址探测扩展；Firefox 每次安装本就随机 UUID，Safari 不支持该字段
   if (target === 'chromium') war['use_dynamic_url'] = true;
   /** @type {Record<string, unknown>} */

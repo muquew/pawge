@@ -28,7 +28,11 @@ const zh = lang === 'zh';
   <div class="container deck">
     <header class="wall-head">
       <h1 class="h1">{zh ? '求领养' : <><span class="phrase">Up for</span> <span class="phrase">adoption</span></>}</h1>
-      <p class="lead needs-js">{zh ? <><span class="phrase">点一下告示上标黄的字，</span><span class="phrase">宠物就会在窗口里</span><span class="phrase">演给你看。</span></> : 'Press the highlighted words to see a trick in the little window.'}</p>
+      <div class="leads">
+        <p class="lead needs-js">{zh ? <><span class="phrase">点一下告示上标黄的字，</span><span class="phrase">宠物就会在窗口里</span><span class="phrase">演给你看。</span></> : 'Press the highlighted words to see a trick in the little window.'}</p>
+        {/* 没有把戏的宠物，告示上没有标黄的字：翻到它时换成这一句（pages/pets.css.ts） */}
+        <p class="lead quiet needs-js">{zh ? <><span class="phrase">这只不会把戏，</span><span class="phrase">就在窗口上</span><span class="phrase">陪你待着。</span></> : 'This one does no tricks. It just keeps you company up there.'}</p>
+      </div>
       <p class="go"><a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a><a class="text-link" href="#care">{zh ? '已经装好了？看看怎么养' : 'Got a pet? See Pet care'}</a></p>
     </header>
     <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>

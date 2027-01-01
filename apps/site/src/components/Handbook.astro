@@ -22,7 +22,7 @@ const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
       poke: [['连戳四五下', '差不多半秒戳一下，戳多了它会嫌你烦。']],
       grab: [['按住拖走', '你一松手，它就会掉到下面能站的地方。']],
       throw: [['用力甩出去', '每只的反应都不一样，可以都甩甩看。']],
-      double: [['双击', '它会演一招自己最拿手的。'], ['连点两下', '它会演一招自己最拿手的。']],
+      double: [['双击', '它会演一招自己最拿手的。没有把戏的，就开心地蹦一下。'], ['连点两下', '它会演一招自己最拿手的。没有把戏的，就开心地蹦一下。']],
     }
   : {
       tap: [['Click it', 'It turns to look at you.'], ['Tap it', 'It turns to look at you.']],
@@ -30,7 +30,7 @@ const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
       poke: [['Poke it four or five times', 'Poke it every half second and it soon gets annoyed.']],
       grab: [['Drag it away', 'Let go, and it falls until it lands on something.']],
       throw: [['Fling it', 'Every pet reacts in its own way.']],
-      double: [['Double-click it', 'It does its best trick.'], ['Double-tap it', 'It does its best trick.']],
+      double: [['Double-click it', 'It does its best trick. A pet without tricks hops for joy.'], ['Double-tap it', 'It does its best trick. A pet without tricks hops for joy.']],
     };
 /** [出了什么事, 怎么办] */
 const help: ReadonlyArray<readonly [what: string, how: string]> = zh

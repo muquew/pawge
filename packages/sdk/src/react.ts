@@ -13,7 +13,7 @@ import { acquirePawge, applyLiveOptions, liveOptionsKey } from './shared.js';
  */
 export interface UsePawgeProps {
   readonly options?: PawgeOptions | undefined;
-  /** 官方宠物名（`bookmark`、`chameleon`）；options.pets 非空时忽略 */
+  /** 官方宠物名（`bookmark`、`chameleon`、`sheepdog`）；options.pets 非空时忽略 */
   readonly pets?: ReadonlyArray<string> | string | undefined;
 }
 

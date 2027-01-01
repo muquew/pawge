@@ -11,7 +11,7 @@ export interface BehaviourConformanceOptions {
   readonly peer?: () => PetModule;
   /** 宠物自己的、边走边摆的姿势（见 BehaviourRules） */
   readonly movingPoses?: ReadonlyArray<string>;
-  /** 爱往卡片后面躲（MotionLocomotionOptions.peekOver）：等它躲起来探头的那几条，等不到就算没过 */
+  /** 爱往卡片后面躲（MotionLocomotionOptions.peekOver）：等它躲起来探头的那几条，等不到就算没过。false：从来不躲（关了 peekOccluder 意图），只查它真的不躲 */
   readonly hides?: boolean;
   /** 随机种子：想多查几种巧合时换几个数各跑一遍 */
   readonly seed?: number;
@@ -302,7 +302,16 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
       }, { page: askew(false) });
     });
 
-    it.for(['正往卡片后面跳', '躲在卡片后面偷看'].flatMap((s) => Object.keys(EVENTS).map((e) => [s, e] as const)))('%s，%s', async ([state, event], { skip }) => {
+    if (opts.hides === false) {
+      it('从不躲到卡片后面去', async () => {
+        await on(async (st) => {
+          expect(await hides(st, false)).toBe(false);
+          sound(st);
+        });
+      });
+    }
+
+    it.for((opts.hides === false ? [] : ['正往卡片后面跳', '躲在卡片后面偷看']).flatMap((s) => Object.keys(EVENTS).map((e) => [s, e] as const)))('%s，%s', async ([state, event], { skip }) => {
       await on(async (st) => {
         const leaping = state === '正往卡片后面跳';
         if (!(await hides(st, leaping))) {
@@ -549,7 +558,7 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
         }, { page: app });
       });
 
-      it.each(['站长发来提示', '说完又叫它过来', '又点了一个把戏'])('滚到画面外去了，%s：醒过来，回到画面里', async (event) => {
+      it.each(['站长发来提示', '说完又叫它过来', ...(skills.length > 0 ? ['又点了一个把戏'] : [])])('滚到画面外去了，%s：醒过来，回到画面里', async (event) => {
         await on(async (st) => {
           await asleep(st);
           await st.scrollTo(st.page.scrollY + 1300, 0.5);

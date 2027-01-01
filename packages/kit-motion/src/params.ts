@@ -35,6 +35,13 @@ export interface MotionParams {
    * 官方宠物关掉，只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）从屏幕侧边走出去、再从顶上落到目标台面。
    */
   readonly climbViewportWalls: boolean;
+  /** 爬不爬卡片的侧边；不会爬的宠物（狗）设成 false：够不着的地方从屏幕侧边走出去、再从顶上落下来 */
+  readonly climbCards: boolean;
+  /** 走、跑一个步态周期迈出多远（占身高）：按动画里脚掌贴地时挪的距离填，脚才不打滑 */
+  readonly strideRatio: number;
+  readonly runStrideRatio: number;
+  /** 起步、停步的快慢，px/s²：慢慢提起速度，到站前慢慢收住。0 = 一步就到全速、一步就站住 */
+  readonly accelPx: number;
   /**
    * 页面一下跳了老远（滚轮、翻页键、页内链接）、把它站的台面连同它一起带出画面时：留在原来的屏幕位置上往下掉（true），
    * 还是跟着台面出画、由离屏回归把它落回来（false）
@@ -64,6 +71,10 @@ export const MOTION_PARAMS: MotionParams = {
   peerSpacingPx: 72,
   offscreenReturnSec: 0.8,
   climbViewportWalls: true,
+  climbCards: true,
+  strideRatio: 0.6,
+  runStrideRatio: 0.6,
+  accelPx: 0,
   runDistancePx: 400,
   dropOnJumpScroll: true,
   scrollSettleSec: 0.25,

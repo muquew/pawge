@@ -365,7 +365,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 实现说明（P5.2）：
 - `apps/extension` 是第二个组装根：在官方默认底座上替换存储后端（`ExtensionStorageBackend`，`storage.local`，同一上下文内比较写入经队列串行）、漫游后端（`ExtensionRuntimePresenceAdapter`）与舞台身份（`StageEnv.origin = 'extension'`），其余与站长 SDK 相同；默认启用书签精灵，Popup 可加选变色龙。
 - 后台 `PresenceCoordinator` 为纯逻辑：标签激活（所在窗口有焦点时）立即移交、窗口焦点与“叫它过来”受 3s 间隔约束、移交进行中只记最新目标；主权页关闭即交给焦点窗口的活跃标签页，整页跳转（端口断开）留 1.5s 宽限等同一标签页回来；后台被回收后各页带认领标记重新报到。移交方向：不同窗口比较窗口中心，同一窗口比较标签顺序。
-- 引导脚本约 8KB：站点规则、meta、握手与端口；取得主权才 `import(runtime.getURL('runtime/runtime.js'))`（运行时打成单个 ES 模块：动态地址下相对导入不可靠），失去主权 60s 后卸载。`pagehide` 断开端口、`pageshow` 重连，保住往返缓存资格。
+- 引导脚本约 8KB：站点规则、meta、握手与端口；取得主权才 `import(runtime.getURL('runtime/runtime.js'))`（运行时打成单个 ES 模块：动态地址下相对导入不可靠；牧羊犬的模型另成 `runtime/sheepdog.js`，页面上真有牧羊犬时同样按扩展地址取），失去主权 60s 后卸载。`pagehide` 断开端口、`pageshow` 重连，保住往返缓存资格。
 - 同页共存补了一条让位协议：扩展舞台带 `data-pawge-origin="extension"`，站长舞台挂载时遇到它先发 `pawge:handshake` 的 `evict`，扩展在同一次事件分发里撤下舞台（`stage` 包改动，站长 SDK 无需配置）。1.0 的站长舞台握手答复 `guestPets: false`，扩展在已有站长宠物的页面静默让位。
 - 权限：`storage`、`scripting`、`activeTab`，`<all_urls>` 只在 `optional_host_permissions`；清单不声明 `content_scripts`，按已授予的主机权限动态注册引导脚本，授予后补注入已打开的标签页。Lint 规则 `pawge/no-tab-url-title` 静态禁止扩展代码读取 `url` / `pendingUrl` / `title` / `favIconUrl` 或按它们查询标签页（夹具覆盖正反例）。
 - 三目标：`dist/chromium`（Service Worker，`use_dynamic_url`）、`dist/firefox`（事件页、gecko 标识，`web-ext lint` 冒烟，唯一允许的警告是按扩展地址动态加载运行时）、`dist/safari`（`pnpm --filter @pawge/extension safari:wrap` 在 macOS 上用 Xcode 转换器生成包装工程，其他系统打印命令）。

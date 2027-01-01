@@ -35,6 +35,10 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(path?.map((s) => s.kind)).toEqual(['walk', 'climb', 'walk']);
     const climb = path?.[1];
     expect(climb?.kind === 'climb' && climb.side).toBe(-1);
+    // 不会爬的宠物（climbCards: false）：一段也不爬，改从屏幕侧边走出去、再从上面落到卡片上
+    const off = planPath({ ...base, params: { ...MOTION_PARAMS, climbCards: false, climbViewportWalls: false }, snapshot: snap, startPlatformId: entityId('ground'), startX: 100, goalPlatformId: entityId('box'), goalX: 750, viaOffscreen: true });
+    expect(off).not.toBeNull();
+    expect(off?.map((s) => s.kind)).not.toContain('climb');
   });
 
   it('卡片侧边外头隔着一道窄缝就是旁边卡片里的字：走另一侧爬上去；两侧都贴着字，闲逛的不去，点了名的照样去', () => {

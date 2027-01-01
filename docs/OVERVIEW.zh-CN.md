@@ -89,7 +89,7 @@ pnpm studio
 | 包 | 说明 |
 | --- | --- |
 | [`@pawge/sdk`](../packages/sdk) | **从这里开始。** `createPawge`、单标签 IIFE，以及 React、Vue、Svelte、Web Component 封装 |
-| [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) | 两只官方宠物 |
+| [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) · [`@pawge/pet-sheepdog`](../pets/sheepdog) | 三只官方宠物 |
 | [`@pawge/create-pet`](../tools/create-pawge-pet) | 新宠物脚手架 |
 | [`@pawge/studio`](../apps/studio) | Pet Studio，用 `pawge studio` 启动 |
 | [`@pawge/testkit`](../packages/testkit) | 各插拔点的一致性测试套件与测试替身 |

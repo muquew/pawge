@@ -5,6 +5,8 @@ import { createMotionLocomotion, MOTION_PARAMS, type MotionLocomotion } from '..
 import { peer, runUntil, viewportFor } from './helpers.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+/** 起步与收步时相邻两帧的速度差：提起步来的第一下（EASE_MIN_PX）也算在内 */
+const EASE_STEP = 17;
 const box = platform('box', { x: 600, y: 500, width: 300, height: 300 });
 const id = (s: string): EntityId => entityId(s);
 
@@ -424,6 +426,48 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     const end = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 });
     expect(end.state.anchorPlatformId).toBe(id('ground'));
     expect(end.state.inTransit).toBe(false);
+  });
+});
+
+describe('MotionLocomotion：起步、停步与步幅', () => {
+  const snap = createSnapshot({ platforms: [ground] });
+  const vp = viewportFor(snap);
+  /** 走到右边 400px 外，记下每一帧的速度与步态 */
+  const walk = (params: Partial<typeof MOTION_PARAMS>): { v: number[]; x: number[]; gait: number } => {
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params });
+    l.spawn(snap, [], vp);
+    const from = settle(l, snap, vp).x;
+    const to = from < 640 ? from + 400 : from - 400;
+    expect(l.moveToPoint(to)).toBe(true);
+    const x = [from];
+    let gait = 0;
+    let phase = l.getState().gaitPhase;
+    for (let i = 0; i < 1200 && Math.abs((x.at(-1) ?? 0) - to) > 1; i++) {
+      const s = l.step(1 / 60, snap, [], vp);
+      gait += (s.gaitPhase - phase + 1) % 1;
+      phase = s.gaitPhase;
+      x.push(s.x);
+    }
+    return { x, v: x.slice(1).map((a, i) => Math.abs(a - (x[i] ?? 0)) * 60), gait };
+  };
+
+  it('accelPx：慢慢提速、到站前慢慢收住，中间是全速；不给就一步到全速', () => {
+    const eased = walk({ accelPx: 150 }).v;
+    const top = Math.max(...eased);
+    expect(top).toBeCloseTo(MOTION_PARAMS.walkSpeedPx, 0);
+    // 起步、收步都至少花掉 0.2 秒
+    const moving = eased.filter((v) => v > 0);
+    expect(moving.findIndex((v) => v > top * 0.95)).toBeGreaterThan(12);
+    expect([...moving].reverse().findIndex((v) => v > top * 0.95)).toBeGreaterThan(12);
+    for (let i = 1; i < moving.length - 1; i++) expect(Math.abs((moving[i] ?? 0) - (moving[i - 1] ?? 0))).toBeLessThan(EASE_STEP);
+    const abrupt = walk({}).v.filter((v) => v > 0);
+    expect(abrupt.findIndex((v) => v > top * 0.95)).toBeLessThan(3);
+  });
+
+  it('strideRatio：步幅大一倍，同样的路步子少一半', () => {
+    const short = walk({ strideRatio: 0.5 }).gait;
+    const long = walk({ strideRatio: 1 }).gait;
+    expect(short / long).toBeCloseTo(2, 1);
   });
 });
 

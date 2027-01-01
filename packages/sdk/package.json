@@ -79,6 +79,7 @@
     "@pawge/perception": "workspace:*",
     "@pawge/pet-bookmark": "workspace:*",
     "@pawge/pet-chameleon": "workspace:*",
+    "@pawge/pet-sheepdog": "workspace:*",
     "@pawge/stage": "workspace:*",
     "@pawge/storage": "workspace:*",
     "@pawge/vocab": "workspace:*"

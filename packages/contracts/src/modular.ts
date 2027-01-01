@@ -488,6 +488,11 @@ export interface ModularPetConfig {
    * 例如书签精灵从卡片里钻出来要 3 秒，大脑只当它伸个 1.6 秒的懒腰
    */
   readonly poseSec?: Readonly<Record<string, number>> | undefined;
+  /**
+   * 从这个姿势站起来要多久（秒，可选）：坐着、趴着时要去别处，先站起来（姿势换回 'idle'），这么久以后才迈步。
+   * 缺省时直接就走。四条腿的宠物坐下、起来都要挪脚，边起边走就成了贴着地滑
+   */
+  readonly riseSec?: Readonly<Record<string, number>> | undefined;
   /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕（可选；缺省时直接站着晕） */
   readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
   /** 访客碰它时身子发出的声音（可选）：点一下、摸一下。缺省时点着不响，摸着打呼噜 */

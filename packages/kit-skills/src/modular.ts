@@ -187,6 +187,8 @@ export class ModularPet implements PetModule {
   #later: BrainDecision | null = null;
   /** 刚睁眼的那一小会儿（秒）：身子还在床上，不管接下来要做什么，都不立刻动身 */
   #rising = 0;
+  /** 上一帧身子真摆着的姿势：换下它时要先站起来的（riseSec），站好了才迈步 */
+  #seat: string | null = null;
   /** 睡着时有人叫它去哪儿：睁眼愣一下的工夫先记着 */
   #called: { readonly cmd: PetDirectorCommand; left: number } | null = null;
   /** 这一觉睡了多久（surfaceTint 用） */
@@ -423,6 +425,7 @@ export class ModularPet implements PetModule {
     // 4. 运动：先说清楚这会儿身子能不能自己挪（睡着的只跟着床走，演着的不被搬走）
     // 访客挑着地方，网页滚开把它带出了画：让它照常回来，进了画面再站定
     const waits = choosing && this.#inView(viewport.visible);
+    if (this.#seat !== null && this.#pose?.pose !== this.#seat) this.#rising = Math.max(this.#rising, this.#config.riseSec?.[this.#seat] ?? 0);
     this.#loco.setComposure?.(this.#abed() ? 'asleep' : this.#pose?.hold === true || this.#rising > 0 || this.#reeling() ? 'rooted' : this.#performing() || waits || this.#unfinished() ? 'busy' : 'free');
     this.#rising = Math.max(0, this.#rising - dt);
     // 落地的下一帧大脑才知道落了地、摆出晕的脸；那张脸一收，就迈得开步了
@@ -488,6 +491,7 @@ export class ModularPet implements PetModule {
     const held = quiet && (skillPose !== null || (this.#runner.active !== null && !this.#runner.active.waiting)) ? undefined : forced;
     const wanted = this.#wantedPose(ls, held, quiet && skillPose?.pose === 'cheer' ? CALM_CHEER : (skillPose?.pose ?? null));
     const pose = resolvePose(wanted, this.#config.character, caps);
+    this.#seat = this.#pose !== null && wanted === this.#pose.pose && ls.stance === 'grounded' ? wanted : null;
     if (this.#pose?.once !== undefined) {
       if (wanted === this.#pose.pose) this.#pose.once = 'begun';
       else if (this.#pose.once === 'begun') this.#pose = null;
@@ -1051,6 +1055,8 @@ export class ModularPet implements PetModule {
     this.#intent = decision.type;
     const held = this.#pose;
     this.#wakeBody();
+    // 要先站起来的：这会儿就起身，站好了再迈步
+    if (going === true && held !== null && this.#config.riseSec?.[held.pose] !== undefined) this.#pose = null;
     // 去得了的，坐着的样子留到脚真的动起来再收
     this.#leaving = going === true;
     switch (decision.type) {

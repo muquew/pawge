@@ -9,20 +9,27 @@ import type {
   PuppetFrameInput,
   Rect2D,
 } from '@pawge/contracts';
-import { blendPose, copyPose, createPose, resetPose, sampleAnimation, type PoseBuffer } from './animation.js';
+import { blendPose, copyPose, createPose, layerAnimation, resetPose, sampleAnimation, type PoseBuffer } from './animation.js';
 import { ClipClock, type ClipTiming } from './clip-clock.js';
 import { createToonProgram, drawOccluders, QuadProgram, VERTEX_FLOATS, type ToonProgram } from './gl.js';
 import { axisAngle, fromTRS, mat4, mul, type Mat4 } from './math.js';
 import { loadToonModel, type ToonModel } from './model.js';
 import { ExpressionBlender } from './shared/expression.js';
 import { GazeAndTurnSolver } from './shared/gaze.js';
-import { PaletteRemapper } from './shared/palette.js';
+import { PaletteRemapper, parseColor, type Rgb } from './shared/palette.js';
 
 /** 低 FOV 相机（蓝图 8.2）：28° 视场，半角正切 */
 export const CAMERA_FOV_DEG = 28;
 const TAN_HALF_FOV = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
 /** 姿态切换的交叉淡化时长（秒） */
 export const POSE_MIX_SEC = 0.12;
+/** 沿剪影描边时，把整个身子往这么多个方向各挪一次 */
+const SILHOUETTE_DIRS: ReadonlyArray<readonly [number, number]> = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2), Math.sin((i / 12) * Math.PI * 2)] as const);
+/** 来回摆的一串节点，每往后一个慢多少（弧度） */
+const SWAY_LAG = 0.55;
+/** 头慢慢跟上视线的弹簧（Hz）与视线放开、收回的时间常数（秒） */
+const HEAD_HZ = 0.85;
+const LOOK_TAU = 0.16;
 /** 默认在 Gait 驱动下播放的姿态 */
 const GAIT_POSES = new Set<string>(['walk', 'run', 'climb']);
 /** 冲量弹簧：与 2D 后端同一手感 */
@@ -54,6 +61,16 @@ interface PrimState {
   readonly ms: Float32Array;
   visible: boolean;
   material: number;
+}
+
+/** 正在演的一段：姿态自己的片段，或进出它的过场 */
+interface Segment {
+  readonly animation: string;
+  readonly timing: ClipTiming;
+  readonly mixSec: number;
+  readonly look: number;
+  /** 过场：演完自动接下一段 */
+  readonly passing: boolean;
 }
 
 interface LiveChain {
@@ -97,7 +114,7 @@ function wrapAngle(a: number): number {
 export class ToonGltfPuppet implements PuppetAdapter {
   readonly capabilities: PuppetCapabilities;
   readonly model: ToonModel;
-  /** 内联贴图解码完成（没有贴图时立即完成）；之前用材质底色绘制 */
+  /** 内联贴图解码完成（没有贴图时立即完成）；之前先不画，免得闪一下没上色的白身子 */
   readonly ready: Promise<void>;
 
   readonly #character: CharacterSpec;
@@ -110,6 +127,14 @@ export class ToonGltfPuppet implements PuppetAdapter {
   readonly #blender: ExpressionBlender;
   readonly #palette: PaletteRemapper;
   readonly #from: PoseBuffer;
+  /** 正在退场的片段：淡出时它继续走，不冻在最后一帧 */
+  #leaving: { readonly segment: Segment; t: number } | null = null;
+  #segment: Segment | null = null;
+  readonly #outlineColor: Rgb | null;
+  #queue: Segment[] = [];
+  #faceSec = 0;
+  #look = 1;
+  readonly #head = { x: 0, y: 0, vx: 0, vy: 0 };
   readonly #cur: PoseBuffer;
   readonly #out: PoseBuffer;
   readonly #globals: Mat4[];
@@ -121,6 +146,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
   readonly #ancestors: Int32Array[];
   readonly #restHeads: Float32Array;
   readonly #bitmaps: Array<ImageBitmap | null>;
+  #decoded: boolean;
   readonly #tmpM = mat4();
   readonly #tmpQ = new Float32Array(4);
   #viewport: PetWorld['viewport'] | null = null;
@@ -147,6 +173,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
   #sy = 1;
   #tiltCos = 1;
   #tiltSin = 0;
+  #above = 0;
   #near = 0;
   #range = 1;
 
@@ -182,12 +209,13 @@ export class ToonGltfPuppet implements PuppetAdapter {
       turn: 'continuous',
       paletteOverride: model.materials.some((m) => m.token !== null),
     };
-    this.#gazeSolver = new GazeAndTurnSolver({ random: opts.random });
+    this.#gazeSolver = new GazeAndTurnSolver({ random: opts.random, turnSoftHz: ex.turnSoftHz });
     this.#blender = new ExpressionBlender({ random: opts.random });
     this.#palette = new PaletteRemapper(opts.character.palette);
     this.#from = createPose(model);
     this.#cur = createPose(model);
     this.#out = createPose(model);
+    this.#outlineColor = model.extras.outlineColor === undefined ? null : parseColor(model.extras.outlineColor);
     this.#globals = Array.from({ length: model.nodeCount }, () => mat4());
     this.#jointMats = model.skins.map((s) => s.joints.map(() => mat4()));
     this.#meshOfNode = new Array<number>(model.nodeCount).fill(-1);
@@ -229,6 +257,11 @@ export class ToonGltfPuppet implements PuppetAdapter {
         else this.#bitmaps[i] = bmp;
       }),
     ).then(() => undefined);
+    const decoded = (): void => {
+      this.#decoded = true;
+    };
+    this.#decoded = model.images.length === 0;
+    this.ready.then(decoded, decoded);
   }
 
   // —— PuppetAdapter ——
@@ -260,18 +293,23 @@ export class ToonGltfPuppet implements PuppetAdapter {
     const model = this.model;
     const pose = this.#resolvePose(input.pose);
     if (pose !== this.#pose) {
-      copyPose(this.#out, this.#from);
-      this.#mixU = this.#pose === '' ? 1 : 0;
+      const [first, ...rest] = this.#segments(this.#pose, pose);
       this.#pose = pose;
-      this.#clock.start(this.#timings.get(pose) ?? { duration: 0, loop: true, drive: 'time', speed: 1, markers: [] }, input.gaitPhase);
+      this.#queue = rest;
+      if (first) this.#begin(first, input.gaitPhase);
+    } else if (this.#segment?.passing === true && this.#clock.time >= this.#segment.timing.duration) {
+      const next = this.#queue.shift();
+      if (next) this.#begin(next, input.gaitPhase);
     }
+    const segment = this.#segment;
     const t = this.#clock.advance(dt, input.gaitPhase, (m) => {
       this.#emit(m);
     });
     resetPose(model, this.#cur);
-    const anim = model.animations.get(model.extras.clips[pose]?.animation ?? '');
+    const anim = model.animations.get(segment?.animation ?? '');
     if (anim) sampleAnimation(anim, t, this.#cur, this.#meshOfNode);
-    this.#mixU = Math.min(1, this.#mixU + dt / POSE_MIX_SEC);
+    this.#mixU = Math.min(1, this.#mixU + dt / (segment?.mixSec ?? POSE_MIX_SEC));
+    if (this.#mixU < 1) this.#stepLeaving(dt, input.gaitPhase);
     if (this.#mixU < 1) blendPose(this.#from, this.#cur, this.#mixU * this.#mixU * (3 - 2 * this.#mixU), this.#out);
     else copyPose(this.#cur, this.#out);
 
@@ -289,15 +327,19 @@ export class ToonGltfPuppet implements PuppetAdapter {
 
     // 本帧投影参数
     this.#setupProjection(input, gaze.turn);
+    this.#layerFaces(dt, expr.weights);
     this.#computeGlobals();
-    this.#applyGaze(gaze.eyeX, gaze.eyeY);
+    this.#look += ((segment?.look ?? 1) - this.#look) * (1 - Math.exp(-dt / LOOK_TAU));
+    this.#applyBones(expr.weights);
+    this.#followHead(dt, input.gazeTarget ? gaze.eyeX * this.#look : 0, input.gazeTarget ? gaze.eyeY * this.#look : 0);
+    this.#applyGaze(gaze.eyeX * this.#look, gaze.eyeY * this.#look);
     this.#stepChains(dt, input);
     this.#applyFace(expr.weights, expr.dominant, expr.eyeOpen);
     this.#skinAndProject();
   }
 
   renderWebGL2(gl: WebGL2RenderingContext, surfaceRect: Rect2D, activeOccluders: ReadonlyArray<{ readonly rect: Rect2D; readonly borderRadius: number }>, viewport: PetWorld['viewport']): void {
-    if (this.#disposed || gl.isContextLost() || surfaceRect.width <= 0 || surfaceRect.height <= 0) return;
+    if (this.#disposed || !this.#decoded || gl.isContextLost() || surfaceRect.width <= 0 || surfaceRect.height <= 0) return;
     const gpu = this.#ensureGpu(gl);
     drawOccluders(gl, gpu.occluder, surfaceRect, activeOccluders);
     gl.enable(gl.DEPTH_TEST);
@@ -309,7 +351,8 @@ export class ToonGltfPuppet implements PuppetAdapter {
     gl.useProgram(toon.program);
     gl.uniform4f(toon.u.u_rect, surfaceRect.x, surfaceRect.y, surfaceRect.width, surfaceRect.height);
     gl.uniform3f(toon.u.u_light, LIGHT[0], LIGHT[1], LIGHT[2]);
-    gl.uniform1i(toon.u.u_bands, this.model.extras.bands ?? 3);
+    const bands = this.model.extras.bands ?? 3;
+    gl.uniform1i(toon.u.u_bands, bands === 'soft' ? 0 : bands);
     gl.uniform1i(toon.u.u_tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     const shade = this.#palette.rgb('shade');
@@ -340,6 +383,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
         gl.uniform4f(toon.u.u_color, c[0], c[1], c[2], c[3]);
         gl.uniform1f(toon.u.u_shadeMix, mat.token === 'base' || mat.token === 'accent' ? 0.5 : 0);
         gl.uniform1i(toon.u.u_flat, mat.unlit ? 1 : 0);
+        gl.uniform1f(toon.u.u_cutoff, mat.cutoff);
         gl.bindTexture(gl.TEXTURE_2D, (mat.texture !== null ? gpu.textures[mat.texture] : null) ?? gpu.white);
         gl.depthMask(!mat.blend);
         gl.bindVertexArray(g.vao);
@@ -350,8 +394,10 @@ export class ToonGltfPuppet implements PuppetAdapter {
 
     // 平滑法线背面描边（倒置外壳）
     const outline = (this.model.extras.outlineWidthPx ?? 1.5) * (viewport.scale || 1);
-    if (outline > 0) {
-      const oc = this.#palette.rgb('outline');
+    gl.uniform1f(toon.u.u_cutoff, 0);
+    if (outline > 0 && this.model.extras.outlineStyle === 'silhouette') this.#drawSilhouette(gl, gpu, outline);
+    else if (outline > 0) {
+      const oc = this.#outlineColor ?? this.#palette.rgb('outline');
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(toon.u.u_outline, outline);
@@ -371,6 +417,34 @@ export class ToonGltfPuppet implements PuppetAdapter {
     }
     gl.bindVertexArray(null);
     gl.disable(gl.CULL_FACE);
+  }
+
+  /** 沿整个剪影描一圈：把身子往四周各挪一点，涂成描边色，垫在最后面。双面、镂空的毛边也描得到 */
+  #drawSilhouette(gl: WebGL2RenderingContext, gpu: GpuState, width: number): void {
+    const { u } = gpu.toon;
+    const oc = this.#outlineColor ?? this.#palette.rgb('outline');
+    gl.disable(gl.CULL_FACE);
+    gl.uniform1f(u.u_outline, 0);
+    gl.uniform1f(u.u_depthBias, 2);
+    gl.uniform4f(u.u_color, oc[0] / 255, oc[1] / 255, oc[2] / 255, 1);
+    gl.uniform1f(u.u_shadeMix, 0);
+    gl.uniform1i(u.u_flat, 2);
+    gl.depthFunc(gl.LEQUAL);
+    for (const [dx, dy] of SILHOUETTE_DIRS) {
+      gl.uniform2f(u.u_shift, dx * width, dy * width);
+      this.#prims.forEach((p, i) => {
+        const g = gpu.prims[i];
+        const mat = this.model.materials[p.material];
+        if (!g || !p.visible || !mat || mat.blend) return;
+        gl.uniform1f(u.u_cutoff, mat.cutoff);
+        gl.bindTexture(gl.TEXTURE_2D, (mat.texture !== null ? gpu.textures[mat.texture] : null) ?? gpu.white);
+        gl.bindVertexArray(g.vao);
+        gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
+      });
+    }
+    gl.uniform2f(u.u_shift, 0, 0);
+    gl.uniform1f(u.u_cutoff, 0);
+    gl.depthFunc(gl.LESS);
   }
 
   /** 射线拾取：视线方向即屏幕法向，命中任一可见投影三角形即命中（与绘制使用同一组 CPU 顶点） */
@@ -477,7 +551,8 @@ export class ToonGltfPuppet implements PuppetAdapter {
     this.#oy = Math.round(input.y * dpr) / dpr;
     this.#k = (this.#character.heightPx * s) / ex.heightUnits;
     this.#cy = ex.heightUnits / 2;
-    this.#dist = this.#cy / TAN_HALF_FOV;
+    this.#dist = (this.#cy / TAN_HALF_FOV) * (ex.view?.distance ?? 1);
+    this.#above = ex.view?.above ?? 0;
     const yaw = turn * (Math.PI / 2) * (ex.turnYawScale ?? 1) + (ex.forwardYaw ?? 0);
     this.#yawCos = Math.cos(yaw);
     this.#yawSin = Math.sin(yaw);
@@ -502,7 +577,9 @@ export class ToonGltfPuppet implements PuppetAdapter {
     const f = (this.#dist / zc) * this.#k;
     // 视线与地面齐平：地面（y = 0）上的点无论前后都恰好投影在输入的地面线上，脚底不会因透视浮起或下沉
     let dx = X * f;
-    let dy = -py * f;
+    // 从略高处看（extras.view.above）：离地越高，前面的部位画得越低；贴地的不动
+    const lift = this.#above === 0 ? 0 : Z * this.#above * Math.max(0, Math.min(1, y / (0.3 * this.model.extras.heightUnits)));
+    let dy = (lift - py) * f;
     if (tilt) {
       const rx = dx * this.#tiltCos - dy * this.#tiltSin;
       const ry = dx * this.#tiltSin + dy * this.#tiltCos;
@@ -542,19 +619,109 @@ export class ToonGltfPuppet implements PuppetAdapter {
     }
   }
 
-  #applyGaze(eyeX: number, eyeY: number): void {
-    const gz = this.model.extras.gaze;
-    if (!gz) return;
-    const node = this.model.nodeByName.get(gz.node);
+  /** 从一个姿态换到另一个要演的几段：离开的过场、进入的过场、姿态自己 */
+  #segments(from: string, to: string): Segment[] {
+    const clips = this.model.extras.clips;
+    const list: Segment[] = [];
+    const passing = (animation: string): void => {
+      const duration = this.model.animations.get(animation)?.duration ?? 0;
+      list.push({ animation, timing: { duration, loop: false, drive: 'time', speed: 1, markers: [] }, mixSec: POSE_MIX_SEC, look: 0, passing: true });
+    };
+    if (from !== '') {
+      const leave = clips[from]?.leave;
+      if (leave?.before.includes(to)) passing(leave.animation);
+      const enter = clips[to]?.enter;
+      if (enter && (enter.after === undefined || enter.after.includes(from))) passing(enter.animation);
+    }
+    const c = clips[to];
+    list.push({ animation: c?.animation ?? '', timing: this.#timings.get(to) ?? { duration: 0, loop: true, drive: 'time', speed: 1, markers: [] }, mixSec: list.length > 0 ? POSE_MIX_SEC : (c?.mixSec ?? POSE_MIX_SEC), look: c?.look ?? 1, passing: false });
+    return list;
+  }
+
+  #begin(segment: Segment, gaitPhase: number): void {
+    this.#leaving = this.#mixU >= 1 && this.#segment ? { segment: this.#segment, t: this.#clock.time } : null;
+    copyPose(this.#out, this.#from);
+    this.#mixU = this.#segment === null ? 1 : 0;
+    this.#segment = segment;
+    this.#clock.start(segment.timing, gaitPhase);
+  }
+
+  /** 退场的片段再走一步，写进淡出的起点 */
+  #stepLeaving(dt: number, gaitPhase: number): void {
+    const l = this.#leaving;
+    const anim = l ? this.model.animations.get(l.segment.animation) : undefined;
+    if (!l || !anim) return;
+    const { timing } = l.segment;
+    const d = timing.duration;
+    if (timing.drive === 'gait') l.t = (gaitPhase - Math.floor(gaitPhase)) * d;
+    else {
+      const t = l.t + dt * timing.speed;
+      l.t = d <= 0 ? 0 : timing.loop ? t % d : Math.min(t, d);
+    }
+    resetPose(this.model, this.#from);
+    sampleAnimation(anim, l.t, this.#from, this.#meshOfNode);
+  }
+
+  /** 带动画的表情：盖在姿态上循环播放 */
+  #layerFaces(dt: number, weights: ReadonlyMap<string, number>): void {
+    const faces = this.model.extras.expressions;
+    if (!faces) return;
+    this.#faceSec += dt;
+    for (const [name, amount] of weights) {
+      const anim = this.model.animations.get(faces[name]?.animation ?? '');
+      if (anim && amount > 0) layerAnimation(anim, anim.duration > 0 ? this.#faceSec % anim.duration : 0, Math.min(1, amount), this.#out, this.#cur, this.#meshOfNode);
+    }
+  }
+
+  /** 用骨骼做的表情（耳朵、下巴、头）：按各表情当前的权重叠在动画上 */
+  #applyBones(weights: ReadonlyMap<string, number>): void {
+    const faces = this.model.extras.expressions;
+    if (!faces) return;
+    for (const [name, amount] of weights) {
+      const face = faces[name];
+      if (!face || amount <= 0) continue;
+      const rad = (amount * Math.PI) / 180;
+      for (const [bone, [pitch, yaw, roll]] of Object.entries(face.bones ?? {})) this.#turnNode(bone, pitch * rad * this.#look, yaw * rad * this.#look, roll * rad * this.#look);
+      let lag = 0;
+      for (const [bone, [pitch, yaw, roll]] of Object.entries(face.sway?.bones ?? {})) {
+        const k = rad * Math.sin(2 * Math.PI * (face.sway?.hz ?? 0) * this.#faceSec - lag);
+        this.#turnNode(bone, pitch * k, yaw * k, roll * k);
+        lag += SWAY_LAG;
+      }
+    }
+  }
+
+  /** 节点绕自己的位置转：先点头（+X），再转头（+Y），再歪头（+Z） */
+  #turnNode(name: string, pitch: number, yaw: number, roll: number): void {
+    const node = this.model.nodeByName.get(name);
     const g = node === undefined ? undefined : this.#globals[node];
     if (node === undefined || !g) return;
-    const yaw = eyeX * (gz.maxYawRad ?? 0.45);
-    const pitch = eyeY * (gz.maxPitchRad ?? 0.3);
     const px = g[12] ?? 0;
     const py = g[13] ?? 0;
     const pz = g[14] ?? 0;
     this.#rotateSubtree(node, px, py, pz, 1, 0, 0, pitch);
     this.#rotateSubtree(node, px, py, pz, 0, 1, 0, yaw);
+    this.#rotateSubtree(node, px, py, pz, 0, 0, 1, roll);
+  }
+
+  /** 头比眼睛慢半拍，柔和地跟上注视目标（extras.gaze.head） */
+  #followHead(dt: number, eyeX: number, eyeY: number): void {
+    const spec = this.model.extras.gaze?.head;
+    if (!spec) return;
+    const s = this.#head;
+    const w = 2 * Math.PI * HEAD_HZ;
+    const h = Math.min(dt, 1 / 30);
+    s.vx += (w * w * (eyeX - s.x) - 2 * w * s.vx) * h;
+    s.vy += (w * w * (eyeY - s.y) - 2 * w * s.vy) * h;
+    s.x += s.vx * h;
+    s.y += s.vy * h;
+    this.#turnNode(spec.node, s.y * spec.maxPitchRad, s.x * spec.maxYawRad, 0);
+  }
+
+  #applyGaze(eyeX: number, eyeY: number): void {
+    const gz = this.model.extras.gaze;
+    if (!gz) return;
+    this.#turnNode(gz.node, eyeY * (gz.maxPitchRad ?? 0.3), eyeX * (gz.maxYawRad ?? 0.45), 0);
   }
 
   #buildChains(): void {
@@ -697,7 +864,6 @@ export class ToonGltfPuppet implements PuppetAdapter {
     let px1 = -Infinity;
     let py1 = -Infinity;
     const scr = new Float32Array(3);
-    const blend = new Float32Array(12);
     const yc = this.#yawCos;
     const ys = this.#yawSin;
 
@@ -721,35 +887,47 @@ export class ToonGltfPuppet implements PuppetAdapter {
       }
       const nodeG = this.#globals[prim.node];
       const mats = prim.skin === null ? null : this.#jointMats[prim.skin];
+      const { joints, weights } = prim;
+      const skinned = mats && joints && weights;
       const vbo = st.vbo;
       for (let v = 0; v < n; v++) {
-        // 每顶点的混合矩阵（3×4），非蒙皮时为节点全局矩阵
-        if (mats && prim.joints && prim.weights) {
-          blend.fill(0);
-          for (let k = 0; k < 4; k++) {
-            const wk = prim.weights[v * 4 + k] ?? 0;
-            if (wk === 0) continue;
-            const jm = mats[prim.joints[v * 4 + k] ?? 0];
-            if (!jm) continue;
-            for (let c = 0; c < 4; c++) {
-              blend[c * 3] = (blend[c * 3] ?? 0) + (jm[c * 4] ?? 0) * wk;
-              blend[c * 3 + 1] = (blend[c * 3 + 1] ?? 0) + (jm[c * 4 + 1] ?? 0) * wk;
-              blend[c * 3 + 2] = (blend[c * 3 + 2] ?? 0) + (jm[c * 4 + 2] ?? 0) * wk;
-            }
-          }
-        } else {
-          for (let c = 0; c < 4; c++) {
-            blend[c * 3] = nodeG?.[c * 4] ?? 0;
-            blend[c * 3 + 1] = nodeG?.[c * 4 + 1] ?? 0;
-            blend[c * 3 + 2] = nodeG?.[c * 4 + 2] ?? 0;
-          }
+        // 每顶点的混合矩阵（3×4，逐列），非蒙皮时为节点全局矩阵。每帧要走上万遍，所以摊成局部变量，不经数组
+        let b0 = 0;
+        let b1 = 0;
+        let b2 = 0;
+        let b3 = 0;
+        let b4 = 0;
+        let b5 = 0;
+        let b6 = 0;
+        let b7 = 0;
+        let b8 = 0;
+        let b9 = 0;
+        let b10 = 0;
+        let b11 = 0;
+        for (let k = 0; k < (skinned ? 4 : 1); k++) {
+          const wk = skinned ? (weights[v * 4 + k] ?? 0) : 1;
+          if (wk === 0) continue;
+          const jm = skinned ? mats[joints[v * 4 + k] ?? 0] : nodeG;
+          if (!jm) continue;
+          b0 += (jm[0] ?? 0) * wk;
+          b1 += (jm[1] ?? 0) * wk;
+          b2 += (jm[2] ?? 0) * wk;
+          b3 += (jm[4] ?? 0) * wk;
+          b4 += (jm[5] ?? 0) * wk;
+          b5 += (jm[6] ?? 0) * wk;
+          b6 += (jm[8] ?? 0) * wk;
+          b7 += (jm[9] ?? 0) * wk;
+          b8 += (jm[10] ?? 0) * wk;
+          b9 += (jm[12] ?? 0) * wk;
+          b10 += (jm[13] ?? 0) * wk;
+          b11 += (jm[14] ?? 0) * wk;
         }
         const x = st.mp[v * 3] ?? 0;
         const y = st.mp[v * 3 + 1] ?? 0;
         const z = st.mp[v * 3 + 2] ?? 0;
-        const wx = (blend[0] ?? 0) * x + (blend[3] ?? 0) * y + (blend[6] ?? 0) * z + (blend[9] ?? 0);
-        const wy = (blend[1] ?? 0) * x + (blend[4] ?? 0) * y + (blend[7] ?? 0) * z + (blend[10] ?? 0);
-        const wz = (blend[2] ?? 0) * x + (blend[5] ?? 0) * y + (blend[8] ?? 0) * z + (blend[11] ?? 0);
+        const wx = b0 * x + b3 * y + b6 * z + b9;
+        const wy = b1 * x + b4 * y + b7 * z + b10;
+        const wz = b2 * x + b5 * y + b8 * z + b11;
         const o = v * VERTEX_FLOATS;
         this.#project(wx, wy, wz, scr, true);
         vbo[o] = scr[0] ?? 0;
@@ -759,9 +937,9 @@ export class ToonGltfPuppet implements PuppetAdapter {
         const nx0 = st.mn[v * 3] ?? 0;
         const ny0 = st.mn[v * 3 + 1] ?? 0;
         const nz0 = st.mn[v * 3 + 2] ?? 0;
-        const nx = (blend[0] ?? 0) * nx0 + (blend[3] ?? 0) * ny0 + (blend[6] ?? 0) * nz0;
-        const ny = (blend[1] ?? 0) * nx0 + (blend[4] ?? 0) * ny0 + (blend[7] ?? 0) * nz0;
-        const nz = (blend[2] ?? 0) * nx0 + (blend[5] ?? 0) * ny0 + (blend[8] ?? 0) * nz0;
+        const nx = b0 * nx0 + b3 * ny0 + b6 * nz0;
+        const ny = b1 * nx0 + b4 * ny0 + b7 * nz0;
+        const nz = b2 * nx0 + b5 * ny0 + b8 * nz0;
         vbo[o + 3] = nx * yc + nz * ys;
         vbo[o + 4] = ny;
         vbo[o + 5] = -nx * ys + nz * yc;
@@ -769,12 +947,12 @@ export class ToonGltfPuppet implements PuppetAdapter {
         const sx0 = st.ms[v * 3] ?? 0;
         const sy0 = st.ms[v * 3 + 1] ?? 0;
         const sz0 = st.ms[v * 3 + 2] ?? 0;
-        const snx = (blend[0] ?? 0) * sx0 + (blend[3] ?? 0) * sy0 + (blend[6] ?? 0) * sz0;
-        const sny = (blend[1] ?? 0) * sx0 + (blend[4] ?? 0) * sy0 + (blend[7] ?? 0) * sz0;
-        const snz = (blend[2] ?? 0) * sx0 + (blend[5] ?? 0) * sy0 + (blend[8] ?? 0) * sz0;
+        const snx = b0 * sx0 + b3 * sy0 + b6 * sz0;
+        const sny = b1 * sx0 + b4 * sy0 + b7 * sz0;
+        const snz = b2 * sx0 + b5 * sy0 + b8 * sz0;
         const ex = snx * yc + snz * ys;
         const ey = -sny;
-        const el = Math.hypot(ex, ey);
+        const el = Math.sqrt(ex * ex + ey * ey);
         const ux = el > 1e-4 ? ex / el : 0;
         const uy = el > 1e-4 ? ey / el : 0;
         vbo[o + 6] = ux * this.#tiltCos - uy * this.#tiltSin;
@@ -789,7 +967,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
         if (sy < py0) py0 = sy;
         if (sy > py1) py1 = sy;
         if (prim.chainVertex[v] !== 1 && !accessory) {
-          this.#project(wx, wy, wz, scr, false);
+          if (this.#tiltSin !== 0) this.#project(wx, wy, wz, scr, false);
           const ux2 = scr[0] ?? 0;
           const uy2 = scr[1] ?? 0;
           if (ux2 < bx0) bx0 = ux2;

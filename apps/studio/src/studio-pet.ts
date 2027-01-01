@@ -5,6 +5,7 @@ import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion } from '@pawge/kit-motion';
 import { createBookmarkConfig } from '@pawge/pet-bookmark';
 import { createChameleonConfig } from '@pawge/pet-chameleon';
+import { createSheepdogConfig, loadSheepdogModel } from '@pawge/pet-sheepdog';
 import { OFFICIAL_PET_NAMES, type OfficialPetName } from '@pawge/sdk/cards';
 import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY, createDummySkills } from '@pawge/pet-dummy-box';
 
@@ -31,8 +32,11 @@ export function chaosPluck(): SkillDefinition {
   };
 }
 
+/** 牧羊犬的身子要先解开模型才有 */
+const sheepdogModel = await loadSheepdogModel();
+
 /** 官方宠物本体的配置；键随 @pawge/sdk 的名单走，少写一只类型检查就不过 */
-const OFFICIAL_CONFIGS: Readonly<Record<OfficialPetName, () => ModularPetConfig>> = { bookmark: createBookmarkConfig, chameleon: createChameleonConfig };
+const OFFICIAL_CONFIGS: Readonly<Record<OfficialPetName, () => ModularPetConfig>> = { bookmark: createBookmarkConfig, chameleon: createChameleonConfig, sheepdog: () => createSheepdogConfig(sheepdogModel) };
 
 export type StudioPetKind = 'gray' | 'kit' | 'user' | OfficialPetName;
 export const STUDIO_PET_KINDS: ReadonlyArray<StudioPetKind> = ['gray', 'kit', 'user', ...OFFICIAL_PET_NAMES];

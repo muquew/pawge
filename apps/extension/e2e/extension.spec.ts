@@ -211,6 +211,30 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     expect((await ext.stage(p)).menu.filter((i) => i.checked && ['关闭', '偶尔', '正常', '活跃'].includes(i.text)).map((i) => i.text)).toEqual(['偶尔']);
   });
 
+  test('小窗里选上牧羊犬：它的模型这时才取，取来就露面；它的菜单里没有“技能”', async ({ ext }) => {
+    const p = await ext.context.newPage();
+    const models: string[] = [];
+    p.on('request', (r) => {
+      if (r.url().endsWith('/runtime/sheepdog.js')) models.push(r.url());
+    });
+    await p.goto(`${SITE_A}/page.html`);
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running');
+    expect(models).toEqual([]);
+
+    const popup = await ext.popup(p);
+    await popup.getByRole('checkbox', { name: '牧羊犬' }).check();
+    await popup.getByRole('checkbox', { name: '书签精灵' }).uncheck();
+    await p.bringToFront();
+    await until(() => ext.tabStatus(p), (s) => s.page?.slots.length === 1 && s.page.slots[0]?.petId.includes('sheepdog') === true && s.page.state === 'running', 30_000, 'sheepdog');
+    await until(() => ext.stage(p), (s) => s.pets.length === 1 && (s.pets[0]?.opacity ?? 0) > 0.9, 30_000, 'on screen');
+    // 动态地址会转到扩展自己的地址，取一次记两条
+    expect(new Set(models.map((u) => new URL(u).pathname))).toEqual(new Set(['/runtime/sheepdog.js']));
+    await ext.menu(p, []);
+    const items = (await ext.stage(p)).menu.map((i) => i.text);
+    expect(items).toContain('摸摸');
+    expect(items).not.toContain('技能');
+  });
+
   test('宠物藏着时小窗照实说，还能把它叫出来：单屏的应用页、菜单里的“暂时隐藏”、一只都没选', async ({ ext }) => {
     const app = await ext.context.newPage();
     await app.goto(`${SITE_A}/app.html`);

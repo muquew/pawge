@@ -6,7 +6,7 @@ import type { DomEffectsPolicy, PawgeOptions, SkillFrequency } from '@pawge/cont
  *
  * | 属性 | 含义 |
  * | --- | --- |
- * | `pets` | 官方宠物名，逗号分隔（`bookmark`、`chameleon`） |
+ * | `pets` | 官方宠物名，逗号分隔（`bookmark`、`chameleon`、`sheepdog`） |
  * | `locale` / `scale` / `max-pets` / `z-index` | 同名选项 |
  * | `muted` / `debug` / `allow-iframe` | 布尔：`""`、`true`、`1` 为真，`false`、`0` 为假 |
  * | `dom-effects` / `skill-frequency` / `presence` / `app-pages` / `storage` / `storage-namespace` | 同名选项 |

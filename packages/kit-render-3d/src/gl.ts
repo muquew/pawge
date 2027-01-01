@@ -14,11 +14,12 @@ in vec2 a_offset;
 in vec2 a_uv;
 uniform vec4 u_rect;
 uniform float u_outline;
+uniform vec2 u_shift;
 uniform float u_depthBias;
 out vec3 v_n;
 out vec2 v_uv;
 void main() {
-  vec2 p = a_pos.xy + a_offset * u_outline;
+  vec2 p = a_pos.xy + a_offset * u_outline + u_shift;
   vec2 ndc = vec2((p.x - u_rect.x) / u_rect.z * 2.0 - 1.0, 1.0 - (p.y - u_rect.y) / u_rect.w * 2.0);
   gl_Position = vec4(ndc, clamp(a_pos.z + u_depthBias, -0.999, 0.999), 1.0);
   v_n = a_normal;
@@ -35,14 +36,21 @@ uniform float u_shadeMix;
 uniform vec3 u_light;
 uniform int u_bands;
 uniform int u_flat;
+uniform float u_cutoff;
 uniform sampler2D u_tex;
 out vec4 o;
 void main() {
   vec4 base = u_color * texture(u_tex, v_uv);
+  if (u_cutoff > 0.0) {
+    if (base.a < u_cutoff) discard;
+    base.a = 1.0;
+  }
+  // the edge round the whole silhouette: the texture only says where there is something, not what colour
+  if (u_flat == 2) base = u_color;
   vec3 c = base.rgb;
   if (u_flat == 0) {
     float d = dot(normalize(v_n), u_light);
-    float f = u_bands == 3 ? (d > 0.35 ? 1.0 : (d > -0.2 ? 0.86 : 0.7)) : (d > 0.0 ? 1.0 : 0.76);
+    float f = u_bands == 0 ? 0.8 + 0.24 * smoothstep(-0.55, 0.75, d) : u_bands == 3 ? (d > 0.35 ? 1.0 : (d > -0.2 ? 0.86 : 0.7)) : (d > 0.0 ? 1.0 : 0.76);
     c = mix(c * f, u_shade, u_shadeMix * (1.0 - f) * 1.6);
   }
   o = vec4(c * base.a, base.a);
@@ -131,7 +139,7 @@ function uniforms<K extends string>(gl: WebGL2RenderingContext, p: WebGLProgram,
   return out;
 }
 
-const TOON_UNIFORMS = ['u_rect', 'u_outline', 'u_depthBias', 'u_color', 'u_shade', 'u_shadeMix', 'u_light', 'u_bands', 'u_flat', 'u_tex'] as const;
+const TOON_UNIFORMS = ['u_rect', 'u_outline', 'u_shift', 'u_depthBias', 'u_color', 'u_shade', 'u_shadeMix', 'u_light', 'u_bands', 'u_flat', 'u_cutoff', 'u_tex'] as const;
 const QUAD_UNIFORMS = ['u_rect', 'u_box', 'u_depth', 'u_radius', 'u_alpha'] as const;
 
 export interface ToonProgram {

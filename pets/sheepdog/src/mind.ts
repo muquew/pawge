@@ -33,8 +33,8 @@ export function createSheepdogMind(): MindAdapter {
     heightPx: SHEEPDOG_CHARACTER.heightPx,
     paintBox: SHEEPDOG_PAINT_BOX,
     interests: SHEEPDOG_INTERESTS,
-    // no tricks, and a dog this size doesn't fit behind a card
-    disableIntents: ['performSignatureSkill', 'peekOccluder'],
+    // no tricks, a dog this size doesn't fit behind a card, and it doesn't trot after the mouse
+    disableIntents: ['performSignatureSkill', 'peekOccluder', 'followPointer'],
     balance: { rest: 0.93, move: 0.05, skill: 0, social: 0.02 },
     pauseSec: [40, 90],
     gestures: { wakeSec: WAKE_SEC },

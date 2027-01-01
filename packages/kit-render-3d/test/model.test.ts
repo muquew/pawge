@@ -95,7 +95,7 @@ describe('ToonModel 构建与校验', () => {
     for (const bad of [0, -0.2, 1.5, 'x']) expect(inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, turnYawScale: bad }) })).join('\n')).toMatch(/turnYawScale/);
   });
 
-  it('过场、转耳朵、摇尾巴、镜头、描边这些可选项：写对了通过，写错了点名是哪一项', () => {
+  it('过场、转耳朵、摇尾巴、镜头这些可选项：写对了通过，写错了点名是哪一项', () => {
     const withExtras = (over: Record<string, unknown>, sit: Record<string, unknown> = {}): string =>
       inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, clips: { ...(e['clips'] as object), sit: { animation: 'pose', ...sit } }, ...over }) })).join('\n');
     expect(
@@ -105,8 +105,6 @@ describe('ToonModel 构建与校验', () => {
           gaze: { node: 'head', head: { node: 'chest', maxYawRad: 0.3, maxPitchRad: 0.2 } },
           turnSoftHz: 2,
           view: { distance: 2, above: 0.2 },
-          outlineStyle: 'silhouette',
-          outlineColor: '#ffffff',
           bands: 'soft',
         },
         { mixSec: 0.3, look: 0, enter: { animation: 'jump', after: ['idle'] }, leave: { animation: 'jump', before: ['idle', 'walk'] } },
@@ -120,8 +118,6 @@ describe('ToonModel 构建与校验', () => {
       [/gaze\.head/, { gaze: { node: 'head', head: { node: 'chest' } } }, {}],
       [/turnSoftHz/, { turnSoftHz: 0 }, {}],
       [/view/, { view: { distance: 0.5, above: 0 } }, {}],
-      [/outlineStyle/, { outlineStyle: 'glow' }, {}],
-      [/outlineColor/, { outlineColor: 'white' }, {}],
       [/bands/, { bands: 4 }, {}],
       [/clips\.sit\.mixSec/, {}, { mixSec: 0 }],
       [/clips\.sit\.look/, {}, { look: 2 }],

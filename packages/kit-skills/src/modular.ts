@@ -514,8 +514,8 @@ export class ModularPet implements PetModule {
       pose,
       gaitPhase: ls.gaitPhase,
       expression,
-      // 朝着谁挥手、回头看哪儿，眼睛就看哪儿；没有特别要看的，跟着指针
-      gazeTarget: safety.mode === 'avertGaze' ? null : (skillPose === null ? this.#pose?.gaze : null) ?? (snapshot.signals.pointer.insideViewport ? { x: snapshot.signals.pointer.x, y: snapshot.signals.pointer.y } : null),
+      // 朝着谁挥手、回头看哪儿，眼睛就看哪儿；没有特别要看的，跟着指针（不跟的宠物除外）
+      gazeTarget: safety.mode === 'avertGaze' ? null : (skillPose === null ? this.#pose?.gaze : null) ?? (this.#config.watchesPointer !== false && snapshot.signals.pointer.insideViewport ? { x: snapshot.signals.pointer.x, y: snapshot.signals.pointer.y } : null),
       blinkMode: mind.blinkMode,
       chainMoodScale: mind.chainMoodScale,
       ...this.#palette(dt, caps.paletteOverride, snapshot, ls, pose),

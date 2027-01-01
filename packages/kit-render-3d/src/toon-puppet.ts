@@ -16,15 +16,13 @@ import { axisAngle, fromTRS, mat4, mul, type Mat4 } from './math.js';
 import { loadToonModel, type ToonModel } from './model.js';
 import { ExpressionBlender } from './shared/expression.js';
 import { GazeAndTurnSolver } from './shared/gaze.js';
-import { PaletteRemapper, parseColor, type Rgb } from './shared/palette.js';
+import { PaletteRemapper } from './shared/palette.js';
 
 /** 低 FOV 相机（蓝图 8.2）：28° 视场，半角正切 */
 export const CAMERA_FOV_DEG = 28;
 const TAN_HALF_FOV = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
 /** 姿态切换的交叉淡化时长（秒） */
 export const POSE_MIX_SEC = 0.12;
-/** 沿剪影描边时，把整个身子往这么多个方向各挪一次 */
-const SILHOUETTE_DIRS: ReadonlyArray<readonly [number, number]> = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2), Math.sin((i / 12) * Math.PI * 2)] as const);
 /** 来回摆的一串节点，每往后一个慢多少（弧度） */
 const SWAY_LAG = 0.55;
 /** 头慢慢跟上视线的弹簧（Hz）与视线放开、收回的时间常数（秒） */
@@ -134,7 +132,6 @@ export class ToonGltfPuppet implements PuppetAdapter {
   /** 正在退场的片段：淡出时它继续走，不冻在最后一帧 */
   #leaving: { readonly segment: Segment; t: number } | null = null;
   #segment: Segment | null = null;
-  readonly #outlineColor: Rgb | null;
   #queue: Segment[] = [];
   /** 换到现在这个姿势之前，真摆成了的那个 */
   #origin = '';
@@ -223,7 +220,6 @@ export class ToonGltfPuppet implements PuppetAdapter {
     this.#from = createPose(model);
     this.#cur = createPose(model);
     this.#out = createPose(model);
-    this.#outlineColor = model.extras.outlineColor === undefined ? null : parseColor(model.extras.outlineColor);
     this.#globals = Array.from({ length: model.nodeCount }, () => mat4());
     this.#jointMats = model.skins.map((s) => s.joints.map(() => mat4()));
     this.#meshOfNode = new Array<number>(model.nodeCount).fill(-1);
@@ -416,9 +412,8 @@ export class ToonGltfPuppet implements PuppetAdapter {
     // 平滑法线背面描边（倒置外壳）
     const outline = (this.model.extras.outlineWidthPx ?? 1.5) * (viewport.scale || 1);
     gl.uniform1f(toon.u.u_cutoff, 0);
-    if (outline > 0 && this.model.extras.outlineStyle === 'silhouette') this.#drawSilhouette(gl, gpu, outline);
-    else if (outline > 0) {
-      const oc = this.#outlineColor ?? this.#palette.rgb('outline');
+    if (outline > 0) {
+      const oc = this.#palette.rgb('outline');
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(toon.u.u_outline, outline);
@@ -438,34 +433,6 @@ export class ToonGltfPuppet implements PuppetAdapter {
     }
     gl.bindVertexArray(null);
     gl.disable(gl.CULL_FACE);
-  }
-
-  /** 沿整个剪影描一圈：把身子往四周各挪一点，涂成描边色，垫在最后面。双面、镂空的毛边也描得到 */
-  #drawSilhouette(gl: WebGL2RenderingContext, gpu: GpuState, width: number): void {
-    const { u } = gpu.toon;
-    const oc = this.#outlineColor ?? this.#palette.rgb('outline');
-    gl.disable(gl.CULL_FACE);
-    gl.uniform1f(u.u_outline, 0);
-    gl.uniform1f(u.u_depthBias, 2);
-    gl.uniform4f(u.u_color, oc[0] / 255, oc[1] / 255, oc[2] / 255, 1);
-    gl.uniform1f(u.u_shadeMix, 0);
-    gl.uniform1i(u.u_flat, 2);
-    gl.depthFunc(gl.LEQUAL);
-    for (const [dx, dy] of SILHOUETTE_DIRS) {
-      gl.uniform2f(u.u_shift, dx * width, dy * width);
-      this.#prims.forEach((p, i) => {
-        const g = gpu.prims[i];
-        const mat = this.model.materials[p.material];
-        if (!g || !p.visible || !mat || mat.blend) return;
-        gl.uniform1f(u.u_cutoff, mat.cutoff);
-        gl.bindTexture(gl.TEXTURE_2D, (mat.texture !== null ? gpu.textures[mat.texture] : null) ?? gpu.white);
-        gl.bindVertexArray(g.vao);
-        gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
-      });
-    }
-    gl.uniform2f(u.u_shift, 0, 0);
-    gl.uniform1f(u.u_cutoff, 0);
-    gl.depthFunc(gl.LESS);
   }
 
   inPassage(): boolean {

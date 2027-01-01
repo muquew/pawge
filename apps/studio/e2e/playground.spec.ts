@@ -205,9 +205,15 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     expect(await petStance(page)).toBe('dragged');
     await expect(count).toHaveText('0');
     await page.mouse.up();
-    await page.mouse.move(box.x + 20, box.y + 40);
-    await page.mouse.move(box.x + 60, box.y + 60, { steps: 5 });
-    await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(0);
+    // 松手时手还带着劲，它会朝左边飞出去：等它落稳，再挑 iframe 上离它远的那一头，不然指针底下可能正好是它
+    await expect.poll(() => petStance(page)).toBe('grounded');
+    const pet = await petRect(page);
+    if (!pet) throw new Error('pet not on stage');
+    const middle = pet.x + pet.width / 2;
+    const beside = middle < box.x + box.width / 2 ? box.x + box.width - 80 : box.x + 20;
+    await page.mouse.move(beside, box.y + 40);
+    await page.mouse.move(beside + 40, box.y + 60, { steps: 5 });
+    await expect.poll(async () => Number(await count.textContent()), { message: `它落在 x=${middle.toFixed(0)}，指针在 x=${String(beside)}` }).toBeGreaterThan(0);
     expect(pageErrors).toEqual([]);
   });
 

@@ -84,20 +84,15 @@ describe('WebGLBodyPipeline + ToonGltfPuppet（真实 WebGL2）', () => {
     expect(outside[3]).toBe(0);
   });
 
-  it('沿剪影描边：整圈都是 outlineColor，身子里面没有；明暗不分阶也照样上色', () => {
-    const r = rig(loadToonModel(buildToonFixture({ extras: (e) => ({ ...e, outlineStyle: 'silhouette', outlineColor: '#ff00aa', outlineWidthPx: 3, bands: 'soft' }) })));
+  it('描边宽度为 0：一点边都没有；明暗不分阶也照样上色', () => {
+    const r = rig(loadToonModel(buildToonFixture({ extras: (e) => ({ ...e, outlineWidthPx: 0, bands: 'soft' }) })));
     for (let i = 0; i < 20; i++) r.frame();
     const b = r.puppet.getBounds();
     expect(b).not.toBeNull();
     if (!b) return;
-    for (const x of [b.x - 1.5, b.x + b.width + 1.5]) {
-      const [red, green, blue, alpha] = pixelAt(r.surfaces, x, 600 - 30);
-      expect(alpha).toBeGreaterThan(200);
-      expect(red).toBeGreaterThan(200);
-      expect(green).toBeLessThan(60);
-      expect(blue).toBeGreaterThan(120);
-    }
+    for (const x of [b.x - 1.5, b.x + b.width + 1.5]) expect(pixelAt(r.surfaces, x, 600 - 30)[3]).toBe(0);
     const center = pixelAt(r.surfaces, 400, 600 - 30);
+    expect(center[3]).toBe(255);
     expect(center[2]).toBeGreaterThan(center[0]);
   });
 

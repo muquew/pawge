@@ -90,12 +90,8 @@ export interface PawgeGltfExtrasV1 {
    * 贴地的部位（脚）仍在地面线上。distance 是默认镜头距离的倍数，越大透视越弱
    */
   readonly view?: { readonly distance: number; readonly above: number };
-  /** 描边的做法：'hull'（默认）背面外扩；'silhouette' 沿整个剪影描一圈，双面与镂空材质也有边 */
-  readonly outlineStyle?: 'hull' | 'silhouette';
-  /** 描边用的颜色（#rrggbb），默认是角色色板里的 outline。深色的身子站在深色网页上时，给一圈浅边才看得见 */
-  readonly outlineColor?: string;
   readonly chains?: ReadonlyArray<ToonChainSpec>;
-  /** scale = 1 时的描边宽度（CSS px），默认 1.5 */
+  /** scale = 1 时的描边宽度（CSS px），默认 1.5；0 为不描边 */
   readonly outlineWidthPx?: number;
   /** Toon 色阶数，默认 3；'soft' 不分阶，明暗平滑过渡（贴图里已经画好明暗的模型用） */
   readonly bands?: 2 | 3 | 'soft';
@@ -271,10 +267,6 @@ export function validatePawgeExtras(raw: unknown): { readonly extras: PawgeGltfE
   if (view !== undefined && (!isRecord(view) || typeof view['distance'] !== 'number' || !(view['distance'] >= 1) || typeof view['above'] !== 'number')) problems.push('extras.pawge.view 需要 { distance ≥ 1, above }');
   const soft = raw['turnSoftHz'];
   if (soft !== undefined && (typeof soft !== 'number' || !(soft > 0))) problems.push('extras.pawge.turnSoftHz 必须是正数');
-  const edge = raw['outlineColor'];
-  if (edge !== undefined && (typeof edge !== 'string' || !/^#[0-9a-f]{6}$/i.test(edge))) problems.push('extras.pawge.outlineColor 必须是 #rrggbb');
-  const style = raw['outlineStyle'];
-  if (style !== undefined && style !== 'hull' && style !== 'silhouette') problems.push("extras.pawge.outlineStyle 只能是 'hull' / 'silhouette'");
   const chains = raw['chains'];
   if (chains !== undefined) {
     if (!Array.isArray(chains)) problems.push('extras.pawge.chains 必须是数组');

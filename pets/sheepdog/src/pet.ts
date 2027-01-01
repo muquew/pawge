@@ -40,6 +40,8 @@ export function createSheepdogConfig(model: ToonModel): ModularPetConfig {
     stylePose: createSheepdogStyle(),
     poseSec: SHEEPDOG_POSE_SEC,
     riseSec: SHEEPDOG_RISE_SEC,
+    // its eyes are under the fringe: following the mouse, the whole head and body would turn after it all the time
+    watchesPointer: false,
     knockedDown: { pose: 'lie', sec: 1.4 },
     touchSounds: { tap: { preset: 'rustle', volume: 0.15 }, pet: { preset: 'rustle', volume: 0.12 } },
     voice: SHEEPDOG_VOICE,

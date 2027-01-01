@@ -77,12 +77,10 @@ createRenderPipeline: () => createWebGLBodyPipeline({ fx: createFxLayers() }),
   "blink": { "morphs": { "Blink": 1 } },
   "gaze": { "node": "Head", "maxYawRad": 0.45, "maxPitchRad": 0.3 },
   "chains": [{ "id": "ribbon", "bones": ["Ribbon0", "Ribbon1", "Ribbon2", "Ribbon3"] }],
-  "outlineWidthPx": 1.5,
+  "outlineWidthPx": 1.5,               // 0 为不描边
   "bands": 3,                          // 2 / 3 阶，或 "soft"：明暗不分阶（贴图里已经画好明暗）
 
   // 以下可选，默认都不用。四条腿、带毛发贴图的例子见 pets/sheepdog
-  "outlineStyle": "silhouette",        // 沿剪影描一圈，双面与镂空材质也有边；默认 "hull"
-  "outlineColor": "#ffffff",           // 默认取色板里的 outline
   "turnSoftHz": 1.5,                   // 转身的起步也柔和
   "view": { "distance": 5, "above": 0.3 } // 从略高处、更远处看：长身子不会用胸口挡住自己的脸，脚仍在地面线上
 }

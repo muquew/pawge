@@ -99,4 +99,4 @@ FACES={'happy':dict(animation='glad',sway=WAG(30,2.6),bones={'head':[-4,0,0],**E
  'surprised':dict(bones={'head':[-12,0,0],**E(-10,0,34),'hair_lock_right-1':[-22,0,0],'hair_lock_left-1':[-22,0,0]}),
  'shy':dict(bones={'head':[24,-14,-10],**E(16,0,-4),'tail-1':[-16,0,0]}),'sad':dict(bones={'head':[33,0,-5],**E(14,0,-8),'tail-1':[-20,0,0]}),
  'annoyed':dict(bones={'head':[9,-16,-4],**E(28,0,0),'tail-1':[-8,0,0]}),'sleepy':dict(bones={'head':[30,0,5],**E(2,0,-3)}),'dizzy':dict(bones={**E(4,0,10)})}
-EXTRA=dict(outlineColor='#ffffff');EDGE=1.6
+

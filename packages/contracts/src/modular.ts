@@ -495,6 +495,11 @@ export interface ModularPetConfig {
    * 缺省时直接就走。四条腿的宠物坐下、起来都要挪脚，边起边走就成了贴着地滑
    */
   readonly riseSec?: Readonly<Record<string, number>> | undefined;
+  /**
+   * 没有特别要看的时，眼睛跟着指针（可选，缺省 true）。眼睛看不见、只能转头转身的宠物关掉它，不然像被鼠标牵着转；
+   * 点它、朝它挥手这些时候，照样看过来
+   */
+  readonly watchesPointer?: boolean | undefined;
   /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕（可选；缺省时直接站着晕） */
   readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
   /** 访客碰它时身子发出的声音（可选）：点一下、摸一下。缺省时点着不响，摸着打呼噜 */

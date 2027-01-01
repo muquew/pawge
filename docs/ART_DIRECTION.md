@@ -24,7 +24,7 @@
 
 两只一插画一像素、一白一绿、一安静一好动，放在同一页上不会撞。
 
-第三只是牧羊犬 `sheepdog`：三维的，身子和动作改自 Blender Studio 的游戏 DOGWALK（CC BY 4.0，[`art/CREDITS.md`](../pets/sheepdog/art/CREDITS.md)）。它没有技能，只是安静陪着，靠表情和动作讨人喜欢：多半坐着或趴着，不爬高，走得慢。整只沿剪影加一圈白边，像贴纸，深浅底上都看得清。
+第三只是牧羊犬 `sheepdog`：三维的，身子和动作改自 Blender Studio 的游戏 DOGWALK（CC BY 4.0，[`art/CREDITS.md`](../pets/sheepdog/art/CREDITS.md)）。它没有技能，只是安静陪着，靠表情和动作讨人喜欢：多半坐着或趴着，不爬高，走得慢。不描边：它本来就不是画出来的，加一圈边反而和网页脱开（用户 2027-01-01 定）；奶油色的身子在深浅底上都认得出。
 
 ### 与蓝图的出入
 

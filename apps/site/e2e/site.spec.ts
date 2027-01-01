@@ -1138,7 +1138,18 @@ test('首页的短片：滚到了从前到后放，不凭运气；有一段下�
   await page.addInitScript(() => {
     const begun: number[] = [];
     Object.assign(window, { begun });
-    document.addEventListener('playing', (e) => begun.push([...document.querySelectorAll('[data-film]')].findIndex((f) => f.contains(e.target as Node))), true);
+    // 放完了再放，Firefox 报两回 playing（一叫就报，倒回开头又报）：一直到放完只算一遍
+    const on = new Set<EventTarget | null>();
+    document.addEventListener('ended', (e) => on.delete(e.target), true);
+    document.addEventListener(
+      'playing',
+      (e) => {
+        if (on.has(e.target)) return;
+        on.add(e.target);
+        begun.push([...document.querySelectorAll('[data-film]')].findIndex((f) => f.contains(e.target as Node)));
+      },
+      true,
+    );
   });
   const begun = (): Promise<number[]> => page.evaluate(() => (window as unknown as { begun: number[] }).begun);
   const films = page.locator('[data-film] video');

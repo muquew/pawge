@@ -16,7 +16,7 @@ describe('三目标清单：权限最小化（蓝图 7.7 第 1、3 条）', () =
     expect(m).not.toHaveProperty('content_scripts');
     expect(JSON.stringify(m)).not.toMatch(/https?:\/\/(?!\*)/); // 不含任何远程地址
     const war = (m['web_accessible_resources'] as Array<Record<string, unknown>>)[0];
-    expect(war?.['resources']).toEqual(['runtime/runtime.js']);
+    expect(war?.['resources']).toEqual(['runtime/runtime.js', 'runtime/sheepdog.js']);
     expect(war?.['use_dynamic_url']).toBe(target === 'chromium' ? true : undefined);
   });
 

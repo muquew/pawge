@@ -52,7 +52,7 @@ export const save = (lang) => tile(lang, LEAF, '#save{right:16px;bottom:16px;wid
   `<section class="card" style="left:50px;top:18px;width:315px;height:120px"><h2 class="d">${pick(lang, '喜欢这篇？', 'Like this one?')}</h2><p>${pick(lang, '下次再看', 'Keep it for later.')}</p><button class="a" id="save">${pick(lang, '收藏', 'Save')}</button></section>
 <section class="card" id="next" style="left:50px;top:242px;width:315px;height:130px;padding-top:12px"><h2 class="d">${pick(lang, '下一篇', 'Up next')}</h2></section>`);
 
-/** 登录框：两只都在，有人要输密码了 */
+/** 登录框：三只都在，有人要输密码了 */
 export const password = (lang) => page(lang, PEACH, `#sign{left:80px;top:112px;width:400px;height:240px;padding:12px 20px}label{display:block;font-size:15px;font-weight:600;line-height:1.3}
 input{display:block;width:100%;height:38px;margin-top:6px;padding:0 14px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:600 20px/1 "Bricolage Grotesque",sans-serif;letter-spacing:.08em}input:focus{outline:3px solid #2a5bff;outline-offset:1px}`,
   `<form class="card" id="sign"><label>${pick(lang, '密码', 'Password')}<input type="password" id="pw" autocomplete="off"></label></form>`);
@@ -66,7 +66,7 @@ export const code = (lang) => tile(lang, WALL, `#code{left:42px;top:150px;width:
 <b>&lt;script</b> src="…/pawge.js"<b>&gt;&lt;/script&gt;</b>
 <i>&lt;/body&gt;</i></section>`);
 
-/** 收尾：夜里，两只在官网地址上睡着了，中英文共用 */
+/** 收尾：夜里，三只在官网地址上睡着了，中英文共用 */
 export const night = (lang) => page(lang, NIGHT, '#url{left:92px;top:92px;width:376px;height:54px;border-width:3px;background:var(--mark);text-align:center;font:700 26px/46px "Bricolage Grotesque";letter-spacing:-.015em}',
   '<div class="card" id="url">muquew.github.io/pawge</div>');
 

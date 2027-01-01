@@ -44,6 +44,9 @@
       "path": "../../pets/chameleon"
     },
     {
+      "path": "../../pets/sheepdog"
+    },
+    {
       "path": "../testkit"
     }
   ]

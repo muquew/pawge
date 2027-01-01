@@ -55,7 +55,7 @@ export interface PuppetAdapter {
   getPaintBounds(): Rect2D | null;
   /**
    * 气泡尾巴该指着的点（视口坐标）：头的水平位置、躯体的上沿（头上戴着伸出去的东西，就是那东西的顶）。可选；没有时按碰撞框上沿正中。
-   * 横着长的宠物（变色龙）头在身体一端，正中会指到背上。
+   * 横着长的宠物（变色龙、牧羊犬）头在身体一端，正中会指到背上。
    */
   getHeadAnchor?(): { readonly x: number; readonly y: number } | null;
   /**
@@ -65,6 +65,8 @@ export interface PuppetAdapter {
   getPoseFrame?(): { readonly pose: string; readonly frame: number; readonly mirror?: 1 | -1 | undefined } | null;
   /** 脚这会儿藏在台面后面（从边上探头）：管线不画脚下的影子。没实现就是一直露着 */
   hidesFeet?(): boolean;
+  /** 正演着从一个姿势到另一个的过场（坐下去、躺下去、站起来）：这会儿动得大，宠物按满帧画。可选；没实现就是没有过场 */
+  inPassage?(): boolean;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -143,7 +145,7 @@ export interface LocomotionAdapter {
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑，
    * 但 viaOffscreen 为 false（大脑自己闲逛）时总是走着去，再远也不跑。
-   * 点名去也不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
+   * 点名去也不想自动跑的宠物（变色龙、牧羊犬只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
    * viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处。
    * overContent（默认 false）：站上去身子会压住字的台面也肯去。只给访客点名要的技能，在一处不压字的都没有时用；不支持的实现忽略它
    * x：站到这块台面上离这个横坐标（视口像素）最近、站得下的地方。一块台面可能只有几截能站，anchorRatio 说的是其中最长那一截上的几成；
@@ -488,6 +490,16 @@ export interface ModularPetConfig {
    * 例如书签精灵从卡片里钻出来要 3 秒，大脑只当它伸个 1.6 秒的懒腰
    */
   readonly poseSec?: Readonly<Record<string, number>> | undefined;
+  /**
+   * 从这个姿势站起来要多久（秒，可选）：坐着、趴着时要去别处，先站起来（姿势换回 'idle'），这么久以后才迈步。
+   * 缺省时直接就走。四条腿的宠物坐下、起来都要挪脚，边起边走就成了贴着地滑
+   */
+  readonly riseSec?: Readonly<Record<string, number>> | undefined;
+  /**
+   * 没有特别要看的时，眼睛跟着指针（可选，缺省 true）。眼睛看不见、只能转头转身的宠物关掉它，不然像被鼠标牵着转；
+   * 点它、朝它挥手这些时候，照样看过来
+   */
+  readonly watchesPointer?: boolean | undefined;
   /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕（可选；缺省时直接站着晕） */
   readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
   /** 访客碰它时身子发出的声音（可选）：点一下、摸一下。缺省时点着不响，摸着打呼噜 */

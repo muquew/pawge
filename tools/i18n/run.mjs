@@ -32,8 +32,10 @@ for (const entry of await readdir(path.join(root, 'pets'), { withFileTypes: true
   }
   const mod = await load(dist);
   let found = 0;
-  // 约定：宠物包导出 <NAME>_CONFIG（ModularPetConfig），其 meta 带 locales、skills 带 nameKey
-  for (const value of Object.values(mod)) {
+  // 约定：宠物包导出 <NAME>_CONFIG（ModularPetConfig），其 meta 带 locales、skills 带 nameKey。
+  // 配置要等模型取来才有的（三维宠物），导出 create<Name>Config(model)：这里只读 meta 与 skills，给一个空模型就够
+  const configs = Object.keys(mod).some((k) => k.endsWith('_CONFIG')) ? Object.values(mod) : Object.entries(mod).flatMap(([k, v]) => (/^create\w+Config$/.test(k) && typeof v === 'function' ? [/** @type {unknown} */ (v({}))] : []));
+  for (const value of configs) {
     const cfg = /** @type {{ meta?: { id: string; defaultLocale: string; locales?: import('./reconcile.mjs').Dictionaries }; skills?: ReadonlyArray<{ meta: { nameKey: string } }> } | null} */ (value);
     if (!cfg || typeof cfg !== 'object' || !cfg.meta || typeof cfg.meta.id !== 'string') continue;
     found++;

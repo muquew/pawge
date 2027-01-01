@@ -12,11 +12,19 @@ npm install @pawge/sdk
 
 ## Usage
 
-**One script tag** (both official pets inlined, no other requests):
+Every official pet has an id. The samples below have just `bookmark` in them; for more than one pet, list their ids with commas in between.
+
+| Pet | id |
+| --- | --- |
+| Bookmark sprite | `bookmark` |
+| Pixel chameleon | `chameleon` |
+| Sheepdog | `sheepdog` |
+
+**One script tag** (each pet is a file of its own next to it, `pawge-bookmark.js` and so on; only the pets you list are downloaded):
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
-        data-pets="bookmark,chameleon"
+        data-pets="bookmark"
         defer></script>
 ```
 
@@ -26,7 +34,7 @@ npm install @pawge/sdk
 import { createPawge } from '@pawge/sdk';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
-const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
+const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 
 document.querySelector('#tour')?.addEventListener('click', () => {
@@ -39,7 +47,7 @@ document.querySelector('#tour')?.addEventListener('click', () => {
 
 ```tsx
 import { PawgeCompanion } from '@pawge/sdk/react'; // or '@pawge/sdk/vue'
-<PawgeCompanion pets="bookmark,chameleon" />
+<PawgeCompanion pets="bookmark" />
 ```
 
 ```svelte
@@ -47,7 +55,7 @@ import { PawgeCompanion } from '@pawge/sdk/react'; // or '@pawge/sdk/vue'
   import { pawge } from '@pawge/sdk/svelte';
 </script>
 
-<div use:pawge={{ pets: 'bookmark,chameleon' }}></div>
+<div use:pawge={{ pets: 'bookmark' }}></div>
 ```
 
 ```ts
@@ -61,7 +69,7 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 | `@pawge/sdk/pets` | `OFFICIAL_PETS`, loaded on demand |
 | `@pawge/sdk/cards` | Names and short descriptions of the official pets, without their code |
 | `@pawge/sdk/react` · `/vue` · `/svelte` · `/element` | Framework wrappers |
-| `@pawge/sdk/iife` | The single-file `pawge.iife.js` build |
+| `@pawge/sdk/iife` | The script-tag build, `pawge.iife.js`; each pet is in `pawge-<id>.js` next to it |
 
 ## Learn more
 
@@ -72,4 +80,4 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE), except the sheepdog's model and animations (`dist/pawge-sheepdog.js`): they are adapted from Blender Studio's game DOGWALK, (CC) Blender Foundation | [studio.blender.org](https://studio.blender.org), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). If your site shows the sheepdog, keep that credit somewhere on it, for example on your credits page.

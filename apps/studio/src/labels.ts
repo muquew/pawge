@@ -37,6 +37,10 @@ const ACTION_ZH: Readonly<Record<string, string>> = {
   catch: '接住',
   kick: '踢',
   lick: '舔',
+  // 牧羊犬自己的几个，不是表演
+  'x-rest': '趴着',
+  'x-wake': '醒来伸懒腰',
+  'x-snuggle': '蹭蹭',
 };
 
 const PET_ZH: Readonly<Record<string, string>> = {
@@ -59,10 +63,9 @@ export function reasonText(pet: PetModule | undefined, reasonKey: string): strin
   return pet?.meta.locales?.['zh']?.[reasonKey] ?? '这个目标不合适';
 }
 
-/** 私有动作（x- 开头）是技能里的表演段落，统一叫“表演中” */
+/** 私有动作（x- 开头）多半是技能里的表演段落，没有自己名字的统一叫“表演中” */
 export function actionName(action: string): string {
-  if (action.startsWith('x-')) return '表演中';
-  return ACTION_ZH[action] ?? action;
+  return ACTION_ZH[action] ?? (action.startsWith('x-') ? '表演中' : action);
 }
 
 export const STAGE_ZH: Readonly<Record<'start' | 'complete' | 'aborted', string>> = { start: '开始', complete: '完成', aborted: '中止' };

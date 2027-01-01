@@ -41,10 +41,10 @@ const plane = (lang) => ({
   ...TILE, scale: 1.35, narrow: true, ...pages.hop(lang), pets: ['bookmark'], spots: [['#from', 0.5]], dur: 9, script: trick('paper-plane', '#to').script,
   marks: [...trick('').marks, ['lands', async (c) => { const p = await c.pet(0); return p?.stance === 'grounded' && p.x > 264; }]],
 });
-/** 有人要输密码了，两只都不看 */
+/** 有人要输密码了，谁都不看 */
 const typing = [...'raincoat42'].map((key, i) => [1 + i * 0.16, (c) => { void c.page.keyboard.press(key); }]);
 const password = (lang) => ({
-  w: 560, h: 200, ...pages.password(lang), pets: ['bookmark', 'chameleon'], spots: [['#sign', 0.25], ['#sign', 0.76]], dur: 9,
+  w: 560, h: 200, ...pages.password(lang), pets: ['bookmark', 'sheepdog', 'chameleon'], spots: [['#sign', 0.14], ['#sign', 0.5], ['#sign', 0.86]], dur: 9,
   marks: [['hides', async (c) => c.now() > 0.7 && (await c.pet(0)).action !== 'idle']],
   script: [[0.1, (c) => { c.mouse = { x: 590, y: 190 }; c.move({ x: 330, y: 156 }, 0.55); }], [0.72, (c) => c.press()], [0.8, (c) => c.release()], ...typing, [1.5, (c) => c.move({ x: 590, y: 196 }, 0.7)]],
 });
@@ -61,8 +61,8 @@ const SHOTS = {
   browser: (lang) => ({ ...TILE, h: 250, ...pages.browser(lang), pets: ['chameleon'], spots: [['#win', 0.6]], dur: 1, script: [] }),
   code: (lang) => ({ ...TILE, h: 250, ...pages.code(lang), pets: ['bookmark'], spots: [['#code', 0.3]], dur: 1, script: [] }),
   night: (lang) => ({
-    w: 560, h: 166, below: 400, ...pages.night(lang), hour: 2, pets: ['bookmark', 'chameleon'], spots: [['#url', 0.24], ['#url', 0.78]], dur: 8, script: [],
-    until: async (c) => (await c.pet(0)).action === 'sleep' && (await c.pet(1)).action === 'sleep',
+    w: 560, h: 166, below: 400, ...pages.night(lang), hour: 2, pets: ['bookmark', 'sheepdog', 'chameleon'], spots: [['#url', 0.14], ['#url', 0.5], ['#url', 0.86]], dur: 8, script: [],
+    until: async (c) => (await Promise.all([0, 1, 2].map((i) => c.pet(i)))).every((p) => p.action === 'sleep'),
   }),
 };
 

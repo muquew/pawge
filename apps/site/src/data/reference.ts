@@ -38,7 +38,7 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
 export const LANDMARKS: ReadonlyArray<RefRow> = [
   { name: 'data-pawge-perch', type: "'preferred' | 'never'", text: { zh: '可选。宠物偏爱栖息在该元素上，或永远不站上去、不顺着它的两侧爬。不用拿它来避开看不见的盒子：宠物本来就只站在看得见边的地方。', en: 'Optional. Pets prefer to perch on this element, or never stand on it or climb its sides. You don’t need it to keep pets off invisible boxes: they only ever stand on edges people can see.' } },
   { name: 'data-pawge-cue', type: '<cueId>', text: { zh: '给宠物一个提示词，它认得就照做。写 `peek`：会这一招的宠物打开网页时要是落在这个元素上，就先从它的上沿后面探出头来，再跳上来站好。', en: 'A hint a pet follows if it knows it. With `peek`, a pet that turns up on this element as the page opens looks out from behind its top edge first, then hops up, if it has that move.' } },
-  { name: 'data-pawge-sensitive', type: '—', text: { zh: '敏感区：聚焦时宠物背身捂眼并离开，子树内禁止一切页面效果。', en: 'Sensitive area: when focused, pets turn away, cover their eyes and leave; no page effects ever apply inside.' } },
+  { name: 'data-pawge-sensitive', type: '—', text: { zh: '敏感区：聚焦时宠物不看这里（背过身、捂住眼睛，或者趴下）并离开，子树内禁止一切页面效果。', en: 'Sensitive area: when focused, pets look away (they turn round, cover their eyes or lie down) and leave; no page effects ever apply inside.' } },
   { name: 'data-pawge-no-fx', type: '—', text: { zh: '可以站立、可以在覆盖层上画效果，但不对这棵子树做任何改动。', en: 'Pets may stand here and draw on the overlay, but never alter this subtree.' } },
   { name: 'data-pawge-avoid', type: '—', text: { zh: '留白区：宠物自己不在这里出生、停留或闲逛；访客亲手放上去，还是站得住。它伸到窗口底边时，宠物也不会沿底边走到它前面。适合大标题、工具栏、卡片网格。', en: 'Keep-clear area: pets never spawn, rest or wander here on their own. If a visitor puts one here, it still stands. When it reaches the bottom of the window, pets don’t walk along the bottom edge in front of it either. Good for big headlines, toolbars and card grids.' } },
   { name: 'data-pawge-ignore', type: '—', text: { zh: '感知完全忽略这棵子树：不当平台、不当遮挡、不当目标。', en: 'Perception ignores this subtree entirely: not a platform, an occluder or a target.' } },
@@ -48,7 +48,7 @@ export const LANDMARKS: ReadonlyArray<RefRow> = [
 
 export const DIRECTOR: ReadonlyArray<RefRow> = [
   { name: 'goToElement', type: '(selectorOrEl, { slotId? }) => boolean', text: { zh: '让宠物走到某个元素（可以是刚渲染出来的节点）；隐藏或敏感元素返回 `false`。', en: 'Send a pet to an element (even one just rendered); returns `false` for hidden or sensitive elements.' } },
-  { name: 'castSkill', type: '(skillId?, { slotId?, target? }) => boolean', text: { zh: '按“用户点播”施放技能：不受频率限制，但仍受冷却、配额与安全裁决约束。', en: 'Cast a skill as a user request: frequency limits do not apply, but cooldowns, quotas and safety do.' } },
+  { name: 'castSkill', type: '(skillId?, { slotId?, target? }) => boolean', text: { zh: '按“用户点播”施放技能：不受频率限制，但仍受冷却、配额与安全裁决约束。没有技能的宠物（如 `sheepdog`）总是返回 `false`。', en: 'Cast a skill as a user request: frequency limits do not apply, but cooldowns, quotas and safety do. Always `false` for a pet without skills, such as `sheepdog`.' } },
   { name: 'say', type: '(textOrKey, { slotId?, durationMs?, expression?, announce? }) => void', text: { zh: '让宠物说一句话（可以是词典键）；`announce` 时同步给屏幕阅读器。', en: 'Make a pet say a line (or a dictionary key); `announce` also sends it to screen readers.' } },
   { name: 'emitCue', type: '(cueId, target?) => void', text: { zh: '发出一个站长彩蛋，宠物的大脑会对它作出反应。', en: 'Emit a site cue for the pets’ minds to react to.' } },
 ];

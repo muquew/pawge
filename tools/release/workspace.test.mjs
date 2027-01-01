@@ -29,7 +29,8 @@ describe('能不能发布', () => {
     // npm 按 repository 核对 Trusted Publisher，写错就发不出去
     expect(pkg.repository).toEqual({ type: 'git', url: 'git+https://github.com/muquew/pawge.git', directory: dir });
     expect(pkg.homepage).toBe(`https://github.com/muquew/pawge/tree/main/${dir}#readme`);
-    expect(pkg.license).toBe('Apache-2.0');
+    // 代码都是 Apache-2.0；牧羊犬的模型是别人的作品，带着它的包要一并写明（SDK 里是 dist/pawge-sheepdog.js）
+    expect(pkg.license).toBe(['@pawge/pet-sheepdog', '@pawge/sdk'].includes(pkg.name) ? 'Apache-2.0 AND CC-BY-4.0' : 'Apache-2.0');
     expect(existsSync(join(ROOT, dir, 'README.md'))).toBe(true);
   });
 

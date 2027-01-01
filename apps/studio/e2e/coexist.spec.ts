@@ -112,6 +112,25 @@ test.describe('异构共存与热切换（P4.4）', () => {
     expect(await hostErrors(page)).toEqual([]);
   });
 
+  test('超严苛 CSP：牧羊犬也在，三只同屏零违规、零外部资源', async ({ page }) => {
+    // 无头的 Firefox 没有 WebGL2，三维的画不出来
+    test.skip(!(await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null)), '这个浏览器没有 WebGL2');
+    const { consoleErrors, requests } = await open(page, '?kinds=bookmark,chameleon,sheepdog');
+    await page.waitForTimeout(2500);
+    const result = await page.evaluate(() => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      return { csp: s.cspViolations.filter((v) => !v.endsWith('/favicon.ico')), slots: s.pawge.getStatus().slots.map((x) => ({ petId: x.petId, healthy: x.healthy })) };
+    });
+    expect(result.csp).toEqual([]);
+    expect(result.slots).toEqual(['bookmark', 'chameleon', 'sheepdog'].map((petId) => ({ petId, healthy: true })));
+    const origin = new URL(page.url()).origin;
+    for (const url of requests) expect(url.startsWith(`${origin}/`), url).toBe(true);
+    for (const url of requests) expect(url, url).toMatch(/\.(html|js|css)(\?|$)/);
+    expect(consoleErrors).toEqual([]);
+    expect(await hostErrors(page)).toEqual([]);
+  });
+
   test('并坐与社交：两只放到同一张宽卡片的同一点，软排斥错开 ≥ 64px，并互相打招呼', async ({ page }) => {
     test.setTimeout(120_000);
     // 打招呼可能在两只一出生、离得够近时就发生（之后 10 分钟冷却）：从页面一开始就在页面里逐 50ms 记录意图

@@ -448,6 +448,7 @@ export interface PuppetAdapter {
   getBounds(): Rect2D | null;
   getPaintBounds(): Rect2D | null;
   hidesFeet?(): boolean; // 脚藏在台面后面（从边上探头）：不画脚下的影子
+  inPassage?(): boolean; // 正在坐下、站起来：按满帧画
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -693,6 +694,10 @@ export interface ModularPetConfig {
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
   /** 被用力扔出去、摔在画面里：先照这个姿势趴这么久（秒），再爬起来晕；缺省时直接站着晕 */
   readonly knockedDown?: { readonly pose: string; readonly sec: number } | undefined;
+  /** 坐着、趴着时要去别处：先站起来这么久（秒）再迈步；缺省时直接走 */
+  readonly riseSec?: Readonly<Record<string, number>> | undefined;
+  /** 没有特别要看的时，眼睛跟着指针；缺省 true */
+  readonly watchesPointer?: boolean | undefined;
   /** 宠物音色（第 6.3 节），叠加到大脑微音效与技能音效上 */
   readonly voice?: { readonly pitch: number; readonly brightness: number } | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
@@ -776,7 +781,7 @@ export interface CharacterSpec {
 
 ### 2.5 旗舰角色档案
 
-> 两只旗舰宠物 2026-12 重做过。2.5.1 的数值仍有效；姿态、技能名和台词是第一版，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4 节和各宠物的 `src/locales.ts`。
+> 两只旗舰宠物 2026-12 重做过。2.5.1 的数值仍有效；姿态、技能名和台词是第一版，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4 节和各宠物的 `src/locales.ts`。这里说的三只是书签精灵、变色龙和灰盒；2027-01 加进来的牧羊犬不在表里，见 `ART_DIRECTION.md`。
 
 三只官方宠物的完整角色设定。数值直接写入各自的 `CharacterSpec` 与 `kit-brain` 配置，台词写入 `meta.locales`。
 
@@ -1808,7 +1813,7 @@ export interface PawgeInstance {
 
 - **多语言零裸键保证**：底座词典与宠物 `meta.locales` 严格分域，回退链 `选定语言 -> 语言主前缀 -> pet.defaultLocale -> en -> 情绪图标`，构建期强制对账全部语言命名空间键集合（`pnpm i18n:check`，读取构建产物：底座与每只宠物各自的语言键集合一致、同键占位符一致、台词变体编号连续、宠物键不与底座重名、技能名键可解析）。底座词典随 `core` 提供，站长可经 `PawgeOptions.messages` 覆盖其中任意键。
 - **全形态接入**：ESM Tree-shakable 模块、`<script data-pets="bookmark,chameleon" ... defer>` 零配置单标签 IIFE、React / Vue / Svelte / `<pawge-companion>` Web Component 薄封装，以及最小权限 Manifest V3 跨站漫游浏览器扩展。
-  - `@pawge/sdk` 子路径：`.`（`createPawge` 等）、`/pets`（官方宠物的按需加载器 `OFFICIAL_PETS`）、`/react`（`usePawge` 与 `<PawgeCompanion>`）、`/vue`（同名组合式函数与组件）、`/svelte`（`use:pawge` action，不依赖 svelte 包）、`/element`（`definePawgeCompanion()` 注册 `<pawge-companion>`）、`/iife`（单文件 `pawge.iife.js`，官方宠物内联，挂载后在 `window.Pawge` 暴露 `instance` / `ready` / `version`）。React 与 Vue 为可选 peer 依赖。
+  - `@pawge/sdk` 子路径：`.`（`createPawge` 等）、`/pets`（官方宠物的按需加载器 `OFFICIAL_PETS`）、`/react`（`usePawge` 与 `<PawgeCompanion>`）、`/vue`（同名组合式函数与组件）、`/svelte`（`use:pawge` action，不依赖 svelte 包）、`/element`（`definePawgeCompanion()` 注册 `<pawge-companion>`）、`/iife`（单标签 `pawge.iife.js`，一只官方宠物一个 `pawge-<id>.js` 放在旁边，写了哪只才取哪只，挂载后在 `window.Pawge` 暴露 `instance` / `ready` / `version`）。React 与 Vue 为可选 peer 依赖。
   - 声明式属性（`<script data-*>` 与 `<pawge-companion>` 共用同一套名字）：`pets`（逗号分隔的官方宠物名）、`locale`、`scale`、`max-pets`、`z-index`、`muted`、`debug`、`allow-iframe`、`dom-effects`、`skill-frequency`、`presence`、`app-pages`、`storage`、`storage-namespace`、`hotkeys`（`切换显示键,打开菜单键`）。不合法的值回到默认值，不认识的宠物名经元素的 `pawge-unknown-pets` 事件报告。
   - 同一页面上的全部框架组件与 `<pawge-companion>` 共享一个页面级实例：第一个取用者的选项生效，之后只增加引用计数，最后一个离开时卸载，之后再取用按新选项重建。
 - **服务端渲染安全**：所有包在模块顶层不访问 `window` / `document`，在 Node 与边缘运行时中可被安全 `import`；只有 `mount()` 触及浏览器 API。框架封装只在客户端挂载阶段调用 `mount()`。

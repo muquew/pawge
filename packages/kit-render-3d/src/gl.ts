@@ -35,14 +35,19 @@ uniform float u_shadeMix;
 uniform vec3 u_light;
 uniform int u_bands;
 uniform int u_flat;
+uniform float u_cutoff;
 uniform sampler2D u_tex;
 out vec4 o;
 void main() {
   vec4 base = u_color * texture(u_tex, v_uv);
+  if (u_cutoff > 0.0) {
+    if (base.a < u_cutoff) discard;
+    base.a = 1.0;
+  }
   vec3 c = base.rgb;
   if (u_flat == 0) {
     float d = dot(normalize(v_n), u_light);
-    float f = u_bands == 3 ? (d > 0.35 ? 1.0 : (d > -0.2 ? 0.86 : 0.7)) : (d > 0.0 ? 1.0 : 0.76);
+    float f = u_bands == 0 ? 0.8 + 0.24 * smoothstep(-0.55, 0.75, d) : u_bands == 3 ? (d > 0.35 ? 1.0 : (d > -0.2 ? 0.86 : 0.7)) : (d > 0.0 ? 1.0 : 0.76);
     c = mix(c * f, u_shade, u_shadeMix * (1.0 - f) * 1.6);
   }
   o = vec4(c * base.a, base.a);
@@ -76,19 +81,20 @@ void main() {
   o = vec4(0.0);
 }`;
 
-/** 接触阴影：柔边椭圆，预乘黑色 */
+/** 接触阴影：和 2D 的宠物一样，硬边、单色、暖黑的椭圆（预乘）；u_clip 是能落的范围：左、右、下沿 */
 const SHADOW_FS = `#version 300 es
 precision highp float;
 in vec2 v_local;
 uniform vec4 u_box;
+uniform vec3 u_clip;
 uniform float u_alpha;
 out vec4 o;
 void main() {
-  vec2 p = (v_local / u_box.zw) * 2.0 - 1.0;
-  float r = length(p);
-  float a = u_alpha * (1.0 - smoothstep(0.75, 1.0, r));
-  if (a <= 0.0) discard;
-  o = vec4(0.0, 0.0, 0.0, a);
+  vec2 at = u_box.xy + v_local;
+  float r = length((v_local / u_box.zw) * 2.0 - 1.0);
+  float a = u_alpha * clamp((1.0 - r) / max(fwidth(r), 1e-4) + 0.5, 0.0, 1.0);
+  if (a <= 0.0 || at.x < u_clip.x || at.x > u_clip.y || at.y > u_clip.z) discard;
+  o = vec4(vec3(24.0, 17.0, 10.0) / 255.0 * a, a);
 }`;
 
 export class GlProgramError extends Error {
@@ -131,8 +137,8 @@ function uniforms<K extends string>(gl: WebGL2RenderingContext, p: WebGLProgram,
   return out;
 }
 
-const TOON_UNIFORMS = ['u_rect', 'u_outline', 'u_depthBias', 'u_color', 'u_shade', 'u_shadeMix', 'u_light', 'u_bands', 'u_flat', 'u_tex'] as const;
-const QUAD_UNIFORMS = ['u_rect', 'u_box', 'u_depth', 'u_radius', 'u_alpha'] as const;
+const TOON_UNIFORMS = ['u_rect', 'u_outline', 'u_depthBias', 'u_color', 'u_shade', 'u_shadeMix', 'u_light', 'u_bands', 'u_flat', 'u_cutoff', 'u_tex'] as const;
+const QUAD_UNIFORMS = ['u_rect', 'u_box', 'u_depth', 'u_radius', 'u_alpha', 'u_clip'] as const;
 
 export interface ToonProgram {
   readonly program: WebGLProgram;

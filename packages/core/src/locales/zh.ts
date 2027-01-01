@@ -41,6 +41,8 @@ export const ZH: Readonly<Record<BaseMessageKey, string>> = {
   'fault.resting': '它有点不舒服，先去休息了',
   'onboarding.hint': '右键点我，看看我会什么',
   'onboarding.hintTouch': '长按我，看看我会什么',
+  'onboarding.hintPlain': '右键点我，有菜单',
+  'onboarding.hintPlainTouch': '长按我，有菜单',
   'skill.wait': '稍等',
   'memory.import.invalid': '这个文件不是有效的记忆包',
   'memory.import.done': '记忆已导入',

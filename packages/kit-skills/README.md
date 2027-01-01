@@ -25,6 +25,11 @@ export const createMyPet = () =>
   });
 ```
 
+`skills` is optional: a pet without any keeps you company and has no “Skills” in its menu. Two more options for pets that move like animals:
+
+- `riseSec`: how long it takes to get up from a pose, for example `{ sit: 0.8, sleep: 1.25 }`. Sent somewhere while it sits or lies, it gets up first and then walks.
+- `watchesPointer: false`: it doesn’t turn its head after the mouse. It still looks when it is clicked or called.
+
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)

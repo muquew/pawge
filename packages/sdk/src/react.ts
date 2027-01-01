@@ -13,7 +13,7 @@ import { acquirePawge, applyLiveOptions, liveOptionsKey } from './shared.js';
  */
 export interface UsePawgeProps {
   readonly options?: PawgeOptions | undefined;
-  /** 官方宠物名（`bookmark`、`chameleon`）；options.pets 非空时忽略 */
+  /** 官方宠物名（`bookmark`、`chameleon`、`sheepdog`）；options.pets 非空时忽略 */
   readonly pets?: ReadonlyArray<string> | string | undefined;
 }
 
@@ -43,7 +43,7 @@ export interface PawgeCompanionProps extends UsePawgeProps {
   readonly onReady?: ((pawge: PawgeInstance) => void) | undefined;
 }
 
-/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark,chameleon" />` */
+/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark" />` */
 export function PawgeCompanion(props: PawgeCompanionProps): null {
   const pawge = usePawge(props);
   const onReady = useRef(props.onReady);

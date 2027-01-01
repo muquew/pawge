@@ -19,15 +19,19 @@ const REPO = resolve(HERE, '../../..');
 /** Job list: output path (relative to the repo root) → query. Pixel art renders at 1 image px per art px (dpr 1, size = heightPx); the site scales it up with image-rendering: pixelated. */
 const B = { subject: 'bookmark', backend: 'vector', size: 240, turn: 0.5 };
 const C = { subject: 'chameleon', backend: 'pixel', size: 64, dpr: 1, turn: 0.5, pad: 2 };
+const D = { subject: 'sheepdog', backend: 'toon3d', size: 240, turn: 0.55 };
 const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
   // the big one on each pet's poster on the site (a new pet gets a line here, next to its apps/site/src/pets/<id>.ts)
   ['apps/site/src/pets/bookmark.webp', { ...B, size: 260, pose: 'wave', expression: 'happy' }],
   ['apps/site/src/pets/chameleon.webp', { ...C, facing: -1, pose: 'tongueReach', tongue: 40, rise: 0.12 }],
+  ['apps/site/src/pets/sheepdog.webp', { ...D, size: 300, pose: 'sit', expression: 'happy' }],
   // the small one in the extension's window, at twice its size: up to 136 px tall, and pixel art in whole steps
   ['apps/extension/src/popup/pets/bookmark.png', { ...B, size: 43, expression: 'happy' }],
   ['apps/extension/src/popup/pets/chameleon.png', { ...C, size: 128, pad: 0 }],
+  ['apps/extension/src/popup/pets/sheepdog.png', { ...D, size: 56, pad: 0, pose: 'sit', expression: 'happy' }],
   ['.github/assets/pet-bookmark.png', { ...B, size: 300, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { ...C, size: 192, dpr: 1 }],
+  ['.github/assets/pet-sheepdog.png', { ...D, size: 300, pose: 'sit', expression: 'happy' }],
 ]);
 
 /** Quality 1 is lossless in Chromium: pixel art stays exact @param {{ png: string, quality: number }} shot */

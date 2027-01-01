@@ -994,9 +994,13 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
     }
   });
 
-  it('拿不到 WebGL2 上下文时分配即以 ERR_SURFACE_UNAVAILABLE 失败，不留半成品画布', () => {
+  it('拿不到 WebGL2 上下文时分配即以 ERR_SURFACE_UNAVAILABLE 失败，不留半成品画布，也没在页面里进出过', () => {
     const s = makeStage();
+    const watch = new MutationObserver(() => undefined);
+    watch.observe(s.root(), { childList: true, subtree: true });
     expect(() => s.stage.allocateSlotSurfaces('slot-0', 'webgl2')).toThrow(expect.objectContaining({ code: 'ERR_SURFACE_UNAVAILABLE' }) as Error);
+    expect(watch.takeRecords()).toEqual([]);
+    watch.disconnect();
     expect(s.root().querySelectorAll('.pawge-slot').length).toBe(0);
     expect(s.root().querySelectorAll('canvas').length).toBe(0);
     s.stage.dispose();

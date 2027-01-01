@@ -10,6 +10,7 @@ import { acquirePawge, applyLiveOptions, liveOptionsKey, type PawgeLease } from 
  */
 export interface UsePawgeInput {
   readonly options?: PawgeOptions | undefined;
+  /** 官方宠物名（`bookmark`、`chameleon`、`sheepdog`）；options.pets 非空时忽略 */
   readonly pets?: ReadonlyArray<string> | string | undefined;
 }
 
@@ -29,7 +30,7 @@ export function usePawge(input: UsePawgeInput = {}): ShallowRef<PawgeInstance | 
   return instance;
 }
 
-/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark,chameleon" @ready="..." />` */
+/** 不渲染任何 DOM 的组件形式：`<PawgeCompanion pets="bookmark" @ready="..." />` */
 export const PawgeCompanion: Component = defineComponent({
   name: 'PawgeCompanion',
   props: {

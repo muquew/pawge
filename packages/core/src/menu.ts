@@ -18,6 +18,8 @@ export interface MenuContext {
   readonly effectOptions: ReadonlyArray<DomEffectsPolicy>;
   readonly muted: boolean;
   readonly skillBubble: boolean;
+  /** 场上有没有会技能的宠物：活跃度、效果深度、技能名都只管技能，一只都不会时不列 */
+  readonly anySkills: boolean;
   /** 已跳闸且仍可重新召唤的槽位 */
   readonly resummonable: ReadonlyArray<Slot>;
   readonly visible: boolean;
@@ -68,10 +70,11 @@ function skillItem(ctx: MenuContext, slot: Slot, meta: PetSkillMeta, state: Skil
 }
 
 function settingsItem(ctx: MenuContext): ContextMenuAction {
+  const muted: ContextMenuAction = { id: 'muted', label: ctx.t('menu.settings.muted'), checked: ctx.muted, onSelect: () => ctx.act.setMuted(!ctx.muted) };
   return {
     id: 'settings',
     label: ctx.t('menu.settings'),
-    children: [
+    children: !ctx.anySkills ? [muted] : [
       {
         id: 'frequency',
         label: ctx.t('menu.settings.frequency'),
@@ -82,7 +85,7 @@ function settingsItem(ctx: MenuContext): ContextMenuAction {
         label: ctx.t('menu.settings.effects'),
         children: ctx.effectOptions.map((p) => ({ id: `effects:${p}`, label: ctx.t(`effects.${p}`), checked: ctx.effects === p, onSelect: () => ctx.act.setEffects(p) })),
       },
-      { id: 'muted', label: ctx.t('menu.settings.muted'), checked: ctx.muted, onSelect: () => ctx.act.setMuted(!ctx.muted) },
+      muted,
       { id: 'skillBubble', label: ctx.t('menu.settings.skillBubble'), checked: ctx.skillBubble, onSelect: () => ctx.act.setSkillBubble(!ctx.skillBubble) },
     ],
   };
@@ -102,17 +105,21 @@ export function buildMenu(ctx: MenuContext, slot: Slot | null): ContextMenuActio
     items.push({ id: 'pet', label: ctx.t('menu.pet'), onSelect: () => ctx.act.pet(slot) });
     items.push({ id: 'call', label: ctx.t('menu.call'), onSelect: () => ctx.act.call(slot) });
 
-    const skills = ctx.skills(slot).filter((s) => s.trigger !== 'auto');
+    const known = ctx.skills(slot);
+    const skills = known.filter((s) => s.trigger !== 'auto');
     const states = ctx.skillStates(slot);
     const badge = slot.badge && skills.length > 0;
-    items.push({
-      id: 'skills',
-      label: ctx.t('menu.skills'),
-      badge,
-      children: skills.length > 0
-        ? skills.map((m) => skillItem(ctx, slot, m, states.find((s) => s.id === m.id)))
-        : [{ id: 'skills:empty', label: ctx.t('menu.skills.empty'), disabled: true }],
-    });
+    // 天生没有技能的宠物（牧羊犬）不列这一项
+    if (known.length > 0) {
+      items.push({
+        id: 'skills',
+        label: ctx.t('menu.skills'),
+        badge,
+        children: skills.length > 0
+          ? skills.map((m) => skillItem(ctx, slot, m, states.find((s) => s.id === m.id)))
+          : [{ id: 'skills:empty', label: ctx.t('menu.skills.empty'), disabled: true }],
+      });
+    }
     if (badge) ctx.act.skillsMenuSeen(slot);
 
     const asleep = slot.state.stance === 'sleeping';

@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 
-/** 敏感框（蓝图 4.1 第 4 条）：密码与信用卡号属于 sensitiveInput，聚焦时宠物必须背身或捂眼 */
+/** 敏感框（蓝图 4.1 第 4 条）：密码与信用卡号属于 sensitiveInput，聚焦时宠物必须不看（背身、捂眼，或者趴下） */
 export function SensitiveForm(): JSX.Element {
   return (
     <section id="pg-forms" className="pg-section">

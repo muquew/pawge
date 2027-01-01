@@ -16,6 +16,7 @@
     "dag/**/*.mjs",
     "i18n/**/*.mjs",
     "release/**/*.mjs",
+    "testing/**/*.mjs",
     "lint-fixtures/verify.mjs",
     "eslint-plugin/**/*.mjs",
     "create-pawge-pet/*.mjs",

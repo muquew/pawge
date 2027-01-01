@@ -1,0 +1,62 @@
+{
+  "name": "@pawge/pet-sheepdog",
+  "version": "1.1.0",
+  "description": "Sheepdog, an official Pawge pet: a quiet, shaggy 3D dog that keeps you company.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "pawge-pet",
+    "sheepdog",
+    "dog",
+    "3d"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/main/pets/sheepdog#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "pets/sheepdog"
+  },
+  "license": "Apache-2.0 AND CC-BY-4.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./card": {
+      "@pawge/source": "./src/card.ts",
+      "types": "./dist/card.d.ts",
+      "import": "./dist/card.js"
+    },
+    "./model-data": {
+      "@pawge/source": "./src/art/model-data.ts",
+      "types": "./dist/art/model-data.d.ts",
+      "import": "./dist/art/model-data.js"
+    }
+  },
+  "files": [
+    "dist",
+    "art/CREDITS.md"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/kit-brain": "workspace:*",
+    "@pawge/kit-motion": "workspace:*",
+    "@pawge/kit-render-2d": "workspace:*",
+    "@pawge/kit-render-3d": "workspace:*",
+    "@pawge/kit-skills": "workspace:*",
+    "@pawge/vocab": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@vitest/browser-playwright": "5.1.2"
+  }
+}

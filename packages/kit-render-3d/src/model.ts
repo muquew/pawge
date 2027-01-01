@@ -25,6 +25,12 @@ export interface ToonFaceSpec {
   readonly hide?: ReadonlyArray<string>;
   /** 材质名 → 替换材质名（贴图切换式表情） */
   readonly materials?: Readonly<Record<string, string>>;
+  /** 节点名 → 叠加在动画上的转动：[点头, 转头, 歪头]，角度，绕节点自己的位置、按模型的轴（+X / +Y / +Z）转。耳朵、下巴、舌头和头用它做表情 */
+  readonly bones?: Readonly<Record<string, readonly [number, number, number]>>;
+  /** 来回摆（摇尾巴）：每秒 hz 下，各节点摆到 [点头, 转头, 歪头] 这么多度，后一个比前一个慢一点 */
+  readonly sway?: { readonly hz: number; readonly bones: Readonly<Record<string, readonly [number, number, number]>> };
+  /** 激活时循环播放的动画名：只盖住它自己驱动的节点（张着嘴喘气、摇尾巴），其余照旧跟着姿态走 */
+  readonly animation?: string;
 }
 
 export interface ToonClipSpec {
@@ -34,6 +40,14 @@ export interface ToonClipSpec {
   /** time：按时间推进；gait：片段时间 = 步态相位 × 时长（walk / run 默认 gait） */
   readonly drive?: 'time' | 'gait';
   readonly speed?: number;
+  /** 换到这个姿态时交叉淡化多久（秒），默认 POSE_MIX_SEC */
+  readonly mixSec?: number;
+  /** 这个姿态里头跟着视线转多少，0 – 1，默认 1（睡着、舔、刨土时给 0） */
+  readonly look?: number;
+  /** 进入这个姿态前先演一遍的过场（坐下、躺下）；after 列出从哪些姿态过来才演，不给就是从别的任何姿态 */
+  readonly enter?: { readonly animation: string; readonly after?: ReadonlyArray<string> };
+  /** 离开这个姿态时先演一遍的过场（站起来）；before 列出换到哪些姿态才演，别的（被拎起来、跳）直接换 */
+  readonly leave?: { readonly animation: string; readonly before: ReadonlyArray<string> };
   readonly markers?: ReadonlyArray<{ readonly at: number; readonly marker: ContactMarker }>;
 }
 
@@ -64,13 +78,23 @@ export interface PawgeGltfExtrasV1 {
   readonly expressions?: Readonly<Record<string, ToonFaceSpec>>;
   /** 闭眼时叠加的外观（眨眼节奏由大脑的 blinkMode 决定） */
   readonly blink?: ToonFaceSpec;
-  /** 视线：头部节点按注视方向偏航 / 俯仰 */
-  readonly gaze?: { readonly node: string; readonly maxYawRad?: number; readonly maxPitchRad?: number };
+  /**
+   * 视线：node 按注视方向偏航 / 俯仰，跟得快（眼睛或头）。
+   * head：另有一个节点慢慢跟上，只跟真的注视目标，不跟随机扫视；眼珠先到、头后到，不会整个头忽然一扭
+   */
+  readonly gaze?: { readonly node: string; readonly maxYawRad?: number; readonly maxPitchRad?: number; readonly head?: { readonly node: string; readonly maxYawRad: number; readonly maxPitchRad: number } };
+  /** 转身的起步也柔和（临界阻尼，Hz）；默认不用，按固定时间常数趋近 */
+  readonly turnSoftHz?: number;
+  /**
+   * 镜头：默认视线与地面齐平。四条腿的长身子会被自己的胸口挡住脸，给 above 就像从略高处看：前面的部位画低一点，
+   * 贴地的部位（脚）仍在地面线上。distance 是默认镜头距离的倍数，越大透视越弱
+   */
+  readonly view?: { readonly distance: number; readonly above: number };
   readonly chains?: ReadonlyArray<ToonChainSpec>;
-  /** scale = 1 时的描边宽度（CSS px），默认 1.5 */
+  /** scale = 1 时的描边宽度（CSS px），默认 1.5；0 为不描边 */
   readonly outlineWidthPx?: number;
-  /** Toon 色阶数，默认 3 */
-  readonly bands?: 2 | 3;
+  /** Toon 色阶数，默认 3；'soft' 不分阶，明暗平滑过渡（贴图里已经画好明暗的模型用） */
+  readonly bands?: 2 | 3 | 'soft';
 }
 
 export type Interp = 'LINEAR' | 'STEP' | 'CUBICSPLINE';
@@ -99,6 +123,8 @@ export interface ModelMaterial {
   readonly unlit: boolean;
   readonly doubleSided: boolean;
   readonly blend: boolean;
+  /** 镂空（alphaMode: MASK）：不透明度低于它的像素不画；0 为不镂空 */
+  readonly cutoff: number;
   /** 配饰材质（extras.pawgeAccessory = true，如回形针、天线）：只计入绘制包围盒，不计入碰撞框 */
   readonly accessory: boolean;
 }
@@ -175,6 +201,17 @@ function toFace(raw: unknown, where: string, problems: string[]): void {
     const v = raw[key];
     if (v !== undefined && (!Array.isArray(v) || v.some((x) => typeof x !== 'string'))) problems.push(`${where}.${key} 必须是节点名数组`);
   }
+  if (raw['animation'] !== undefined && typeof raw['animation'] !== 'string') problems.push(`${where}.animation 必须是动画名`);
+  const turns = (bones: unknown, at: string): void => {
+    if (!isRecord(bones)) problems.push(`${at} 必须是对象`);
+    else for (const [b, v] of Object.entries(bones)) if (!Array.isArray(v) || v.length !== 3 || v.some((x) => typeof x !== 'number' || !Number.isFinite(x))) problems.push(`${at}.${b} 必须是 [点头, 转头, 歪头] 三个角度`);
+  };
+  if (raw['bones'] !== undefined) turns(raw['bones'], `${where}.bones`);
+  const sway = raw['sway'];
+  if (sway !== undefined) {
+    if (!isRecord(sway) || typeof sway['hz'] !== 'number' || !(sway['hz'] > 0)) problems.push(`${where}.sway 需要 { hz, bones }`);
+    else turns(sway['bones'], `${where}.sway.bones`);
+  }
   for (const key of ['morphs', 'materials'] as const) {
     const v = raw[key];
     if (v !== undefined && !isRecord(v)) problems.push(`${where}.${key} 必须是对象`);
@@ -197,6 +234,15 @@ export function validatePawgeExtras(raw: unknown): { readonly extras: PawgeGltfE
         continue;
       }
       if (c['drive'] !== undefined && c['drive'] !== 'time' && c['drive'] !== 'gait') problems.push(`clips.${pose}.drive 只能是 time / gait`);
+      const mix = c['mixSec'];
+      if (mix !== undefined && (typeof mix !== 'number' || !(mix > 0))) problems.push(`clips.${pose}.mixSec 必须是正数`);
+      const look = c['look'];
+      if (look !== undefined && (typeof look !== 'number' || !(look >= 0) || look > 1)) problems.push(`clips.${pose}.look 必须在 [0, 1] 之间`);
+      const list = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+      const enter = c['enter'];
+      if (enter !== undefined && (!isRecord(enter) || typeof enter['animation'] !== 'string' || (enter['after'] !== undefined && !list(enter['after'])))) problems.push(`clips.${pose}.enter 需要 { animation, after? }`);
+      const leave = c['leave'];
+      if (leave !== undefined && (!isRecord(leave) || typeof leave['animation'] !== 'string' || !list(leave['before']))) problems.push(`clips.${pose}.leave 需要 { animation, before }`);
       const markers = c['markers'];
       if (markers !== undefined) {
         if (!Array.isArray(markers)) problems.push(`clips.${pose}.markers 必须是数组`);
@@ -215,6 +261,12 @@ export function validatePawgeExtras(raw: unknown): { readonly extras: PawgeGltfE
   if (raw['blink'] !== undefined) toFace(raw['blink'], 'blink', problems);
   const gaze = raw['gaze'];
   if (gaze !== undefined && (!isRecord(gaze) || typeof gaze['node'] !== 'string')) problems.push('extras.pawge.gaze.node 必须是节点名');
+  const head = isRecord(gaze) ? gaze['head'] : undefined;
+  if (head !== undefined && (!isRecord(head) || typeof head['node'] !== 'string' || typeof head['maxYawRad'] !== 'number' || typeof head['maxPitchRad'] !== 'number')) problems.push('extras.pawge.gaze.head 需要 { node, maxYawRad, maxPitchRad }');
+  const view = raw['view'];
+  if (view !== undefined && (!isRecord(view) || typeof view['distance'] !== 'number' || !(view['distance'] >= 1) || typeof view['above'] !== 'number')) problems.push('extras.pawge.view 需要 { distance ≥ 1, above }');
+  const soft = raw['turnSoftHz'];
+  if (soft !== undefined && (typeof soft !== 'number' || !(soft > 0))) problems.push('extras.pawge.turnSoftHz 必须是正数');
   const chains = raw['chains'];
   if (chains !== undefined) {
     if (!Array.isArray(chains)) problems.push('extras.pawge.chains 必须是数组');
@@ -226,7 +278,7 @@ export function validatePawgeExtras(raw: unknown): { readonly extras: PawgeGltfE
   const tys = raw['turnYawScale'];
   if (tys !== undefined && (typeof tys !== 'number' || !(tys > 0) || tys > 1)) problems.push('extras.pawge.turnYawScale 必须在 (0, 1] 之间');
   const bands = raw['bands'];
-  if (bands !== undefined && bands !== 2 && bands !== 3) problems.push('extras.pawge.bands 只能是 2 或 3');
+  if (bands !== undefined && bands !== 2 && bands !== 3 && bands !== 'soft') problems.push("extras.pawge.bands 只能是 2、3 或 'soft'");
   return { extras: problems.length === 0 ? (raw as unknown as PawgeGltfExtrasV1) : null, problems };
 }
 
@@ -329,11 +381,12 @@ function buildModel(glb: Glb): ToonModel {
       unlit: (m as { readonly extensions?: Readonly<Record<string, unknown>> }).extensions?.['KHR_materials_unlit'] !== undefined,
       doubleSided: m.doubleSided === true,
       blend: m.alphaMode === 'BLEND',
+      cutoff: m.alphaMode === 'MASK' ? (m.alphaCutoff ?? 0.5) : 0,
       accessory: m.extras?.['pawgeAccessory'] === true,
     };
   });
   const defaultMaterial = materials.length;
-  materials.push({ name: '(default)', color: [0.8, 0.8, 0.8, 1], token: 'base', texture: null, unlit: false, doubleSided: false, blend: false, accessory: false });
+  materials.push({ name: '(default)', color: [0.8, 0.8, 0.8, 1], token: 'base', texture: null, unlit: false, doubleSided: false, blend: false, cutoff: 0, accessory: false });
   const materialByName = new Map<string, number>();
   materials.forEach((m, i) => {
     if (!materialByName.has(m.name)) materialByName.set(m.name, i);
@@ -490,14 +543,16 @@ function buildModel(glb: Glb): ToonModel {
     animations.set(name, { name, duration, channels });
   });
 
-  for (const [pose, c] of Object.entries(extras.clips)) if (!animations.has(c.animation)) problems.push(`clips.${pose} 引用的动画 "${c.animation}" 不存在`);
+  for (const [pose, c] of Object.entries(extras.clips)) for (const name of [c.animation, c.enter?.animation, c.leave?.animation]) if (name !== undefined && !animations.has(name)) problems.push(`clips.${pose} 引用的动画 "${name}" 不存在`);
   const faceNodes = (face: ToonFaceSpec | undefined, where: string): void => {
-    for (const nm of [...(face?.show ?? []), ...(face?.hide ?? [])]) if (!nodeByName.has(nm)) problems.push(`${where} 引用的节点 "${nm}" 不存在`);
+    if (face?.animation !== undefined && !animations.has(face.animation)) problems.push(`${where} 引用的动画 "${face.animation}" 不存在`);
+    for (const nm of [...(face?.show ?? []), ...(face?.hide ?? []), ...Object.keys(face?.bones ?? {}), ...Object.keys(face?.sway?.bones ?? {})]) if (!nodeByName.has(nm)) problems.push(`${where} 引用的节点 "${nm}" 不存在`);
     for (const [a, b] of Object.entries(face?.materials ?? {})) if (!materialByName.has(a) || !materialByName.has(b)) problems.push(`${where}.materials 引用的材质 "${a}" / "${b}" 不存在`);
   };
   for (const [k, f] of Object.entries(extras.expressions ?? {})) faceNodes(f, `expressions.${k}`);
   faceNodes(extras.blink, 'blink');
   if (extras.gaze && !nodeByName.has(extras.gaze.node)) problems.push(`gaze.node "${extras.gaze.node}" 不存在`);
+  if (extras.gaze?.head && !nodeByName.has(extras.gaze.head.node)) problems.push(`gaze.head.node "${extras.gaze.head.node}" 不存在`);
   const defaultHidden = new Set<number>();
   for (const f of [...Object.values(extras.expressions ?? {}), ...(extras.blink ? [extras.blink] : [])]) for (const nm of f.show ?? []) {
     const idx = nodeByName.get(nm);

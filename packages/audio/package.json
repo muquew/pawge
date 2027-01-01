@@ -1,6 +1,6 @@
 {
   "name": "@pawge/audio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Procedural sound for Pawge pets: one lazy AudioContext, nine synthesized recipes, no audio files.",
   "keywords": [
     "pawge",

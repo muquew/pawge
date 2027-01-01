@@ -20,6 +20,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@pawge/pet-bookmark": "workspace:*",
     "@pawge/pet-chameleon": "workspace:*",
+    "@pawge/pet-sheepdog": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "astro": "^7.5.2",

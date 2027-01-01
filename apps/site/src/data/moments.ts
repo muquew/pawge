@@ -14,7 +14,7 @@ export const MOMENTS: ReadonlyArray<{ readonly id: string; readonly text: Bi; re
   },
   {
     id: 'cover',
-    text: { zh: '你输密码的时候，宠物会自觉把眼睛捂上。', en: 'Your pet covers its eyes while you type a password.' },
+    text: { zh: '你输密码的时候，宠物会自觉不看。', en: 'Your pet won’t look while you type a password.' },
     alt: { zh: '登录框正在输入密码，一只宠物站在上面捂住眼睛，说：“我不看，我不看”', en: 'A password being typed into a sign-in form while a pet covers its eyes and says “I’m not looking, I promise.”' },
   },
 ];

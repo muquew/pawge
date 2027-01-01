@@ -38,7 +38,8 @@ export async function openRig() {
     }
   });
   await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
-  const browser = await chromium.launch();
+  // 牧羊犬是三维的，没有显卡的机器上要软件画的 WebGL2
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   return { browser, origin: `http://127.0.0.1:${server.address().port}`, close: async () => { await browser.close(); server.close(); } };
 }
 

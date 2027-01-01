@@ -96,7 +96,9 @@ export interface StageDom {
   /** 根元素的缩放和舞台现在抵消的不一样了（rootZoom） */
   zoomStale(): boolean;
   syncZoom(): void;
+  /** 只做出来，不放进页面：宠物画得出来了才放（addSlotContainer） */
   createSlotContainer(slotId: string): HTMLElement;
+  addSlotContainer(slot: HTMLElement): void;
   destroy(): void;
 }
 
@@ -198,8 +200,10 @@ export function buildStageDom(doc: Document, opts: { readonly zIndex: number; re
       const slot = div('pawge-slot');
       slot.dataset['slot'] = slotId;
       slot.setAttribute('aria-hidden', 'true');
-      viewportEl.insertBefore(slot, targetLayer);
       return slot;
+    },
+    addSlotContainer(slot) {
+      viewportEl.insertBefore(slot, targetLayer);
     },
     destroy() {
       host.remove();

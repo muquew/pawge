@@ -1,6 +1,6 @@
 {
   "name": "@pawge/dom-sandbox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Transactional DOM effects for Pawge: leases on compositor animations, glyphs and regions, with zero-residue rollback.",
   "keywords": [
     "pawge",

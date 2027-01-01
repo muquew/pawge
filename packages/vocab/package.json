@@ -1,6 +1,6 @@
 {
   "name": "@pawge/vocab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Runtime constants for the Pawge contract vocabulary: poses, expressions, verbs, materials and more.",
   "keywords": [
     "pawge",

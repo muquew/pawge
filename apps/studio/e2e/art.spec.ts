@@ -101,6 +101,22 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await snapshot(page, '#art-matrix', 'chameleon-expressions.png');
   });
 
+  test('牧羊犬：三维身子的全部姿态与全部表情都能画出', async ({ page }) => {
+    const errors = await open(page);
+    // 无头的 Firefox 没有 WebGL2，三维的画不出来
+    test.skip(!(await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null)), '这个浏览器没有 WebGL2');
+    await page.locator('#art-subject').selectOption('sheepdog');
+    await page.locator('#art-mode').selectOption('poses');
+    const unpainted = async (of: string): Promise<string[] | null> => {
+      const cells = (await report(page)).filter((c) => c.key.startsWith(`mx:sheepdog:${of}`));
+      return cells.length === 0 ? null : cells.filter((c) => !c.painted || c.backend !== 'toon3d').map((c) => c.key);
+    };
+    await expect.poll(() => unpainted('poses'), { timeout: 20_000 }).toEqual([]);
+    await page.locator('#art-mode').selectOption('expressions');
+    await expect.poll(() => unpainted('expressions'), { timeout: 20_000 }).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test('导入 SVG 部件：类样式与 style 属性改写为演示属性、按骨骼落位、颜色映射到色板；未知骨骼给出提示', async ({ page }) => {
     const errors = await open(page);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

@@ -130,7 +130,8 @@ const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
 /** 用 Noto Sans SC 顶替苹方（见文件头） */
 const SANS_ZH_FACE = SANS_ZH ? `@font-face{font-family:"PingFang SC";font-weight:100 900;font-display:block;src:url(http://127.0.0.1:${String(port)}/__sanszh) format("truetype")}` : '';
-const browser = await chromium.launch();
+// 牧羊犬是三维的，没有显卡的机器上要软件画的 WebGL2
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   /** 输出文件、版面宽高（CSS 像素）、像素比、内容、主题、语言 */
   const jobs = /** @type {Array<[string, number, number, number, string, Theme, Lang]>} */ ([]);
@@ -148,7 +149,7 @@ try {
     await shot.close();
     console.log(`${out}  ${String(w * dpr)}×${String(h * dpr)}`);
   }
-  // Pet Studio：一篇普通随笔（?page=article）上放一只书签精灵、一只变色龙；时钟定在下午（宠物有作息），随机数定种子。
+  // Pet Studio：一篇普通随笔（?page=article）上，三只官方宠物都在；时钟定在下午（宠物有作息），随机数定种子。
   // 面板只展开“宠物”一段。入场 9 秒后请书签精灵在导语上划一道荧光笔，14 秒请变色龙吐舌拽“收藏”；
   // 不按秒数拍，而是逐帧看变色龙的动作，舌头粘上按钮、按钮被拽歪的那一帧拍下来（这时引导气泡早已收起）
   const studio = await browser.newPage({ viewport: { width: 1280, height: 880 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
@@ -164,7 +165,7 @@ try {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   });
-  const STUDIO_URL = `http://127.0.0.1:${String(port)}/index.html?page=article&kinds=bookmark,chameleon`;
+  const STUDIO_URL = `http://127.0.0.1:${String(port)}/index.html?page=article&kinds=bookmark,chameleon,sheepdog`;
   const STUDIO_FACES = `${SANS_ZH_FACE}@font-face{font-family:"Smiley Sans";font-weight:400;font-display:block;src:url(http://127.0.0.1:${String(port)}/__smiley) format("woff2")}`;
   await studio.goto(STUDIO_URL);
   await studio.addStyleTag({ content: STUDIO_FACES });

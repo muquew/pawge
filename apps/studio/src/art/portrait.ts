@@ -1,7 +1,7 @@
 /**
  * 立绘渲染页（门面与官网素材用，蓝图 BRAND 第 6 条“宠物立绘取自宠物的真实渲染”）：
  * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
- * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
+ * 参数：subject（bookmark / chameleon / sheepdog / dummy-box）、backend、pose、expression、size（站立高度 px）、
  * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）；
  * 变色龙另有 tongue（舌头水平伸出 px）、rise（每 px 上抬多少）；
  * camo（如 ffe14a）让它拟态成这个颜色，和伪装技能走同一条调色通道。
@@ -53,6 +53,8 @@ async function render(): Promise<{ png: string; width: number; height: number; g
   const vp = cellViewport(w, h, scale, dpr, 'light');
   const puppet = createPuppetFor(backend, subject.character, subject.assets);
   puppet.mount(vp);
+  // 3D 后端的贴图要先解开
+  if ('ready' in puppet) await puppet.ready;
   const x = Math.round((w / 2) * dpr) / dpr;
   const y = Math.round((h - size * 0.672) * dpr) / dpr;
   const input = (time: number): PuppetFrameInput => ({

@@ -275,18 +275,14 @@ export class DomStage implements StageController {
   allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): DomSlotSurfaces {
     this.releaseSlotSurfaces(slotId);
     const container = this.#dom.createSlotContainer(slotId);
-    let surfaces: DomSlotSurfaces;
-    try {
-      surfaces = new DomSlotSurfaces(container, renderMode, {
-        dpr: () => this.#viewport.info.dpr,
-        now: this.#now,
-        viewport: () => this.#viewport.info,
-        glPool: this.#glPool,
-      });
-    } catch (err) {
-      container.remove();
-      throw err;
-    }
+    // 拿不到绘制上下文时在这里就抛出：还没放进页面，不留半成品，也不在页面里进出一下
+    const surfaces = new DomSlotSurfaces(container, renderMode, {
+      dpr: () => this.#viewport.info.dpr,
+      now: this.#now,
+      viewport: () => this.#viewport.info,
+      glPool: this.#glPool,
+    });
+    this.#dom.addSlotContainer(container);
     this.#slots.set(slotId, { surfaces });
     this.#scheduler.addSlot(slotId, 'active');
     return surfaces;

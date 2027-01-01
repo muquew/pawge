@@ -32,3 +32,7 @@ pnpm --filter @pawge/extension e2e
 ```
 
 依次：构建（含只供测试的 `dist/chromium-e2e`）、Firefox `web-ext lint` 冒烟、Playwright 加载 Chromium 扩展的端到端用例。
+
+## 谢谢
+
+牧羊犬的模型和动作改自 Blender Studio 的游戏 DOGWALK：(CC) Blender Foundation | [studio.blender.org](https://studio.blender.org)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（[改了什么](../../pets/sheepdog/art/CREDITS.md)）。

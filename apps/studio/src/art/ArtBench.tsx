@@ -53,7 +53,7 @@ export function ArtBench({ engine, subjects, initial }: { readonly engine: Previ
         <label>
           视图{' '}
           <select id="art-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-            <option value="compare">四种后端并排</option>
+            <option value="compare">各后端并排</option>
             <option value="poses">单一后端 · 全部姿态</option>
             <option value="expressions">单一后端 · 全部表情</option>
           </select>

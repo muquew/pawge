@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { SCRIPT_KB } from '../src/data/sdk';
+import { PET_KB, SCRIPT_KB } from '../src/data/sdk';
 
 /**
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
@@ -904,6 +904,29 @@ test.describe('手机上的宠物页', () => {
   });
 });
 
+test('安装页：每只宠物的 id 都写在代码上面的卡片上，每一段代码里只写一只；宠物页最下面的许可一行一只', async ({ page }) => {
+  const [first = '', ...others] = OFFICIAL_PET_NAMES;
+  for (const lang of LANGS) {
+    await page.goto(`/${lang}/install/#site`);
+    await expect(page.locator('.ids li code')).toHaveText([...OFFICIAL_PET_NAMES]);
+    const samples = await page.locator('#site pre code').allTextContents();
+    expect(samples.length).toBeGreaterThanOrEqual(5);
+    for (const code of samples) {
+      expect(code).toContain(first);
+      for (const other of others) expect(code).not.toContain(other);
+    }
+    // “宠物看什么、记什么”跟在问偷看的那一条后面，不跟着条数跑到别的问题上去
+    const spy = lang === 'zh' ? '会偷看我的访客吗？' : 'Does it spy on my visitors?';
+    await expect(page.locator('#site .folds details').filter({ has: page.locator('a') })).toHaveCount(1);
+    await expect(page.locator('#site .folds details').filter({ has: page.locator('a') }).locator('summary')).toHaveText(spy);
+    await page.goto(`/${lang}/pets/`);
+    // 自己画的那只不用谢谁
+    const credits = await page.locator('.notes li').allTextContents();
+    expect(credits.length).toBeGreaterThan(0);
+    for (const credit of credits) expect(credit.match(/CC0|CC BY \d/g), credit).toHaveLength(1);
+  }
+});
+
 test.describe('手机上的安装页', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -1248,12 +1271,36 @@ test('有一只下载不下来：别的照样在，不会一只都不剩', async
   await openStage(page);
   await page.goto('/zh/pets/');
   const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
-  await expect.poll(here, { timeout: 20_000 }).toBe(1);
+  // 三只少一只；没有 WebGL2 的浏览器里，三维的牧羊犬也来不了
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  await expect.poll(here, { timeout: 20_000 }).toBe(webgl ? 2 : 1);
   for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES]) {
     await turnTo(page, pet);
     await page.waitForTimeout(1200);
     expect(await here(), pet).toBeGreaterThanOrEqual(1);
   }
+});
+
+test('宠物页：三只都在，翻到哪张告示都没有宠物进出', async ({ page }) => {
+  await openStage(page);
+  await page.goto('/zh/pets/');
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  const slots = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
+  await expect.poll(slots, { timeout: 20_000 }).toBe(webgl ? 3 : 2);
+  // 记下谁的画布进来过、离开过：换走一只再叫来一只，只数几只是看不出来的
+  await page.evaluate(() => {
+    const w = window as unknown as { __stage: ShadowRoot; __moves: number };
+    w.__moves = 0;
+    const slot = (n: Node): boolean => n instanceof Element && (n.matches('.pawge-slot') || n.querySelector('.pawge-slot') !== null);
+    new MutationObserver((list) => {
+      for (const m of list) w.__moves += [...m.addedNodes, ...m.removedNodes].filter(slot).length;
+    }).observe(w.__stage, { childList: true, subtree: true });
+  });
+  for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES].filter((p) => webgl || p !== 'sheepdog')) {
+    await turnTo(page, pet);
+    await page.waitForTimeout(800);
+  }
+  expect(await page.evaluate(() => (window as unknown as { __moves: number }).__moves)).toBe(0);
 });
 
 test('首页没有技能按钮，直接碰宠物就有反应；以前存下的首页设置不再生效', async ({ page }) => {
@@ -1262,11 +1309,34 @@ test('首页没有技能按钮，直接碰宠物就有反应；以前存下的�
   });
   // 右键宠物，菜单打得开
   await openPetMenu(page);
-  expect(await page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll('.pawge-slot').length)).toBe(2);
+  // 三只都在；牧羊犬是三维的，这台机器的浏览器没有 WebGL2（无头的 Firefox）时只少它一只，另外两只照样在
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll('.pawge-slot').length);
+  await expect.poll(here, { timeout: 15_000 }).toBe(webgl ? 3 : 2);
   await expect(page.locator('[data-skill]')).toHaveCount(0);
 });
 
-for (const pet of OFFICIAL_PET_NAMES) {
+/** 不会把戏的宠物：告示上没有能点的字，标题底下换一句话 */
+const NO_TRICKS: readonly string[] = ['sheepdog'];
+
+for (const pet of NO_TRICKS) {
+  test(`宠物页：${pet} 不会把戏，翻到它就不再叫人去点标黄的字；翻回来又有了`, async ({ page }) => {
+    await page.goto('/zh/pets/');
+    const press = page.locator('.wall-head .lead:not(.quiet)');
+    const quiet = page.locator('.wall-head .lead.quiet');
+    await expect(press).toBeVisible();
+    await expect(quiet).toBeHidden();
+    await turnTo(page, pet);
+    await expect(quiet).toBeVisible();
+    await expect(press).toBeHidden();
+    await expect(page.locator(`button.trick[data-pet="${pet}"]`)).toHaveCount(0);
+    await turnTo(page, OFFICIAL_PET_NAMES[0] ?? '');
+    await expect(press).toBeVisible();
+    await expect(quiet).toBeHidden();
+  });
+}
+
+for (const pet of OFFICIAL_PET_NAMES.filter((name) => !NO_TRICKS.includes(name))) {
   test(`宠物页：${pet} 的每一个本事都真的演起来，并演完`, async ({ page }) => {
     test.setTimeout(240_000);
     const w = await watch(page);
@@ -1326,8 +1396,8 @@ async function openStage(page: Page): Promise<void> {
   });
 }
 
-/** 用鼠标右键点开一只宠物的菜单；返回找菜单项的几个小工具 */
-async function openPetMenu(page: Page, path = '/zh/'): Promise<{
+/** 用鼠标右键点开一只宠物的菜单，里面要有 item 这一项（不会把戏的宠物没有“技能”）；返回找菜单项的几个小工具 */
+async function openPetMenu(page: Page, path = '/zh/', item = '暂时隐藏'): Promise<{
   /** 菜单项（或宠物身上）的框；没有、看不见、不在窗口里返回 null */
   box(sel: string, text?: string | readonly string[]): Promise<{ x: number; y: number; width: number; height: number } | null>;
   /** 菜单项的中点；没有就抛错 */
@@ -1353,7 +1423,7 @@ async function openPetMenu(page: Page, path = '/zh/'): Promise<{
       async () => {
         const pet = await petPoint(page);
         if (pet) await page.mouse.click(pet.x, pet.y, { button: 'right' });
-        return (await box('.pawge-menuitem', '暂时隐藏')) !== null;
+        return (await box('.pawge-menuitem', item)) !== null;
       },
       { timeout: 20_000, intervals: [500] },
     )
@@ -1643,6 +1713,24 @@ test.describe('手机上翻告示', () => {
     await expect(page.locator('.lifted')).toHaveCount(0);
   });
 
+  test('一进来三只都站在标题下面的线上，都在窗口里', async ({ page }) => {
+    await openStage(page);
+    const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+    for (const [lang, width] of [['zh', 390], ['en', 360]] as const) {
+      await page.setViewportSize({ width, height: 664 });
+      await page.goto(`/${lang}/pets/#sheepdog`);
+      // 脚踩在线上的有几只：画布的底边就在那条线下面一点
+      const onLine = (): Promise<number> =>
+        page.evaluate(() => {
+          const line = document.querySelector('.wall-head')?.getBoundingClientRect().bottom ?? 0;
+          const bodies = [...((window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot canvas') ?? [])].map((c) => c.getBoundingClientRect());
+          return bodies.filter((r) => r.width > 30 && r.height > 30 && r.top < line && r.bottom >= line && r.bottom < line + 60 && r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth).length;
+        });
+      await expect.poll(onLine, { timeout: 20_000, message: `${lang} ${String(width)}` }).toBe(webgl ? OFFICIAL_PET_NAMES.length : OFFICIAL_PET_NAMES.length - 1);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+  });
+
   test('一进来就有宠物站在标题旁边，不用往下滚', async ({ page }) => {
     await openStage(page);
     for (const lang of LANGS) {
@@ -1793,7 +1881,7 @@ for (const lang of LANGS) {
       await page.evaluate(() => document.fonts.ready);
       const stage = page.locator('#sample');
       // 一打开就看得见：那句话、第一个能点的字、宠物脚下的那条边
-      await expect(page.locator('.wall-head .lead'), size).toBeInViewport({ ratio: 0.95 });
+      await expect(page.locator('.wall-head .lead:not(.quiet)'), size).toBeInViewport({ ratio: 0.95 });
       await expect(page.locator('button.trick').first(), size).toBeInViewport({ ratio: 0.95 });
       await expect(stage, size).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), size).toBeLessThanOrEqual(0);
@@ -1927,7 +2015,7 @@ test('气泡上写着“右键点我”，右键点的就是气泡：也打开�
 });
 
 test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
-  const menu = await openPetMenu(page);
+  const menu = await openPetMenu(page, '/zh/', '技能');
   const skills = await menu.mid('技能');
   await page.mouse.click(skills.x, skills.y);
   await expect.poll(() => menu.box('.pawge-menuitem', SKILL)).not.toBeNull();
@@ -2020,7 +2108,7 @@ test.describe('手机上的宠物菜单', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('手指点“技能”只打开技能单，不会顺手点中里面的把戏；点第一行回到上一层', async ({ page }) => {
-    const menu = await openPetMenu(page);
+    const menu = await openPetMenu(page, '/zh/', '技能');
     const tap = async (label: string): Promise<void> => {
       const at = await menu.mid(label);
       await page.touchscreen.tap(at.x, at.y);
@@ -2037,9 +2125,11 @@ test.describe('手机上的宠物菜单', () => {
   });
 });
 
-test('安装页说的那个大小（SCRIPT_KB）和真的差不多：加了宠物，那个数要跟着改', () => {
-  const kb = gzipSync(readFileSync(new URL('../../../packages/sdk/dist/pawge.iife.js', import.meta.url))).length / 1000;
-  expect(Math.abs(kb - SCRIPT_KB), `现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
+test('安装页说的大小（SCRIPT_KB、PET_KB）和真的差不多：哪个文件变了，那个数要跟着改', () => {
+  for (const [file, said] of [['pawge.iife.js', SCRIPT_KB], ...OFFICIAL_PET_NAMES.map((id) => [`pawge-${id}.js`, PET_KB[id]] as const)] as const) {
+    const kb = gzipSync(readFileSync(new URL(`../../../packages/sdk/dist/${file}`, import.meta.url))).length / 1000;
+    expect(Math.abs(kb - said), `${file} 现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
+  }
 });
 
 test('扩展的下载链接都能取到', async ({ page, request }) => {

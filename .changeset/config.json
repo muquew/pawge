@@ -19,6 +19,7 @@
       "@pawge/pet-bookmark",
       "@pawge/pet-chameleon",
       "@pawge/pet-dummy-box",
+      "@pawge/pet-sheepdog",
       "@pawge/sdk",
       "@pawge/stage",
       "@pawge/storage",

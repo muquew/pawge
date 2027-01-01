@@ -10,7 +10,7 @@ export interface PawgeCompanionElement extends HTMLElement {
 }
 
 /**
- * 注册 `<pawge-companion pets="bookmark,chameleon" locale="zh">`（蓝图 7.5 Web Component 薄封装）。
+ * 注册 `<pawge-companion pets="bookmark" locale="zh">`（蓝图 7.5 Web Component 薄封装）。
  * 元素本身不渲染任何内容（`display: none` 由 hidden 属性给出），连接到文档时取用页面级实例，断开时归还引用。
  * 类定义放在函数里，模块顶层不碰浏览器全局（服务端渲染安全）。重复注册同一标签名无副作用。
  */

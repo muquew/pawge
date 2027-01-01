@@ -21,6 +21,8 @@ export interface WebGLBodyPipelineOptions {
 
 /** 接触阴影完全消失的离地高度（px，× scale），与 2D 管线一致 */
 export const SHADOW_FADE_PX = 40;
+/** Shadow half-width as a share of the body's width, as in kit-render-2d */
+const SHADOW_WIDTH = 0.3;
 
 type Occluder = PageSnapshot['occluders'][number];
 
@@ -109,11 +111,15 @@ export class WebGLBodyPipeline implements RenderPipeline {
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
     // on a wall or hanging under a card it touches no floor: a shadow on whatever is below reads as a stray grey smudge
-    const fade = loco.stance === 'climbing' ? 0 : Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
-    const rx = (body.width / 2) * (0.6 + 0.4 * fade);
+    // (and behind the edge it looks out over, its feet are out of sight)
+    const fade = loco.stance === 'climbing' || puppet.hidesFeet?.() === true ? 0 : Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
+    // Same shadow as the 2D pets have (kit-render-2d): narrower than the body, flat, hard-edged
+    const rx = body.width * SHADOW_WIDTH * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);
     const sy = loco.y + loco.groundDistancePx;
     const shadow: Rect2D = { x: loco.x - rx, y: sy - ry, width: rx * 2, height: ry * 2 };
+    // On a card it stays on the card: not past its sides, and not down its face
+    const ground = loco.groundDistancePx < 1 ? snapshot.platforms.find((p) => p.id === loco.anchorPlatformId)?.rect : undefined;
     const layer = surfaces.body;
     let ctx: CanvasRenderingContext2D | WebGL2RenderingContext;
     try {
@@ -142,12 +148,20 @@ export class WebGLBodyPipeline implements RenderPipeline {
     for (const o of snapshot.occluders) {
       if (o.id === loco.peekOccluderId ? intersects(o.rect, paint) : o.alwaysFront && intersects(o.rect, rect)) occluders.push(o);
     }
+    // Asleep in an inner scroller: whatever has scrolled out of that box is not drawn, body and shadow alike. The stage
+    // clears the whole canvas at the start of a frame, so the scissor must not outlive this one
+    const box = loco.bodyClip ?? null;
+    if (box) {
+      const k = gl.drawingBufferWidth / rect.width;
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(Math.round((box.x - rect.x) * k), Math.round(gl.drawingBufferHeight - (box.y + box.height - rect.y) * k), Math.max(0, Math.round(box.width * k)), Math.max(0, Math.round(box.height * k)));
+    }
     puppet.renderWebGL2?.(gl, rect, occluders, viewport);
 
     // 接触阴影：深度放在最远处，只落在躯体与遮挡框之外
     if (fade > 0) {
       if (!this.#shadow?.isValid(gl)) this.#shadow = new QuadProgram(gl, 'shadow');
-      const alpha = (this.#opts.shadowOpacity ?? 0.22) * fade;
+      const alpha = (this.#opts.shadowOpacity ?? 0.16) * fade;
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
       gl.depthMask(false);
@@ -157,9 +171,11 @@ export class WebGLBodyPipeline implements RenderPipeline {
       this.#shadow.draw(gl, rect, shadow, (u) => {
         gl.uniform1f(u.u_depth, 0.999);
         gl.uniform1f(u.u_alpha, alpha);
+        gl.uniform3f(u.u_clip, ground ? ground.x : -1e6, ground ? ground.x + ground.width : 1e6, ground ? ground.y : 1e6);
       });
       gl.depthMask(true);
     }
+    if (box) gl.disable(gl.SCISSOR_TEST);
   }
 }
 

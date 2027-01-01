@@ -26,7 +26,7 @@ export interface PetPage {
   readonly tricks: Readonly<Record<string, SceneSpot | 'pointer'>>;
   /** The words on its sample page. Only what its tricks need */
   readonly scene: { readonly title: Bi; readonly text: Bi; readonly card?: Bi<readonly [string, string]>; readonly note?: Bi };
-  /** Its poster: two inks from its own palette (black text has to be readable on both) and how one runs into the other */
+  /** Its poster: two inks, usually from its own palette (black text has to be readable on both) and how one runs into the other */
   readonly poster: { readonly top: string; readonly paper: string; readonly print: 'halftone' | 'dither' };
   /** The picture on its poster, src/pets/<id>.webp: how wide, in % of the poster; on the floor beside its name, or up on the letters */
   readonly portrait: { readonly share: number; readonly on: 'floor' | 'letters'; readonly alt: Bi };
@@ -55,7 +55,7 @@ export const PETS: readonly SitePet[] = OFFICIAL_PET_NAMES.map((id) => {
 });
 
 /** So many live at once on a page, however many there are: more would be a crowd. The pets page calls in the one you are looking at (scripts/tricks.ts) */
-export const LIVE_PETS = 2;
+export const LIVE_PETS = 3;
 export const firstPets = (): string => OFFICIAL_PET_NAMES.slice(0, LIVE_PETS).join(',');
 
 export function trickName(pet: SitePet, skill: string, lang: Lang): string {
@@ -87,7 +87,9 @@ export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number;
   const beside = Math.max(0, ...pet.name[lang].slice(0, letters ? -1 : undefined).map(wide)) * size + pet.portrait.share <= (letters ? 100 : 95);
   const share = beside || letters ? pet.portrait.share : Math.min(pet.portrait.share, 34);
   const tall = (share * pet.picture.height) / pet.picture.width;
-  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 31), drop: beside || letters ? 11 : 24 };
+  // A name that ends in a letter with a tail (Sheepdog) reaches lower, right where the picture hangs
+  const tail = /[gjpqy]$/.test(pet.name[lang].at(-1) ?? '') ? 4 : 0;
+  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 31) + tail, drop: beside || letters ? 11 : 24 };
 }
 
 export interface Phrase {

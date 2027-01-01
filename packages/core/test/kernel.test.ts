@@ -645,6 +645,22 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(general.items.map((i) => i.id)).toEqual(['settings', 'hide']);
   });
 
+  it('没有技能的宠物：菜单里没有“技能”；页面上谁都不会，设置里也不列管技能的开关；来了一只会的就有了', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    const stage = h.rt.stage();
+    const ids = (path: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+      stage.requestMenu('slot-1', 110, 110);
+      const menu = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+      if (menu?.op !== 'openMenu') return undefined;
+      return (path[0] === undefined ? menu.items : menu.items.find((i) => i.id === path[0])?.children)?.map((i) => i.id);
+    };
+    expect(ids([])).not.toContain('skills');
+    expect(ids(['settings'])).toEqual(['muted']);
+    await h.kernel.addPet(new ProbePet(h.log, { skills }));
+    expect(ids([])).not.toContain('skills');
+    expect(ids(['settings'])).toEqual(['frequency', 'effects', 'muted', 'skillBubble']);
+  });
+
   it('要靠鼠标指针演的技能：触屏上菜单里不列', async () => {
     await h.kernel.addPet(new ProbePet(h.log, { skills: [...skills, { id: 'bug', nameKey: 'skill.zap', maxTier: 'overlay', trigger: 'both', needsPointer: true }] }));
     const stage = h.rt.stage();
@@ -894,12 +910,12 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(said()).toBe(3);
   });
 
-  it('首次见面：用手指点的说“长按”；窗口窄、手里还是鼠标的照样说“右键”', async () => {
-    for (const [touch, text] of [[true, 'Long-press me to see what I can do'], [false, 'Right-click me to see what I can do']] as const) {
+  it('首次见面：用手指点的说“长按”；窗口窄、手里还是鼠标的照样说“右键”；什么把戏都不会的不说“看看我会什么”', async () => {
+    for (const [touch, able, text] of [[true, true, 'Long-press me to see what I can do'], [false, true, 'Right-click me to see what I can do'], [true, false, 'Long-press me for a menu'], [false, false, 'Right-click me for a menu']] as const) {
       const h = await harness();
       const stage = h.rt.stage();
       stage.viewport = { ...stage.viewport, touch, width: 390, visible: { x: 0, y: 0, width: 390, height: 800 } };
-      await h.kernel.addPet(new ProbePet(h.log));
+      await h.kernel.addPet(new ProbePet(h.log, able ? { skills } : {}));
       await flushMicrotasks();
       h.frames(3);
       expect(stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []))).toEqual([text]);
@@ -952,7 +968,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
   });
 
   it('首次见面：躲在卡片后面时不说，出来了再说；招呼也一样', async () => {
-    const pet = new ProbePet(h.log, { locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
+    const pet = new ProbePet(h.log, { skills, locales: { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!' } } });
     await h.kernel.addPet(pet);
     await flushMicrotasks();
     // 内核在 update 之后看它这一帧报的状态
@@ -978,7 +994,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     const stage = h.rt.stage();
     stage.viewport = { ...stage.viewport, width: 1280, visible: { x: 0, y: 0, width: 1280, height: 800 } };
     p.snapshot = beside(120);
-    await h.kernel.addPet(new ProbePet(h.log, { bounds: { x: 1170, y: 110, width: 40, height: 40 } }));
+    await h.kernel.addPet(new ProbePet(h.log, { skills, bounds: { x: 1170, y: 110, width: 40, height: 40 } }));
     await flushMicrotasks();
     h.frames(3);
     const said = (): string[] => stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
@@ -1134,7 +1150,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
 
   it('设置：访客效果深度不能超过站长上限，选择后落盘并作用于沙箱', async () => {
     const h2 = await harness({ domEffects: 'composite-only' });
-    await h2.kernel.addPet(new ProbePet(h2.log));
+    await h2.kernel.addPet(new ProbePet(h2.log, { skills }));
     const stage = h2.rt.stage();
     stage.requestMenu('slot-1', 0, 0);
     const m = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
@@ -1154,7 +1170,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
   });
 
   it('访客偏好经 world.prefs 传给宠物（活跃度、技能名气泡）', async () => {
-    const pet = new ProbePet(h.log);
+    const pet = new ProbePet(h.log, { skills });
     await h.kernel.addPet(pet);
     expect(pet.world?.prefs).toEqual({ skillFrequency: 'normal', skillNameBubble: false, edgeOnly: false });
     const stage = h.rt.stage();
@@ -1184,7 +1200,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     };
     const kernel = createPawgeKernel({ ...rt.modules, visitorSettings }, config({ domEffects: 'full', skillFrequency: 'normal', muted: false }));
     await kernel.mount();
-    const pet = new ProbePet([]);
+    const pet = new ProbePet([], { skills });
     await kernel.addPet(pet);
     expect(kernel.getStatus().muted).toBe(true);
     expect(pet.world?.prefs.skillFrequency).toBe('rare');

@@ -1,5 +1,5 @@
 import type { LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
-import { createSnapshot, entityId, frameInput, TEST_VIEWPORT } from '@pawge/testkit';
+import { createSnapshot, entityId, frameInput, platform, TEST_VIEWPORT } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createToonGltfPuppet, createWebGLBodyPipeline, loadToonModel, type ToonGltfPuppet, type WebGLBodyPipeline } from '../src/index.js';
 import { createGlSurfaces, pixelAt, type GlSlotSurfaces } from './fixtures/gl-surfaces.js';
@@ -41,10 +41,10 @@ afterEach(() => {
   }
 });
 
-function rig(): Rig {
+function rig(model = MODEL): Rig {
   const surfaces = createGlSurfaces(1);
   const pipeline = createWebGLBodyPipeline({ fx: createTestFx() });
-  const puppet = createToonGltfPuppet({ character: TOON_CHARACTER, model: MODEL, random: () => 0.5 });
+  const puppet = createToonGltfPuppet({ character: TOON_CHARACTER, model, random: () => 0.5 });
   const { gl } = pipeline.mount(surfaces, TEST_VIEWPORT);
   puppet.mount(TEST_VIEWPORT, gl ?? undefined);
   const r: Rig = {
@@ -84,14 +84,35 @@ describe('WebGLBodyPipeline + ToonGltfPuppet（真实 WebGL2）', () => {
     expect(outside[3]).toBe(0);
   });
 
+  it('描边宽度为 0：一点边都没有；明暗不分阶也照样上色', () => {
+    const r = rig(loadToonModel(buildToonFixture({ extras: (e) => ({ ...e, outlineWidthPx: 0, bands: 'soft' }) })));
+    for (let i = 0; i < 20; i++) r.frame();
+    const b = r.puppet.getBounds();
+    expect(b).not.toBeNull();
+    if (!b) return;
+    for (const x of [b.x - 1.5, b.x + b.width + 1.5]) expect(pixelAt(r.surfaces, x, 600 - 30)[3]).toBe(0);
+    const center = pixelAt(r.surfaces, 400, 600 - 30);
+    expect(center[3]).toBe(255);
+    expect(center[2]).toBeGreaterThan(center[0]);
+  });
+
   it('接触阴影落在脚下躯体之外，离地后渐隐', () => {
     const r = rig();
     for (let i = 0; i < 10; i++) r.frame();
-    const shadow = pixelAt(r.surfaces, 400 + 16, 600);
+    const shadow = pixelAt(r.surfaces, 400 + 8, 600 + 1);
     expect(shadow[3]).toBeGreaterThan(10);
-    expect(shadow[0] + shadow[1] + shadow[2]).toBe(0);
+    expect(Math.max(shadow[0], shadow[1], shadow[2])).toBeLessThan(8); // 预乘过的暖黑
     r.frame(createSnapshot(), { groundDistancePx: 1000 });
-    expect(pixelAt(r.surfaces, 400 + 16, 600)[3]).toBe(0);
+    expect(pixelAt(r.surfaces, 400 + 8, 600 + 1)[3]).toBe(0);
+  });
+
+  it('站在卡片上：影子只在卡片上沿以上，不淌到卡片的正面，也不伸出卡片两边', () => {
+    const r = rig();
+    const card = platform('card', { x: 400, y: 600, width: 300, height: 120 });
+    for (let i = 0; i < 10; i++) r.frame(createSnapshot({ platforms: [card] }), { anchorPlatformId: card.id });
+    const at = (x: number, y: number): number => pixelAt(r.surfaces, x, y)[3];
+    expect(at(400 + 8, 600 + 1)).toBe(0);
+    expect(at(400 - 8, 600 + 1)).toBe(0);
   });
 
   it('吸顶遮挡与探头目标卡片在深度缓冲里剔除躯体；与躯体不相交的探头卡片不生效', () => {
@@ -107,6 +128,16 @@ describe('WebGLBodyPipeline + ToonGltfPuppet（真实 WebGL2）', () => {
     // 普通卡片（非吸顶、非探头目标）不遮挡
     r.frame(createSnapshot({ occluders: [card] }));
     expect(pixelAt(r.surfaces, 410, 600 - 30)[3]).toBe(255);
+  });
+
+  it('bodyClip：睡在内层滚动区里，滚出那个框的部分不画，影子也一样；下一帧不受影响', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.frame(createSnapshot(), { bodyClip: { x: 200, y: 200, width: 600, height: 600 - 30 - 200 } });
+    expect(pixelAt(r.surfaces, 400, 600 - 40)[3]).toBe(255);
+    expect(pixelAt(r.surfaces, 400, 600 - 20)[3]).toBe(0);
+    expect(pixelAt(r.surfaces, 400, 600 + 1)[3]).toBe(0);
+    r.frame();
+    expect(pixelAt(r.surfaces, 400, 600 - 20)[3]).toBe(255);
   });
 
   it('webglcontextlost：丢失期间跳过 body 不抛错，恢复后自动重建资源并继续绘制', async () => {

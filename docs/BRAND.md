@@ -4,7 +4,7 @@
 
 ## 1. 标志
 
-一只宠物从一页纸后面探出头，两只爪子搭在纸边：宠物住在网页里，不绑定任何一只角色（书签精灵与像素变色龙都只是宠物包）。只用三种形状（一块墨色的头、两只竖椭圆的白眼睛、一页白纸），所以缩到 16 px 仍然认得出。手写 SVG，`viewBox="0 0 100 100"`，`rx="23"` 圆角底板。
+一只宠物从一页纸后面探出头，两只爪子搭在纸边：宠物住在网页里，不绑定任何一只角色（书签精灵、像素变色龙、牧羊犬都只是宠物包）。只用三种形状（一块墨色的头、两只竖椭圆的白眼睛、一页白纸），所以缩到 16 px 仍然认得出。手写 SVG，`viewBox="0 0 100 100"`，`rx="23"` 圆角底板。
 
 | 文件 | 特点 | 适用 |
 |---|---|---|
@@ -58,7 +58,7 @@
 - **最小尺寸**：界面里的主标不小于 `24×24 px`，页眉 `28–32 px`；更小就换 `favicon.svg`。
 - **留白**：四周不小于徽标宽度的 `0.25×`；徽标与字标“Pawge”（Bricolage 750，字距 `-0.025em`）的间距同样不小于 `0.25×`。
 - **选版**：白底、墨底都用主标；黄色底上用墨底版。
-- **严禁**：改几何或纵横比；改色、渐变、霓虹、发光；重阴影；**用书签精灵、变色龙或任何宠物的剪影冒充 Logo、favicon 或扩展图标**。
+- **严禁**：改几何或纵横比；改色、渐变、霓虹、发光；重阴影；**用任何一只宠物的剪影冒充 Logo、favicon 或扩展图标**。
 
 ## 6. 界面基线
 
@@ -76,15 +76,15 @@
 | 文件 | 尺寸 | 由谁生成 |
 |---|---|---|
 | `.github/assets/story-{zh,en}.webp` | 1680×1200，30 fps，约 14 秒 | `render-readme.mjs story`：README 开头，标语一直在画面里，故事一镜到底，见下 |
-| `.github/assets/{plane,tongue}-{zh,en}.webp` | 830×580，30 fps，约 5 秒 | `render-readme.mjs plane tongue`：README 里介绍两只宠物的小动图，一段只讲一件事 |
-| `.github/assets/password-{zh,en}.webp`、`night.webp` | 1680 宽，30 fps，约 4 秒 | `render-readme.mjs password night`：输密码时两只都不看；README 最下面，两只在官网地址上睡着了 |
+| `.github/assets/{plane,tongue}-{zh,en}.webp` | 830×580，30 fps，约 5 秒 | `render-readme.mjs plane tongue`：README 里介绍书签精灵和变色龙的小动图，一段只讲一件事；牧羊犬没有技能，用的是立绘 `pet-sheepdog.png` |
+| `.github/assets/password-{zh,en}.webp`、`night.webp` | 1680 宽，30 fps，约 4 秒 | `render-readme.mjs password night`：输密码时谁都不看；README 最下面，三只在官网地址上睡着了 |
 | `.github/assets/*-still.webp` | 同上 | 同上，上面几段各留一帧，给开了“减少动态效果”的人看 |
 | `.github/assets/{browser,code}.png` | 830×500 | `render-readme.mjs browser code`：README 里两个入口的配图，没有要翻译的字，中英文共用 |
 | `.github/assets/button-*.png` | 三倍像素，透明底 | `render-readme.mjs buttons`：README 的按钮，黄底墨边，浅色、深色网页上都看得清 |
-| `.github/assets/social-preview{,-zh}.png` | 1280×640 | `render-readme.mjs share`：转发官网和仓库链接时带出来的图。在聊天窗口里只有巴掌大，所以只留标语、名字和两只宠物，都放大。官网自动用新的，GitHub 用英文那张，要在仓库设置里手动上传 |
+| `.github/assets/social-preview{,-zh}.png` | 1280×640 | `render-readme.mjs share`：转发官网和仓库链接时带出来的图。在聊天窗口里只有巴掌大，所以只留标语、名字和书签精灵、变色龙两只，都放大；这一条和开头的小故事都是它俩的对手戏，没有牧羊犬。官网自动用新的，GitHub 用英文那张，要在仓库设置里手动上传 |
 | `apps/studio/dist/film/pawge-film-{zh,en}.mp4` | 1920×1080，30 fps，约 30 秒 | `render-readme.mjs film`：发到别处去的宣传短片，见下 |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | `render-promo.mjs`：`docs/OVERVIEW.md` 和 `docs/OVERVIEW.zh-CN.md` 里的架构图 |
-| `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
+| `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物一段，面板整块收得住） |
 | `.github/assets/pet-*.png`、`apps/site/src/pets/*.webp` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网海报上的那张大的（404 页也用） |
 | `apps/site/public/images/moments/*.{mp4,webm,webp}` | 960×600，30 fps，不到 5 秒 | `apps/site/build/moment-shots.mjs`（先 `pnpm --filter @pawge/sdk build`，不用 Studio）：官网首页的两段真实小短片（半夜点醒它、捂眼睛）和各自的定格 |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
@@ -94,7 +94,7 @@
 
 - 故事只有一页，就是官网那片荧光黄和那句标语：访客把站在“宠物”两个字上的变色龙甩出窗口，趁它不在，书签精灵盖了个“已读”；变色龙气得发紫地探回头，跳回来，摸一摸才变回绿色。中间不剪，让人先看到这是什么，再看到它们在做什么。短片是同一段的宽银幕版，后面接拽按钮、纸飞机、输密码、睡着四小段。
 - 第一秒就要有动作，要有一只手在碰宠物，画面上不加说明字。动图里的宠物最大放到 1.5 倍；README 一屏里最多两段在动，配图能不动就不动。
-- 底色（`pages.mjs` 开头那几个常量）：开头荧光黄，两个入口米灰，两只宠物淡蓝和淡绿，输密码淡桃，夜里靛蓝，挨着的两段不重样。
+- 底色（`pages.mjs` 开头那几个常量）：开头荧光黄，两个入口米灰，书签精灵和变色龙的小动图淡蓝和淡绿，输密码淡桃，夜里靛蓝，挨着的两段不重样。
 - 动图从头接到尾不能露馅：宠物换了地方的，中间先化到没有宠物的空网页，再化回开头，不然会看见两只叠在一起。
 - 镜头不写死秒数：`takes.mjs` 记下宠物做到了哪一步，`cuts.mjs` 写“某一步前后零点几秒”，每次先空跑一遍量出这一步在第几秒，再只拍要用的那几段。宠物的动作变长变短，重跑就行，不用重排。
 - 假时钟逐帧推进，随机数固定种子，但两次拍出来仍会差几帧，偶尔差一个小动作，所以每次重跑都要重新看过。画面里的文字要短，像真的网页，不要散文腔。

@@ -1,6 +1,7 @@
 /**
- * 零配置单标签入口（蓝图 7.5）：`<script src=".../pawge.iife.js" data-pets="bookmark,chameleon" data-locale="zh" defer></script>`。
- * 只作为 IIFE 构建的入口（dist/pawge.iife.js），不在 ESM exports 中；官方宠物整包内联，不再发起任何请求。
+ * 零配置单标签入口（蓝图 7.5）：`<script src=".../pawge.iife.js" data-pets="bookmark" data-locale="zh" defer></script>`。
+ * 只作为 IIFE 构建的入口（dist/pawge.iife.js），不在 ESM exports 中。宠物不在这个文件里：一只一个文件，放在它旁边
+ * （pawge-bookmark.js……），页面上写了哪只才取哪只（tsdown.config.mjs）。
  *
  * - 有 `data-pets` 时立即挂载；没有时只注册 `<pawge-companion>`，由页面上的元素决定何时出现。
  * - 页面级实例挂在 `window.Pawge.instance` 上，供站长调用 director、订阅事件；`window.Pawge.ready` 在挂载落定后兑现。

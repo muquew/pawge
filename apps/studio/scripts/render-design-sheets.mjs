@@ -1,9 +1,9 @@
 // @ts-check
 /**
  * 渲染宠物设定图（pets/<pet>/design/*.png）：每一格都是真实躯体后端的输出，不另画。
- * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-design-sheets.mjs [bookmark|chameleon]`。
+ * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-design-sheets.mjs [bookmark|chameleon|sheepdog]`。
  * 书签精灵是照原设定图描的矢量轮廓（pets/bookmark/src/art/shapes.ts），
- * 变色龙是 Pixel Adventure 2 的原作像素（pets/chameleon/art）。改了素材或姿态就重跑这个脚本。
+ * 变色龙是 Pixel Adventure 2 的原作像素（pets/chameleon/art），牧羊犬是改自 DOGWALK 的三维模型（pets/sheepdog/art）。改了素材或姿态就重跑这个脚本。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -31,6 +31,12 @@ const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size
 const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'x-lead', 'x-tug', 'sit'];
 /** 变色龙：原作四组动作（待机、跑、吐舌、受击）加上照原作画风补画的几个 */
 const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', 'dragged', 'sleep', 'x-eyeSwivel', 'x-tongueShot', 'x-camoFreeze', 'coverEyes', 'cheer', 'stomp'];
+/** 牧羊犬：会的都在这儿，没有技能 @type {Array<[string, number, string, string]>} 姿态、时刻、表情、格子下的名字 */
+const SHEEPDOG_POSES = [
+  ['idle', 1, 'neutral', 'idle'], ['walk', 0.35, 'happy', 'walk'], ['run', 0.3, 'happy', 'run'], ['sit', 2, 'happy', 'sit'],
+  ['x-rest', 2, 'neutral', 'x-rest'], ['sleep', 2, 'sleepy', 'sleep'], ['x-wake', 2.6, 'sleepy', 'x-wake'], ['x-snuggle', 1.6, 'love', 'x-snuggle'],
+  ['cheer', 0.5, 'joy', 'dog-cheer'], ['coverEyes', 2, 'neutral', 'dog-coverEyes'], ['dragged', 0.6, 'surprised', 'dog-dragged'], ['dizzy', 1, 'dizzy', 'dog-dizzy'],
+];
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
@@ -78,6 +84,12 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   'x-eyeSwivel': ['Look around', '转眼找'],
   'x-tailHang': ['Tail hang', '尾巴倒挂'],
   stomp: ['Stomp', '跺脚'],
+  'x-rest': ['Lying down', '趴着，抬着头'],
+  'x-snuggle': ['Cuddling down', '蹲下来蹭你的手'],
+  'dog-cheer': ['A hop for joy', '高兴得蹦一下'],
+  'dog-coverEyes': ['Not looking', '输密码时趴下不看'],
+  'dog-dragged': ['Picked up', '提着后颈拎起来'],
+  'dog-dizzy': ['Dizzy', '摔晕了'],
   neutral: ['Neutral', '平静'],
   happy: ['Happy', '开心'],
   joy: ['Joy', '大笑'],
@@ -192,6 +204,48 @@ const PETS = [
         cell: 180,
         columns: 6,
         cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p), ...(p === 'x-tongueShot' ? { tongue: 40, rise: 0.4 } : {}), ...(p === 'x-camoFreeze' ? { camo: 'ffe14a' } : {}) }, p)),
+      },
+    ],
+  },
+  {
+    id: 'sheepdog',
+    name: 'Sheepdog',
+    nameZh: '牧羊犬',
+    pixel: false,
+    palette: [
+      ['base', '#E7D6B8'],
+      ['shade', '#3A2A26'],
+      ['accent', '#D0559B'],
+    ],
+    sheets: [
+      {
+        file: '01-sizes.png',
+        title: 'One model, any size',
+        note: '改自 Blender Studio 的游戏 DOGWALK，谢谢他们：(CC) Blender Foundation | studio.blender.org，CC BY 4.0。三维的，放多大都清楚。认得出的三样：盖住眼睛的深色刘海、奶油色长毛、深色的耳朵和腿。不描边。',
+        cell: 300,
+        columns: 4,
+        cells: [
+          cell('sheepdog', 'toon3d', 48, { turn: 0.5 }, '48 px'),
+          cell('sheepdog', 'toon3d', 96, { turn: 0.5 }, '96 px'),
+          cell('sheepdog', 'toon3d', 170, { turn: 0.5, pose: 'sit', expression: 'happy' }, '170 px'),
+          cell('sheepdog', 'toon3d', 240, { turn: 0.5, facing: -1, pose: 'sit', expression: 'curious' }, '240 px · mirrored'),
+        ],
+      },
+      {
+        file: '02-expressions.png',
+        title: 'Expressions',
+        note: '眼睛藏在刘海底下，心情看头、耳朵、刘海、嘴和尾巴：好奇时歪头，高兴时张嘴喘气、摇尾巴，吃惊时刘海一扬露出眼睛，难过时垂下头。平时闭着嘴。',
+        cell: 200,
+        columns: 6,
+        cells: EXPRESSIONS.map((e) => cell('sheepdog', 'toon3d', 150, { turn: 0.35, pose: 'sit', expression: e, t: 2 }, e)),
+      },
+      {
+        file: '03-poses.png',
+        title: 'Poses',
+        note: '没有技能，多半坐着或趴着。走得慢，只有受了惊才小跑；要去别处，先站起来再走。醒来先伸个大懒腰。',
+        cell: 200,
+        columns: 4,
+        cells: SHEEPDOG_POSES.map(([pose, t, expression, label]) => cell('sheepdog', 'toon3d', 190, { turn: 0.5, pose, t, expression }, label)),
       },
     ],
   },

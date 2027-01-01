@@ -1,6 +1,6 @@
 {
   "name": "@pawge/sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Put a tiny companion on any web page: one script tag, ESM, or React, Vue, Svelte and Web Component wrappers.",
   "keywords": [
     "pawge",
@@ -23,7 +23,7 @@
     "url": "git+https://github.com/muquew/pawge.git",
     "directory": "packages/sdk"
   },
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND CC-BY-4.0",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -79,6 +79,7 @@
     "@pawge/perception": "workspace:*",
     "@pawge/pet-bookmark": "workspace:*",
     "@pawge/pet-chameleon": "workspace:*",
+    "@pawge/pet-sheepdog": "workspace:*",
     "@pawge/stage": "workspace:*",
     "@pawge/storage": "workspace:*",
     "@pawge/vocab": "workspace:*"

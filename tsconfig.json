@@ -50,6 +50,9 @@
       "path": "./pets/chameleon"
     },
     {
+      "path": "./pets/sheepdog"
+    },
+    {
       "path": "./packages/core"
     },
     {

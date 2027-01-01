@@ -71,7 +71,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 
       <h2 id="options">{title('options')}</h2>
       <p>{zh ? <>这些选项传给 <code>createPawge(options)</code>，其中一部分也可以写成脚本标签的 <a href={attributes}><code>data-*</code> 属性</a>。值不合法的时候，就用默认值。</> : <>You pass these to <code>createPawge(options)</code>. The script tag can set some of them through its <a href={attributes}><code>data-*</code> attributes</a>, and invalid values fall back to the default.</>}</p>
-      <p id="pet-names">{zh ? '官方宠物的名字：' : 'The official pets are '}{OFFICIAL_PET_NAMES.map((id, i) => <>{i > 0 && (zh ? '，' : ', ')}<code>{id}</code>{zh ? `（${OFFICIAL_PET_CARDS[id].name.zh}）` : ` (${OFFICIAL_PET_CARDS[id].name.en})`}</>)}{zh ? '。' : '.'}</p>
+      <p id="pet-names">{zh ? '官方宠物的名字：' : 'The official pets are '}{OFFICIAL_PET_NAMES.map((id, i) => <>{i > 0 && (zh ? '，' : ', ')}<code>{id}</code>{zh ? `（${OFFICIAL_PET_CARDS[id].name.zh}）` : ` (${OFFICIAL_PET_CARDS[id].name.en})`}</>)}{zh ? '。牧羊犬是三维的，要用 WebGL2 来画；浏览器没有 WebGL2 时只有它不出现。' : '. The sheepdog is 3D and is drawn with WebGL2; in a browser without it, only the sheepdog stays away.'}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>

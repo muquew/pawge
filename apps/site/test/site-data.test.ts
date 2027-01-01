@@ -40,8 +40,8 @@ describe('宠物页上说的，和宠物包一致（蓝图 9.5）', () => {
         if (spot !== 'pointer') expect(pet.scene[spot], skill).toBeDefined();
       }
     });
-    it(`${pet.id}：每个本事在中英文里各点一次，名字两种语言都有`, () => {
-      expect(Object.keys(pet.tricks).length).toBeGreaterThan(0);
+    it(`${pet.id}：每个本事在中英文里各点一次，名字两种语言都有；一个本事也没有的，告示上才可以没有能点的字`, () => {
+      expect(Object.keys(pet.tricks).length > 0).toBe((SKILLS.get(pet.id) ?? []).length > 0);
       for (const lang of LANGS) {
         const pressed = pet.says[lang].flatMap((line) => phrases(line).flatMap((p) => p.skill ?? []));
         expect(pressed.sort(), lang).toEqual(Object.keys(pet.tricks).sort());

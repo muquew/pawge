@@ -29,6 +29,9 @@ const SETTLE_MS = 1000;
 /** 按下以后最多等这么久再重画：点开下拉单、点右键，浏览器都不说什么时候松的手 */
 const PRESS_MS = 1000;
 
+/** 小窗和网页是同一个浏览器：这里拿不到 WebGL2，网页上也画不出三维的宠物 */
+let webgl2: boolean | undefined;
+const draws3d = (): boolean => (webgl2 ??= document.createElement('canvas').getContext('webgl2') !== null);
 const empty = (): Record<string, unknown> => ({});
 
 type Child = Node | string | null | false | undefined;
@@ -227,7 +230,7 @@ class Popup {
 
   get #view(): PopupView {
     const s = this.#s;
-    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null });
+    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null, draws3d: draws3d() });
   }
 
   get #host(): string | null {
@@ -546,14 +549,17 @@ class Popup {
     ];
   }
 
+  /** 收在折里：展开“更多设置”时，小窗正好不超过 Chromium 允许的 600 高，多一行就要滚了 */
   #diagnostics(): Child[] {
+    // CC BY 4.0：用了别人的模型，扩展里也得看得到是谁做的
+    const credit = h('p', { class: 'hint' }, [this.#t('credit.sheepdog')]);
     const d = this.#s.diagnostics;
-    if (d === null) return [];
-    if (d === 'none') return [h('p', { class: 'hint' }, [this.#t('diag.none')])];
-    return [h('pre', { 'data-testid': 'diagnostics', tabindex: '0', 'aria-label': this.#t('section.diagnostics') }, [
+    if (d === null) return [credit];
+    if (d === 'none') return [h('p', { class: 'hint' }, [this.#t('diag.none')]), credit];
+    return [h('pre', { 'data-testid': 'diagnostics', tabindex: '0', 'aria-label': this.#t('diag.label') }, [
       `fps ${d.fpsTier} ${String(Math.round(d.measuredFps))} · platforms ${String(d.platformCount)} · leases ${String(d.activeDomLeases)} · primary ${String(d.presencePrimary)}\n`,
       ...d.recentEvents.slice(-30).map((e) => `${e.level} ${e.code} ${e.detail}\n`),
-    ])];
+    ]), credit];
   }
 
   // ———————————————— 记忆与诊断 ————————————————

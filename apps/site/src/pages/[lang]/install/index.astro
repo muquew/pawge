@@ -4,7 +4,8 @@ import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
 import Inline from '../../../components/Inline.astro';
-import { MAX_PETS, SCRIPT_KB } from '../../../data/sdk';
+import { PETS } from '../../../data/pets';
+import { MAX_PETS, PET_KB, SCRIPT_KB } from '../../../data/sdk';
 import { href, langPaths, t, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
@@ -12,14 +13,12 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-/** 先来的那只；示例代码里写头两只，全写上去宠物一多就太挤 */
+/** 名单上的头一只：站在这一页的是它，示例代码里写的也只有它。别的宠物叫什么 id，写在代码上面的小卡片上 */
 const [first] = OFFICIAL_PET_NAMES;
-const pair = OFFICIAL_PET_NAMES.slice(0, 2);
-const names = pair.join(',');
 /** 名单比一页来得了的多，才要说清楚最多来几只 */
 const crowd = OFFICIAL_PET_NAMES.length > MAX_PETS;
 /** 小窗第一次打开的样子（build/extension-shots.mjs）：两种语言行数不同，高度也不同 */
-const shot = zh ? { width: 348, height: 392 } : { width: 348, height: 429 };
+const shot = zh ? { width: 348, height: 364 } : { width: 348, height: 400 };
 
 const places = zh
   ? [
@@ -154,49 +153,52 @@ const ways = [
     id: 'script',
     tab: zh ? '一行代码' : 'One line',
     label: 'HTML',
-    code: `<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js" data-pets="${names}" defer></script>`,
+    code: `<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js" data-pets="${first}" defer></script>`,
     note: zh ? '把这一行贴到网页 HTML 的 `</body>` 前面就行。' : 'Paste this line just before `</body>` in your page’s HTML.',
   },
   {
     id: 'npm',
     tab: 'npm',
     label: 'TypeScript',
-    code: `// npm install @pawge/sdk\nimport { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\nconst pawge = createPawge({\n  pets: [${pair.map((id) => `OFFICIAL_PETS.${id}`).join(', ')}],\n});\nawait pawge.mount();`,
+    code: `// npm install @pawge/sdk\nimport { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\nconst pawge = createPawge({\n  pets: [OFFICIAL_PETS.${first}],\n});\nawait pawge.mount();`,
     note: zh ? '用这种写法，访客只会下载你用到的宠物。' : 'With npm, visitors only download the pets you use.',
   },
   {
     id: 'react',
     tab: 'React',
     label: 'TSX',
-    code: `// npm install @pawge/sdk\nimport { PawgeCompanion } from '@pawge/sdk/react';\n\nexport function App() {\n  return <PawgeCompanion pets="${names}" />;\n}`,
+    code: `// npm install @pawge/sdk\nimport { PawgeCompanion } from '@pawge/sdk/react';\n\nexport function App() {\n  return <PawgeCompanion pets="${first}" />;\n}`,
     note: zh ? '你的项目要用 React 18 或更新的版本。' : 'Your project needs to be on React 18 or later.',
   },
   {
     id: 'vue',
     tab: 'Vue',
     label: 'Vue',
-    code: `<!-- npm install @pawge/sdk -->\n<script setup>\nimport { PawgeCompanion } from '@pawge/sdk/vue';\n</script>\n\n<template>\n  <PawgeCompanion pets="${names}" />\n</template>`,
+    code: `<!-- npm install @pawge/sdk -->\n<script setup>\nimport { PawgeCompanion } from '@pawge/sdk/vue';\n</script>\n\n<template>\n  <PawgeCompanion pets="${first}" />\n</template>`,
     note: zh ? '你的项目要用 Vue 3.3 或更新的版本。' : 'Your project needs to be on Vue 3.3 or later.',
   },
   {
     id: 'svelte',
     tab: 'Svelte',
     label: 'Svelte',
-    code: `<!-- npm install @pawge/sdk -->\n<script>\n  import { pawge } from '@pawge/sdk/svelte';\n</script>\n\n<div use:pawge={{ pets: '${names}' }}></div>`,
+    code: `<!-- npm install @pawge/sdk -->\n<script>\n  import { pawge } from '@pawge/sdk/svelte';\n</script>\n\n<div use:pawge={{ pets: '${first}' }}></div>`,
     note: zh ? '这种写法在 Svelte 4 和 5 里都能用。' : 'This works with Svelte 4 and 5.',
   },
 ];
-const questions = zh
+/** [问题, 答案, 答案后面要不要带上“宠物看什么、记什么”的链接] */
+const questions: ReadonlyArray<readonly [question: string, answer: string, seen?: boolean]> = zh
   ? [
       ['会弄坏我的网页吗？', '不会，你写的内容，宠物一个字都不会改。有的表演会让按钮歪一下，或者把一个字藏起来，但过一会儿就会恢复原样。'],
-      ['会给网站增加多少负担？', `访客要多下载一点东西，用一行代码的写法大约是 ${String(SCRIPT_KB)} KB，养几只都一样。访客切到别的标签页以后，宠物就会停下来。`],
-      ['会偷看我的访客吗？', '不会。宠物不会读访客在输入框里打的字，也不会把任何东西发到网上。不过一行代码的写法要从 unpkg.com 下载文件，所以 unpkg.com 会看到访客的 IP 地址。'],
+      ['会给网站增加多少负担？', `访客要多下载一点东西。用一行代码的写法，几只宠物共用的那份大约是 ${String(SCRIPT_KB)} KB，再加上你写的那几只：${PETS.map((p) => `${p.fullName.zh} ${String(PET_KB[p.id])} KB`).join('，')}。没写的不会下载。访客切到别的标签页以后，宠物就会停下来。`],
+      ['牧羊犬在哪儿都能出现吗？', '它是三维的，要靠浏览器的 WebGL2 来画。现在的浏览器大多都有，没有的话，只有它不来，别的宠物照常来。'],
+      ['会偷看我的访客吗？', '不会。宠物不会读访客在输入框里打的字，也不会把任何东西发到网上。不过一行代码的写法要从 unpkg.com 下载文件，所以 unpkg.com 会看到访客的 IP 地址。', true],
       ['不想要了怎么办？', '把你加的代码删掉就行，网页会和原来一模一样。'],
     ]
   : [
       ['Can it break my page?', 'No, pets don’t change a word of what you’ve written. Some tricks tilt a button or hide a letter for a moment, but everything goes back to the way it was.'],
-      ['How much does it add to my site?', `Visitors have a little more to download, about ${String(SCRIPT_KB)} KB with the one-line code, no matter how many pets you have. The pets also stop running when a visitor switches to another tab.`],
-      ['Does it spy on my visitors?', 'No. Pets don’t read what visitors type into text boxes, and they don’t send anything over the internet. The one-line code does download its files from unpkg.com, though, so unpkg.com sees your visitors’ IP addresses.'],
+      ['How much does it add to my site?', `Visitors have a little more to download. With the one-line code it’s about ${String(SCRIPT_KB)} KB for what all pets share, plus the pets you list: ${PETS.map((p) => `${p.fullName.en} ${String(PET_KB[p.id])} KB`).join(', ')}. Pets you don’t list aren’t downloaded. The pets also stop running when a visitor switches to another tab.`],
+      ['Does the Sheepdog show up everywhere?', 'It’s in 3D and needs WebGL2, which nearly all current browsers have. Where that’s missing, only the Sheepdog stays away. The other pets still come.'],
+      ['Does it spy on my visitors?', 'No. Pets don’t read what visitors type into text boxes, and they don’t send anything over the internet. The one-line code does download its files from unpkg.com, though, so unpkg.com sees your visitors’ IP addresses.', true],
       ['How do I remove it?', 'Just delete the code you added, and your page will be exactly as it was before.'],
     ];
 const seesHref = href(lang, '#privacy-list');
@@ -265,6 +267,7 @@ const seesHref = href(lang, '#privacy-list');
               <p>{zh ? '点了按钮以后，小窗最上面会写着它为什么没来。' : 'After you click the button, the top of the popup tells you why.'}</p>
               <p>{zh ? '有的网页上没有适合宠物待的地方，比如文档、表格和地图，它就会先藏起来。还是想看到它的话，就点小窗里的“让它在这个网站出来”。' : 'Some pages, like documents, spreadsheets and maps, don’t have a good spot for your pet, so it hides. If you want it there anyway, click “Let it out on this site” in the popup.'}</p>
               <p>{zh ? '有些网页它进不去，比如浏览器自己的页面和扩展商店。自己养了宠物的网站它也不去，这个官网就是这样。碰到了就换个网页再叫吧。' : 'Pets can’t get into the browser’s own pages or the extension stores. They also stay away from sites that have their own pets, like this one. Try another page instead.'}</p>
+              <p>{zh ? '牧羊犬是三维的，有的浏览器画不出来，它就不来。换一只试试吧。' : 'The sheepdog is in 3D, and some browsers can’t draw it, so it stays away. Try another pet.'}</p>
             </details></div>
             <p class="next"><a class="text-link" href={href(lang, 'pets/#care')}>{zh ? '接下来看看怎么养' : 'Next, see how to look after your pet'}</a></p>
           </div>
@@ -280,6 +283,11 @@ const seesHref = href(lang, '#privacy-list');
 
     <div class="panel" id="site" data-for="site">
       <div class="sheet first">
+        <div class="ids">
+          <h2>{zh ? '想养哪只，就写它的 id' : 'Each pet has an id'}</h2>
+          <ul>{PETS.map((p) => <li><img class:list={{ pixels: p.pixels }} src={p.picture.src} width={p.picture.width} height={p.picture.height} alt="" loading="lazy" /><span><b>{p.fullName[lang]}</b><code>{p.id}</code></span></li>)}</ul>
+          <p><Inline text={zh ? `下面的代码里只写了 \`${first}\`。想换一只，就把它换成别的 id；想一次养几只，就都写上，中间用逗号隔开。` : `The code below has just \`${first}\` in it. For another pet, put its id there instead. For more than one, list them all with commas in between.`} /></p>
+        </div>
         <div class="pick">
           <fieldset class="tabs">
             <legend class="visually-hidden">{zh ? '你的网站用什么写的' : 'What your site is built with'}</legend>
@@ -300,7 +308,7 @@ const seesHref = href(lang, '#privacy-list');
       <section class="sheet install-text" data-reveal aria-labelledby="faq-title">
         <h2 id="faq-title">{zh ? '站长常问' : 'Questions from site owners'}</h2>
         <div class="folds">
-          {questions.map(([q = '', a = ''], i) => <details><summary>{q}</summary><p><Inline text={a} />{i === 2 && <>{zh ? '' : ' '}<a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p></details>)}
+          {questions.map(([q, a, seen]) => <details><summary>{q}</summary><p><Inline text={a} />{seen && <>{zh ? '' : ' '}<a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p></details>)}
         </div>
         <p>{zh ? <>想换宠物、改大小，或者不让宠物来网页上的某一块，可以到<a href={href(lang, 'docs/reference/')}>配置参考</a>里查怎么写。</> : <>To change the pets or their size, or to keep them off part of your page, look it up in the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
       </section>

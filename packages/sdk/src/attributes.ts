@@ -1,12 +1,12 @@
 import type { DomEffectsPolicy, PawgeOptions, SkillFrequency } from '@pawge/contracts';
 
 /**
- * 声明式接入共用的属性解析（蓝图 7.5）：`<script data-pets="bookmark,chameleon" data-locale="zh" defer>` 与
+ * 声明式接入共用的属性解析（蓝图 7.5）：`<script data-pets="bookmark" data-locale="zh" defer>` 与
  * `<pawge-companion pets="bookmark" muted="false">` 读同一套名字。取值不合法时交给 resolveOptions 回到默认值，从不抛错。
  *
  * | 属性 | 含义 |
  * | --- | --- |
- * | `pets` | 官方宠物名，逗号分隔（`bookmark`、`chameleon`） |
+ * | `pets` | 官方宠物名，逗号分隔（`bookmark`、`chameleon`、`sheepdog`） |
  * | `locale` / `scale` / `max-pets` / `z-index` | 同名选项 |
  * | `muted` / `debug` / `allow-iframe` | 布尔：`""`、`true`、`1` 为真，`false`、`0` 为假 |
  * | `dom-effects` / `skill-frequency` / `presence` / `app-pages` / `storage` / `storage-namespace` | 同名选项 |

@@ -1,7 +1,7 @@
 import type { PetInput, PetModule } from '@pawge/contracts';
 
 /** Names of the official pets, which are also their pet ids. A new one goes here, in OFFICIAL_PETS below and in cards.ts; whatever lists pets follows */
-export type OfficialPetName = 'bookmark' | 'chameleon';
+export type OfficialPetName = 'bookmark' | 'chameleon' | 'sheepdog';
 
 /**
  * Official pets (blueprint 7.8 item 1): shipped with the SDK and loaded on demand, so a site only downloads the
@@ -11,6 +11,7 @@ export type OfficialPetName = 'bookmark' | 'chameleon';
 export const OFFICIAL_PETS: Readonly<Record<OfficialPetName, () => Promise<PetModule>>> = Object.freeze({
   bookmark: async () => (await import('@pawge/pet-bookmark')).createBookmark(),
   chameleon: async () => (await import('@pawge/pet-chameleon')).createChameleon(),
+  sheepdog: async () => (await import('@pawge/pet-sheepdog')).createSheepdog(),
 });
 
 export interface ResolvedPets {

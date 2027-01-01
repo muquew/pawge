@@ -143,6 +143,24 @@ export function blendPose(a: PoseBuffer, b: PoseBuffer, u: number, out: PoseBuff
   }
 }
 
+/** 在 out 上盖一层：只动 anim 驱动的通道，按 u 混入时刻 t 的值（scratch 是借来用的缓冲） */
+export function layerAnimation(anim: ModelAnimation, t: number, u: number, out: PoseBuffer, scratch: PoseBuffer, meshOfNode: ReadonlyArray<number>): void {
+  sampleAnimation(anim, t, scratch, meshOfNode);
+  for (const ch of anim.channels) {
+    if (ch.path === 'rotation') {
+      const o = out.r[ch.node];
+      const v = scratch.r[ch.node];
+      if (o && v) slerp(o, o, v, u);
+      continue;
+    }
+    const at = ch.path === 'weights' ? (meshOfNode[ch.node] ?? -1) : ch.node;
+    const key = ch.path === 'weights' ? 'w' : ch.path === 'scale' ? 's' : 't';
+    const o = out[key][at];
+    const v = scratch[key][at];
+    if (o && v && o.length === v.length) for (let c = 0; c < o.length; c++) o[c] = (o[c] ?? 0) + ((v[c] ?? 0) - (o[c] ?? 0)) * u;
+  }
+}
+
 export function copyPose(src: PoseBuffer, out: PoseBuffer): void {
   src.t.forEach((v, i) => out.t[i]?.set(v));
   src.r.forEach((v, i) => out.r[i]?.set(v));

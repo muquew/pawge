@@ -22,6 +22,7 @@ const turns = PETS.flatMap((p, i) => {
   const chosen = `.deck:has(#pick-${p.id}:checked)`;
   return [
     `${chosen} { --stage: ${p.poster.top}; }`,
+    ...(Object.keys(p.tricks).length === 0 ? [`${chosen} .lead { visibility: hidden; }`, `${chosen} .lead.quiet { visibility: visible; }`] : []),
     `${chosen} .specimen:not([data-of="${p.id}"]) { visibility: hidden; }`,
     ...(i > 0 ? [`${chosen} .notice:nth-child(-n + ${String(i)}) { --sheet: hidden; }`] : []),
     `${chosen} .notice:nth-child(n + ${String(i + 2)}) { --words: hidden; --bare: visible; }`,

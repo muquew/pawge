@@ -89,7 +89,7 @@ const OWN_HINT_LINES: ReadonlySet<string> = new Set(['line.hint.first', 'line.hi
 /** 等它自己开口最多等这么久；它一直没说（早就见过面、访客一直在打字），就由内核来提示 */
 const OWN_INTRO_MS = 20_000;
 /** 内核自己的操作提示 */
-const KERNEL_HINT_LINES: ReadonlySet<string> = new Set(['onboarding.hint', 'onboarding.hintTouch']);
+const KERNEL_HINT_LINES: ReadonlySet<string> = new Set(['onboarding.hint', 'onboarding.hintTouch', 'onboarding.hintPlain', 'onboarding.hintPlainTouch']);
 /** 操作提示是访客没问就冒出来的，正赶上他头一回打量这一页：离按钮、链接、字都至少这么远，边角也不碰 */
 const HINT_CLEAR_PX = 6;
 
@@ -1666,7 +1666,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 用手指点的没有右键可讲；窗口窄不等于用手指（半边屏幕、放大了的网页，手里还是鼠标）
     const vp = this.#rt?.stage.viewport;
     const narrow = (vp?.visible.width ?? Infinity) < HINT_NARROW_PX;
-    const key = vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint';
+    // 什么把戏都不会的（牧羊犬）不说“看看我会什么”
+    const plain = this.#skillsOf(slot).length === 0;
+    const key = vp?.touch === true ? (plain ? 'onboarding.hintPlainTouch' : 'onboarding.hintTouch') : plain ? 'onboarding.hintPlain' : 'onboarding.hint';
     const line = this.#i18n.t(key);
     // 头顶挤满字（气泡挪到哪儿都压字）：折成窄窄的两行还放不下，就先不说，等它站到空一点的地方
     const text = [line, folded(line)].find((t) => !this.#hintCrowded(slot, x, y, t));
@@ -1733,6 +1735,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       effectOptions: policiesWithin(this.#siteEffects),
       muted: this.#effectiveMuted(),
       skillBubble: this.#visitor.skillNameBubble ?? false,
+      anySkills: [...this.#slots.values()].some((slot) => slot.live && this.#skillsOf(slot).length > 0),
       resummonable: this.#resummonable(),
       visible: this.#visible,
       elsewhere: !this.#primary,

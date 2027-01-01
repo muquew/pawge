@@ -6,7 +6,6 @@
 import Base from '../../layouts/Base.astro';
 import Privacy from '../../components/Privacy.astro';
 import { MOMENTS } from '../../data/moments';
-import { homePets } from '../../data/pets';
 import { href, langPaths, t, type Lang } from '../../i18n/ui';
 
 export function getStaticPaths() {
@@ -19,7 +18,7 @@ const lead = zh
   : ['Pawge is a browser extension that puts a small pet on the page you’re reading.'];
 const about = lead.join('');
 ---
-<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={about} pets={homePets()} bodyClass="home">
+<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={about} bodyClass="home">
   <div class="wash" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="container hero on-mark">
     <h1 class="display">{zh ? <><span class="line">在网页上</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">in your browser.</span></>}</h1>

@@ -1248,12 +1248,36 @@ test('有一只下载不下来：别的照样在，不会一只都不剩', async
   await openStage(page);
   await page.goto('/zh/pets/');
   const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
-  await expect.poll(here, { timeout: 20_000 }).toBe(1);
+  // 三只少一只；没有 WebGL2 的浏览器里，三维的牧羊犬也来不了
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  await expect.poll(here, { timeout: 20_000 }).toBe(webgl ? 2 : 1);
   for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES]) {
     await turnTo(page, pet);
     await page.waitForTimeout(1200);
     expect(await here(), pet).toBeGreaterThanOrEqual(1);
   }
+});
+
+test('宠物页：三只都在，翻到哪张告示都没有宠物进出', async ({ page }) => {
+  await openStage(page);
+  await page.goto('/zh/pets/');
+  const webgl = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+  const slots = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
+  await expect.poll(slots, { timeout: 20_000 }).toBe(webgl ? 3 : 2);
+  // 记下谁的画布进来过、离开过：换走一只再叫来一只，只数几只是看不出来的
+  await page.evaluate(() => {
+    const w = window as unknown as { __stage: ShadowRoot; __moves: number };
+    w.__moves = 0;
+    const slot = (n: Node): boolean => n instanceof Element && (n.matches('.pawge-slot') || n.querySelector('.pawge-slot') !== null);
+    new MutationObserver((list) => {
+      for (const m of list) w.__moves += [...m.addedNodes, ...m.removedNodes].filter(slot).length;
+    }).observe(w.__stage, { childList: true, subtree: true });
+  });
+  for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES].filter((p) => webgl || p !== 'sheepdog')) {
+    await turnTo(page, pet);
+    await page.waitForTimeout(800);
+  }
+  expect(await page.evaluate(() => (window as unknown as { __moves: number }).__moves)).toBe(0);
 });
 
 test('首页没有技能按钮，直接碰宠物就有反应；以前存下的首页设置不再生效', async ({ page }) => {

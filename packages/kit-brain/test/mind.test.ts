@@ -614,10 +614,24 @@ describe('LifeMind：从台面后面探头亮相（data-pawge-cue="peek"）', ()
     expect(first(fresh(), cued(), { ...ON, x: card.rect.x + 4 })).not.toContain(PEEK_UP_POSE);
   });
 
-  it('从别的标签页走过来的不探头', () => {
-    const roamed = fresh();
-    roamed.adoptLiveDrives({ energy: 80, mood: 60, affinity: 30, curiosity: 50 });
-    expect(poses(run(roamed, 5, { snap: cued(), loco: ON }))).not.toContain(PEEK_UP_POSE);
+  it('刷新了、从别的页过来的，也算刚来：认得出这一页安排了亮相，落在上面就探头，从边上跳进来的不探', () => {
+    const carried = (): LifeMind => {
+      const m = fresh();
+      m.adoptLiveDrives({ energy: 80, mood: 60, affinity: 30, curiosity: 50 });
+      return m;
+    };
+    expect(carried().staged(cued())).toBe(true);
+    expect(carried().staged(cued(null))).toBe(false);
+    expect(poses(run(carried(), 5, { snap: cued(), loco: ON }))).toContain(PEEK_UP_POSE);
+    const hopped = carried();
+    run(hopped, 0.3, { snap: cued(), loco: { ...ON, stance: 'airborne', anchorPlatformId: null, y: ON.y - 60 } });
+    expect(poses(run(hopped, 5, { snap: cued(), loco: ON }))).not.toContain(PEEK_UP_POSE);
+  });
+
+  it('页面还没认全、先在画外等着的，不算露过面：一放上台面就探头', () => {
+    const m = fresh();
+    run(m, 0.4, { snap: cued(null), loco: { ...ON, stance: 'airborne', anchorPlatformId: null, y: cued().viewport.height + 150 } });
+    expect(poses(run(m, 5, { snap: cued(), loco: ON }))).toContain(PEEK_UP_POSE);
   });
 
   it('同伴正从边上探头：等它站好了再开口，不抢着先打招呼', () => {

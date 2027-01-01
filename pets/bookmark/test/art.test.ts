@@ -76,9 +76,25 @@ describe('书签精灵的躯体', () => {
     expect(eyes).toBeGreaterThan(tall * 0.3);
     expect(face).toBeGreaterThan(eyes + 3);
     expect(face).toBeLessThan(tall * 0.75);
+    // 脚还在边后面：边上不先露出一块影子
+    expect(p.hidesFeet?.()).toBe(true);
     expect(until(PEEK_UP_SEC) / tall).toBeCloseTo(1, 1);
+    expect(p.hidesFeet?.()).toBe(false);
+    expect(standing.hidesFeet?.()).toBe(false);
     p.dispose();
     standing.dispose();
+  });
+
+  it.each(['idle', 'fall', 'jump', 'walk'])('在画外等过一会儿才被放上台面的（%s），露面的头一帧也整个藏着，不先站出来一下再缩回去', (waiting) => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const { y } = frameInput('x-peekUp');
+    for (let i = 0; i < 20; i++) p.step(1 / 60, frameInput(waiting, { y: TEST_VIEWPORT.height + 150, turnTarget: 1 }));
+    for (let i = 0; i < 12; i++) {
+      p.step(1 / 60, frameInput('x-peekUp', { turnTarget: 1 }));
+      expect(y - (p.getBounds()?.y ?? y), `第 ${String(i + 1)} 帧`).toBeLessThan(8);
+    }
+    p.dispose();
   });
 
   it('纸飞机是一折一折折出来的：先收成一张立着的纸，对折成窄窄一条，再放平展开；落地倒着拆，全程贴着地', () => {

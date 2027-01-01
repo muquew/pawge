@@ -14,7 +14,7 @@ import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { YAWN, type FaceState } from './face.js';
 import { cardAngle, corners, drawFigure, drawPaws, isTucked, onCard, PAW_OVER, placed, solve, trace, type Brush, type Figure, type XY } from './figure.js';
 import { along, carried, drawClip, drawFolded, foldedCorners, isFolded, isPaperPlane, knotAt, PLANE, SHEET, TUCKED, type Flying } from './plane.js';
-import { evalPose, FIDGET_FIRST, leading, moodRig, POSE_NAMES, POSE_TRAITS, SEAT_HANGS, timing, TOUCHING_DOWN } from './poses.js';
+import { evalPose, FIDGET_FIRST, HOP_OUT, leading, moodRig, POSE_NAMES, POSE_TRAITS, SEAT_HANGS, timing, TOUCHING_DOWN } from './poses.js';
 import { besideBody, K, laidOut, RIBBON_LINK, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
 import { addRig, blendRig, clamp, D2R, lerp, mirrored, REST, sm, type Rig } from './rig.js';
 import { CARD_H, CARD_HW, CLIP_AT, CLIP_TALL, COLORS, FACE_W, INK_W, LEG_LEN, RIBBON_W } from './shapes.js';
@@ -185,7 +185,7 @@ export function createBookmarkBody(): BookmarkBody {
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
     // what it is first seen in, it is in already: it does not come from standing there
-    if (current === '') last = evalPose(s.pose, s);
+    if (current === '' || (s.pose !== current && POSE_TRAITS[s.pose]?.unseen === true)) last = evalPose(s.pose, s);
     if (s.pose !== current) {
       // whole turns are the same picture: a somersault that ended at -360° must not spin back through them
       const spin = last.spin - rolling();
@@ -410,6 +410,7 @@ export function createBookmarkBody(): BookmarkBody {
       const top = isFolded(f.fig.rig) ? 0 : placed(f.fig.rig, onCard(f.fig.card, CLIP_AT[0], CLIP_AT[1] + CLIP_TALL))[1];
       return -top * u(s) * K;
     },
+    hidesFeet: (s) => s.pose === 'x-peekUp' && s.poseTime < HOP_OUT,
     key(s) {
       return `${s.expression.dominant}|${String(Math.round(Math.abs(s.gaze.turn) * 6))}`;
     },

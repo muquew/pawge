@@ -26,7 +26,7 @@ const OUT_OF_SIGHT = 97 * PX;
 /** Nothing but its eyes over the edge, its mouth still behind it */
 const EYES_ONLY = STAND_IN_CARD + 12 * PX;
 /** Coming up behind an edge, having a look round and hopping out ('x-peekUp'), seconds; the hop begins this far in */
-const HOP_OUT = 2.84;
+export const HOP_OUT = 2.84;
 export const PEEK_UP_SEC = 3.3;
 /** Ground covered in one gait cycle (two steps), kit-motion's 0.6 of its height: what keeps a planted foot planted */
 const GAIT = 0.6 * 612;
@@ -73,6 +73,8 @@ export interface PoseTraits {
   readonly leave?: number;
   /** Seconds it lets that take at the most: it is off already, or has to be */
   readonly wait?: number;
+  /** It begins out of sight: nothing it did before leads into it */
+  readonly unseen?: boolean;
   /** How much the head and eyes follow the gaze, 0..1 */
   readonly look?: number;
   /** How much of its drawn S the ribbon keeps, 0..1 */
@@ -104,7 +106,7 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   stretch: { look: 0 },
   'x-yawn': { look: 0 },
   'x-wake': { look: 0.3, blend: 0.08 },
-  'x-peekUp': { look: 0.5, blend: 0.01 },
+  'x-peekUp': { look: 0.5, blend: 0.01, unseen: true },
   'x-plane': { look: 0.3 },
   'x-flip': { look: 0, blend: 0.06, ribbon: 0.5 },
   'x-adjustClip': { look: 0.2 },

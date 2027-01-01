@@ -39,6 +39,8 @@ function arriveInView(): void {
 
 /** One drawing begins this long after the one before it: all at once, there is nowhere to look */
 const PLAY_GAP_MS = 650;
+/** By now the pets have looked out from behind the window, stood up and said hello (3.3 s, then a bubble of about 4) */
+const PETS_FIRST_MS = 8000;
 
 function playInTurn(): void {
   let next = 0;
@@ -65,10 +67,27 @@ function playInTurn(): void {
  * played, the still is what there is.
  */
 function showFilms(): void {
-  // Two in view at once: one after the other. In view as the page opens, they wait for the first scroll: until then there is
-  // somebody else to look at, the pets that have just turned up
-  let turn: Promise<unknown> = scrollY > 0 ? Promise.resolve() : new Promise((scrolled) => addEventListener('scroll', scrolled, { once: true, passive: true }));
-  for (const shot of document.querySelectorAll<HTMLElement>('[data-film]')) {
+  /** In view and not played yet, by where they stand on the page */
+  const waiting = new Map<number, () => void>();
+  /** The one that is playing */
+  let running: Promise<void> | null = null;
+  // In view as the page opens, they wait for the first scroll, or for the pets that have just turned up to have said hello:
+  // until then there is somebody else to look at
+  let open = scrollY > 0;
+  /** Two in view at once: one after the other, the upper one (or the one before it in the row) first */
+  const next = (): void => {
+    if (!open || running) return;
+    waiting.get(Math.min(...waiting.keys()))?.();
+  };
+  if (!open) {
+    const go = (): void => {
+      open = true;
+      next();
+    };
+    addEventListener('scroll', go, { once: true, passive: true });
+    setTimeout(go, PETS_FIRST_MS);
+  }
+  for (const [place, shot] of [...document.querySelectorAll<HTMLElement>('[data-film]')].entries()) {
     const still = shot.querySelector('img');
     if (!still) continue;
     const film = document.createElement('video');
@@ -90,6 +109,13 @@ function showFilms(): void {
         works = false;
         film.remove();
       }
+    };
+    const start = (): void => {
+      waiting.delete(place);
+      running = play().finally(() => {
+        running = null;
+        next();
+      });
     };
     const fetchFilm = (): void => {
       for (const kind of ['mp4', 'webm']) {
@@ -113,9 +139,14 @@ function showFilms(): void {
       // Before it plays, too: its first picture over the still, which would give the ending away
       shot.append(film);
       once(shot, { threshold: 0.7 }, () => {
-        turn = turn.then(play);
+        // Pointed at in the meantime, it has been seen
+        if (film.played.length === 0) waiting.set(place, start);
+        next();
       });
-      shot.addEventListener('pointerenter', () => void play());
+      // Not over another one: the page moving under a resting pointer would start both
+      shot.addEventListener('pointerenter', () => {
+        if (running === null) start();
+      });
     });
   }
 }

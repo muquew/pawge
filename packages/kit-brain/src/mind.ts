@@ -585,7 +585,7 @@ export class LifeMind implements MindAdapter {
     if (!ok(drives.energy) || !ok(drives.mood) || !ok(drives.affinity) || !ok(drives.curiosity)) return;
     this.#takeDrives({ energy: clamp100(drives.energy), mood: clamp100(drives.mood), affinity: clamp100(drives.affinity), curiosity: clamp100(drives.curiosity) });
     this.#adoptedAt = this.#t;
-    this.#entering = false;
+    this.#entering = true;
     // 在上一页惹的气还没消：到了这一页接着绷着脸，慢慢消
     if (Number.isFinite(annoyance)) {
       this.#stimuli.annoyance = Math.max(this.#stimuli.annoyance, clamp100(annoyance));
@@ -787,6 +787,8 @@ export class LifeMind implements MindAdapter {
         this.#petting = 0;
         this.#landing = null;
         this.#grabbedAt = this.#t;
+        // 拎起来了就不算站稳：站着才打的招呼，不在半空里打
+        this.#settledSec = 0;
         this.#putOn = null;
         this.#waryUntil = this.#t + WARY_SEC;
         this.#dropNext();
@@ -1079,7 +1081,7 @@ export class LifeMind implements MindAdapter {
       }
     }
 
-    this.#entering = false;
+    if (!this.#outOfSight(ictx)) this.#entering = false;
     if (decision?.type === 'sleep' && !this.#asleep) {
       this.#asleep = true;
       this.#sleptSec = 0;
@@ -1502,8 +1504,8 @@ export class LifeMind implements MindAdapter {
   }
 
   /**
-   * 亮相：一来就站在站长标了 `peek` 的台面上，先从它的上沿后面探出头来看看。只在落脚的头一刻算数：
-   * 是走过来、跳过来、被拎过来的，心里有气的，还没露脸就被点了的，都不做；访客要“减少动态效果”的也直接站着
+   * 亮相：一来就站在站长标了 `peek` 的台面上，先从它的上沿后面探出头来看看。只在头一回露面的那一刻算数（页面还没认全，
+   * 先在画外等着的，不算露过面）：是走过来、跳过来、被拎过来的，心里有气的，还没露脸就被点了的，都不做；访客要“减少动态效果”的也直接站着
    */
   #entrance(ctx: IntentContext): Pending | null {
     const { loco, snapshot: snap } = ctx;
@@ -1515,7 +1517,19 @@ export class LifeMind implements MindAdapter {
     // 整个身子都得藏得住：离两头太近的，半边会露在外面
     const half = this.#paintBox.halfWidth * this.#heightPx * (loco.scale ?? 1);
     if (loco.x - half < here.rect.x || loco.x + half > here.rect.x + here.rect.width) return null;
-    return { id: 'peekUp', decision: { type: 'pose', pose: up.pose, expression: 'happy', gaze: null, durationSec: up.sec } };
+    return { id: 'peekUp', decision: { type: 'pose', pose: up.pose, expression: 'happy', gaze: null, durationSec: up.sec, once: true } };
+  }
+
+  /** 在窗口外面、谁也还没看见它：刚来时页面没认全，先在画外等着；从边上跳进来的，头几帧也是 */
+  #outOfSight({ loco, snapshot: { viewport } }: IntentContext): boolean {
+    if (loco.stance !== 'airborne') return false;
+    const h = this.#heightPx * (loco.scale ?? 1);
+    const half = h * this.#paintBox.halfWidth;
+    return loco.y <= (viewport.top ?? 0) || loco.y - h * this.#paintBox.above >= (viewport.bottom ?? viewport.height) || loco.x + half <= 0 || loco.x - half >= viewport.width;
+  }
+
+  staged(snapshot: PageSnapshot): boolean {
+    return snapshot.platforms.some((p) => p.hostCue === PEEK_CUE);
   }
 
   /** 跟这只同伴还没打过招呼，或者上回是好一阵子以前了 */

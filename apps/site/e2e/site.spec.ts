@@ -1094,7 +1094,7 @@ test('首页的小短片：滚到了才放，放一遍停在最后一幅，不�
   await expect(shot.locator('img')).toHaveAttribute('alt', /.+/);
 });
 
-test('首页一打开就露着的短片：等访客滚了第一下才放，不跟刚露面的宠物抢；指上去也放', async ({ page, browserName }) => {
+test('首页一打开就露着的短片：等访客滚了第一下才放，不跟刚露面的宠物抢；指上去也放，放过的不再自己放一遍', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
   await page.setViewportSize({ width: 1366, height: 1000 });
   await page.goto('/zh/');
@@ -1107,8 +1107,28 @@ test('首页一打开就露着的短片：等访客滚了第一下才放，不�
   await page.locator('[data-film]').last().hover();
   await expect.poll(played, { timeout: 10_000 }).toBe(1);
   await page.mouse.move(5, 5);
+  await expect.poll(() => films.last().evaluate((v: HTMLVideoElement) => v.ended), { timeout: 15_000 }).toBe(true);
+  const again = films.last().evaluate((v: HTMLVideoElement) => new Promise((seen) => {
+    v.addEventListener('play', () => { seen(true); });
+    setTimeout(() => { seen(false); }, 6000);
+  }));
   await page.mouse.wheel(0, 40);
   await expect.poll(played, { timeout: 15_000 }).toBe(2);
+  expect(await again).toBe(false);
+});
+
+test('窗口高得整页都露着、没处可滚：短片等宠物打完招呼自己放，从前到后一段一段来', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Linux 上的 WebKit 两种片子都不一定放得了，放不了就是那张定格');
+  await page.setViewportSize({ width: 1200, height: 1900 });
+  await page.goto('/zh/');
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), '前提：没处可滚').toBe(true);
+  const films = page.locator('[data-film] video');
+  await expect(films).toHaveCount(2, { timeout: 10_000 });
+  const now = (): Promise<string[]> => films.evaluateAll((all) => (all as HTMLVideoElement[]).map((v) => (v.ended ? '放完' : v.currentTime > 0 ? '正放' : '没放')));
+  await page.waitForTimeout(2500);
+  expect(await now()).toEqual(['没放', '没放']);
+  await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '正放']);
+  await expect.poll(now, { timeout: 15_000 }).toEqual(['放完', '放完']);
 });
 
 test('只有首页的窗口请宠物从边上探头', async ({ page }) => {

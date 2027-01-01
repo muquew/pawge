@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { installLeakGuard, type LeakGuard } from '@pawge/testkit';
@@ -46,11 +47,14 @@ function start(): void {
     for (const kind of petsFromQuery(params)) await runtime.addDummy(kind);
   })();
   window.__pawgeStudio = Object.assign(runtime, { cspViolations, ready });
-  createRoot(root).render(
-    <StrictMode>
-      <App runtime={runtime} />
-    </StrictMode>,
-  );
+  // 界面当场画好再往下走：侧面板占了位置，试验场就不会在宠物到了以后才往左让
+  flushSync(() => {
+    createRoot(root).render(
+      <StrictMode>
+        <App runtime={runtime} />
+      </StrictMode>,
+    );
+  });
 }
 
 start();

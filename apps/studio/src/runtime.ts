@@ -38,6 +38,8 @@ export interface FaultablePet extends PetModule {
 export function faultable(inner: PetModule): FaultablePet {
   let pending = 0;
   let lastWorld: PetWorld | null = null;
+  /** dropAt 把它拎到新地方以后，身子动了几帧 */
+  let moved = 0;
   const pet: FaultablePet = {
     meta: inner.meta,
     get variants() {
@@ -71,9 +73,14 @@ export function faultable(inner: PetModule): FaultablePet {
       const cy = b.y + b.height / 2;
       inner.onInteraction({ type: 'grabStart', x: cx, y: cy }, world);
       inner.onInteraction({ type: 'dragMove', x, y: y - b.height / 2, dx: x - cx, dy: y - b.height / 2 - cy }, world);
-      window.setTimeout(() => {
-        if (lastWorld) inner.onInteraction({ type: 'throwRelease', x, y: y - b.height / 2, vx: 0, vy: 0 }, lastWorld);
-      }, 80);
+      moved = 0;
+      // 身子要动过才到手里：机器慢、一帧比 80ms 还长时，不等它动就松手，它还在原地
+      const release = (): void => {
+        if (!lastWorld) return;
+        if (moved < 2) window.setTimeout(release, 16);
+        else inner.onInteraction({ type: 'throwRelease', x, y: y - b.height / 2, vx: 0, vy: 0 }, lastWorld);
+      };
+      window.setTimeout(release, 80);
     },
     mount: (world: PetWorld) => {
       lastWorld = world;
@@ -86,6 +93,7 @@ export function faultable(inner: PetModule): FaultablePet {
         throw new Error('studio injected fault');
       }
       inner.update(dt, world);
+      moved++;
     },
     onInteraction: (event, world) => inner.onInteraction(event, world),
     hitTest: (x, y) => inner.hitTest(x, y),
@@ -311,7 +319,7 @@ export function createStudioRuntime(): StudioRuntime {
     pets,
     sim,
     async addDummy(kind = 'gray') {
-      const pet = faultable(createStudioPet(kind));
+      const pet = faultable(await createStudioPet(kind));
       try {
         const slotId = await pawge.addPet(pet);
         pets.set(slotId, pet);
@@ -327,7 +335,7 @@ export function createStudioRuntime(): StudioRuntime {
       await pawge.removePet(last);
     },
     async swapPet(slotId, kind) {
-      const pet = faultable(createStudioPet(kind));
+      const pet = faultable(await createStudioPet(kind));
       try {
         await pawge.loadPet(pet, slotId);
         pets.set(slotId, pet);

@@ -32,11 +32,12 @@ export function chaosPluck(): SkillDefinition {
   };
 }
 
-/** 牧羊犬的身子要先解开模型才有 */
-const sheepdogModel = await loadSheepdogModel();
-
-/** 官方宠物本体的配置；键随 @pawge/sdk 的名单走，少写一只类型检查就不过 */
-const OFFICIAL_CONFIGS: Readonly<Record<OfficialPetName, () => ModularPetConfig>> = { bookmark: createBookmarkConfig, chameleon: createChameleonConfig, sheepdog: () => createSheepdogConfig(sheepdogModel) };
+/** 官方宠物本体的配置；键随 @pawge/sdk 的名单走，少写一只类型检查就不过。牧羊犬的模型大，叫到它才取 */
+const OFFICIAL_CONFIGS: Readonly<Record<OfficialPetName, () => ModularPetConfig | Promise<ModularPetConfig>>> = {
+  bookmark: createBookmarkConfig,
+  chameleon: createChameleonConfig,
+  sheepdog: async () => createSheepdogConfig(await loadSheepdogModel()),
+};
 
 export type StudioPetKind = 'gray' | 'kit' | 'user' | OfficialPetName;
 export const STUDIO_PET_KINDS: ReadonlyArray<StudioPetKind> = ['gray', 'kit', 'user', ...OFFICIAL_PET_NAMES];
@@ -49,14 +50,14 @@ export const USER_PET_AVAILABLE: boolean = createUserPet !== null;
  * 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现）；
  * 官方宠物用本体（检视台里冷却清零），额外带上 Studio 混沌技能；天生没有技能的（牧羊犬）不带，菜单和别处一样。
  */
-export function createStudioPet(kind: StudioPetKind = 'gray'): PetModule {
+export async function createStudioPet(kind: StudioPetKind = 'gray'): Promise<PetModule> {
   if (kind === 'user') {
     if (createUserPet === null) throw new Error('studio: no user pet (run `pawge studio` in a pet package)');
     return createUserPet();
   }
   if (kind !== 'gray' && kind !== 'kit') {
     // 检视台要逐档连续走查同一技能：冷却清零（自主施放仍受 SkillFrequency 最小间隔约束）
-    const config = OFFICIAL_CONFIGS[kind]();
+    const config = await OFFICIAL_CONFIGS[kind]();
     const skills = (config.skills ?? []).map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
     return createModularPet({ ...config, skills: skills.length > 0 ? [...skills, chaosPluck()] : [] });
   }

@@ -1,7 +1,7 @@
 import type { PawgeDiagnostics } from '@pawge/contracts';
 import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import type { JSX } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import logoUrl from './assets/pawge-logo.svg';
 import { actionName, petName } from './labels.js';
 import { Section, Toggle } from './panel-ui.js';
@@ -47,7 +47,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
   const [open, setOpen] = useState(() => !window.matchMedia('(max-width: 640px)').matches);
   const set = (key: keyof DebugFlags, v: boolean): void => onFlags({ ...flags, [key]: v });
   // 面板开合写在 body 上，试验场据此让出右栏（不用 body:has(...)：WebKit 里它会让面板每次刷新都重算整页样式）
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.body.dataset['studioPanel'] = open ? 'open' : 'closed';
     return () => {
       delete document.body.dataset['studioPanel'];

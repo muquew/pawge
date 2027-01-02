@@ -50,13 +50,27 @@ async function petStance(page: Page, slotId = 'slot-1'): Promise<string | null> 
   }, slotId);
 }
 
+/** 等它在画面里站稳：走着的时候去按，按下去它已经挪开了，落空的那几下会落到底下的网页上。一直不停就不等了，照样去按 */
+async function petAtRest(page: Page, slotId: string): Promise<{ x: number; y: number } | null> {
+  const view = page.viewportSize();
+  let last = await petCenter(page, slotId);
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(150);
+    const c = await petCenter(page, slotId);
+    const still = c !== null && last !== null && Math.hypot(c.x - last.x, c.y - last.y) < 1;
+    last = c;
+    if (still && view !== null && c.x > 0 && c.y > 0 && c.x < view.width && c.y < view.height) break;
+  }
+  return last;
+}
+
 /**
- * 按住宠物并确认已被拎起：宠物可能正在走动，按下与取位置之间有往返延迟，
+ * 按住宠物并确认已被拎起：等它站稳了再按；按下与取位置之间有往返延迟，它恰好这时起步就会落空，
  * 没拎起就松开重试（最多 5 次），避免指针落空导致的偶发失败。
  */
 async function grabPet(page: Page, slotId = 'slot-1'): Promise<{ x: number; y: number }> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const c = await petCenter(page, slotId);
+    const c = await petAtRest(page, slotId);
     if (!c) throw new Error('pet not on stage');
     await page.mouse.move(c.x, c.y);
     await page.mouse.down();
@@ -165,6 +179,8 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     if (!frameBox) throw new Error('no frame');
     const across = { x: frameBox.x + frameBox.width * 0.7, y: frameBox.y + frameBox.height / 2 };
     await grabPet(page);
+    // 从拎在手里的这一刻数起：之前要是有一下没按着它，按到的就是底下的子框架，那几下本来就归子框架
+    const before = Number(await frame.locator('#frame-count').textContent());
     await page.mouse.move(frameBox.x + frameBox.width * 0.3, across.y, { steps: 15 });
     await page.mouse.move(across.x, across.y, { steps: 15 });
     // 宠物按帧跟随指针：给几帧追上，再断言它确实被拖到了 iframe 上方
@@ -173,11 +189,11 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
       return r ? Math.abs(r.x + r.width / 2 - across.x) : Number.POSITIVE_INFINITY;
     }, { timeout: 2000 }).toBeLessThan(60);
     await page.mouse.up();
-    await expect(frame.locator('#frame-count')).toHaveText('0');
+    await expect(frame.locator('#frame-count')).toHaveText(String(before));
     // 松手后舞台复位为完全穿透：子框架重新能收到指针
     await page.mouse.move(frameBox.x + 20, frameBox.y + 20);
     await page.mouse.move(frameBox.x + 60, frameBox.y + 40, { steps: 5 });
-    await expect.poll(async () => Number(await frame.locator('#frame-count').textContent())).toBeGreaterThan(0);
+    await expect.poll(async () => Number(await frame.locator('#frame-count').textContent())).toBeGreaterThan(before);
     expect(pageErrors).toEqual([]);
   });
 
